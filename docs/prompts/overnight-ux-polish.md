@@ -35,6 +35,19 @@ Run memoirist's overnight UX pass: review the whole Phase 1 app, decide what to 
 | Tracking | The work becomes tasks 4.19 onwards in a new "Sprint 4, part 2: UX" section of `docs/SPRINT_PLAN.md`, each with a build-journal entry, a spec review and its own commit |
 | Morning | A decision log with pros and cons, before-and-after screenshots, short recordings committed to the repo, a private summary page, and a static showcase page ready for GitHub Pages |
 
+## Skills and tools to use
+If an agent in the workflow can't load a skill with the Skill tool, it reads that skill's `SKILL.md` and follows it.
+
+| When | Use |
+|---|---|
+| Writing each workflow script | The `workflow-authoring` skill |
+| Any library API you aren't sure of, in the review, the synthesis and the building (Motion's `motion/react`, React Router 8's view transitions, the View Transitions API, Playwright's `recordVideo` and `reducedMotion`, Tailwind 4, TanStack Query 5) | context7: load `mcp__context7__resolve-library-id` and `mcp__context7__query-docs` with ToolSearch, and quote what you relied on in the journal |
+| The UX designer's review | The `ui-ux-pro-max` skill as a checklist for UX, interaction, animation and accessibility. Where it disagrees with `docs/design/DESIGN.md` or `.claude/rules/design.md`, ours win |
+| The review and the motion spec | The `taste-skill:design-taste-frontend` skill, **only** its review of an existing app screen (`inspect.mjs <url> --app`, its critique guide) and its `references/motion.md` recipes and reduced-motion patterns. **Never** let it deal a new direction, palette or type: the look is chosen (D-41). Its rule that motion must be "more than one fade" doesn't apply here: our quiet budget wins |
+| Not at all | `frontend-design:frontend-design` (it chooses a new look, and ours is chosen) |
+| Each task | The `/implement-task` process, `/new-migration`, `/new-endpoint` and `/sync-docs` for backend work, `/record-decision` for any decision, and the `spec-reviewer` agent |
+| The summary page | The `artifact-design` skill, then the `artifact-capabilities` skill before publishing: the page declares the `assets` capability, so the recordings can be uploaded to it |
+
 ## Usage limits
 Read both limits with `mcp__ccd_session_mgmt__get_usage` (`plan.windows`: "5-hour limit" and "Weekly · all models", each with `percentUsed` and `resetsAt`).
 
@@ -156,7 +169,7 @@ Keep `docs/ux-review/DECISIONS_LOG.md` up to date, and commit it with each task.
    - Build `showcase/index.html`: one static page, no external requests, the fonts served from `showcase/` itself, and our tokens and look. It shows the app's main screens, the before-and-after pairs and the recordings, with one line on each.
    - Add `.github/workflows/pages.yml`. It runs **only on `workflow_dispatch`**, copies the chosen screenshots from `docs/build-journal/sprint-4/screens/` into the site at build time (so the repo holds them once), and deploys with the official Pages actions, pinned to full commit SHAs. It publishes nothing until I run it.
    - In the report, give me the steps to turn Pages on (Settings → Pages → Source: GitHub Actions) and run it. Everything on it is public, so sample content only.
-3. **Summary page:** load the `artifact-design` skill and publish one private Artifact: the top findings, what changed, the decision log, the before-and-after pairs and the recordings (uploaded as assets), readable on my phone.
+3. **Summary page:** load the `artifact-design` and `artifact-capabilities` skills, and publish one private Artifact that declares the `assets` capability: the top findings, what changed, the decision log, the before-and-after pairs and the recordings (uploaded to its asset store and referenced by the URLs the upload returns), readable on my phone.
 4. Push, then open PR #5 from `phase-1-sprint-4-part2-ux` into `phase-1-sprint-4`. Make it a draft if any task needs attention or the run stopped early. Its description links the review, the decision log, `UX.md` and the summary page.
 5. Stop every server you started, and delete every check-in you created.
 

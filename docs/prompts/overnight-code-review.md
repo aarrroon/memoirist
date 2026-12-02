@@ -23,6 +23,19 @@ Run memoirist's overnight code and performance review: find what's wrong or weak
 | Scope | Frontend and backend code, tests, build and CI. Not the look or the flows: the UX pass did those |
 | Tracking | Fix tasks continue the numbering after the UX tasks, in a new "Sprint 4, part 3: code review" section of `docs/SPRINT_PLAN.md`, each with a journal entry, a spec review and its own commit |
 
+## Skills and tools to use
+If an agent in the workflow can't load a skill with the Skill tool, it reads that skill's `SKILL.md` and follows it.
+
+| When | Use |
+|---|---|
+| Writing each workflow script | The `workflow-authoring` skill |
+| The security reviewer | The `security-review` skill on this branch: its pending changes against `main` cover the whole Phase 1 stack |
+| One more finder | The `code-review` skill at **`high`** on PR #4 and on PR #5, each run's findings checked by the skeptics like any other. Never `max` or `ultra`: those are the costliest levels, for me to start myself |
+| Any library API you aren't sure of (Spring Boot 4, Hibernate 7, Jackson 3, Testcontainers, React 19, TanStack Query 5, React Router 8, Vite, Playwright) | context7: load `mcp__context7__resolve-library-id` and `mcp__context7__query-docs` with ToolSearch, and quote what you relied on |
+| Docs drift | `/sync-docs` |
+| Each fix | The `/implement-task` process, `/new-migration` and `/new-endpoint` for backend changes, `/record-decision` for any decision, and the `spec-reviewer` agent |
+| Not at all | The `simplify` skill: it applies its fixes directly and would skip the red-first task process. Its ideas may go into a finding |
+
 ## Usage limits
 The same rules as the UX pass ([overnight-ux-polish.md](overnight-ux-polish.md), *Usage limits*, including the 30-minute safety net that resumes a stopped run from cache): the weekly window current at the start may be used to 100%, later ones stop at 90%, and every check is logged in `docs/OVERNIGHT_REPORT.md`. Ask the app to keep the computer awake.
 
