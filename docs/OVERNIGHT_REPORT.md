@@ -1,5 +1,39 @@
 # Overnight reports: Phase 1
 
+## Sprint 4, part 2: UX
+
+> An unattended UX pass over the whole Phase 1 app ([prompt](prompts/overnight-ux-polish.md)), started 2026-12-02 at 23:07 (Melbourne) on `phase-1-sprint-4-part2-ux` (cut from `phase-1-sprint-4`). A review workflow, then one workflow run per task (4.19 onwards), with the usage read between tasks. Every task's close-out updates this section in the task's own commit. Decisions the run made for the user: [ux-review/DECISIONS_LOG.md](ux-review/DECISIONS_LOG.md).
+
+### UX Preflight
+| Check | Result |
+|---|---|
+| `java -version` | 25.0.5 (Temurin) ✓ |
+| Docker and Compose | Docker 29.9.2; dev Postgres and SeaweedFS started and healthy ✓. The real journal (`memoirist-journal`, 5433, 8334, 8081, 5174) was running and was left alone |
+| `gh auth status` | Logged in as `aarrroon` ✓ |
+| `.env` | Exists ✓ (never read) |
+| Branch | `phase-1-sprint-4` pulled and clean; `phase-1-sprint-4-part2-ux` created and pushed ✓ |
+| Other sessions | None running in this folder ✓ |
+| `npm install` | **Still under `ask`** in `.claude/settings.json` (and the file had no uncommitted edit). So the run adds **no new libraries**, as the prompt says. Motion 14.14.0 is already installed (D-13), so the motion work needs nothing new |
+| Frontend checks | `npm ci`, 536 tests (413 s), lint, typecheck and build pass ✓ |
+| Playwright | F-03 passed; **F-06 failed** at both widths on a calendar bug in the test ("In a month" from 2 December is 31 days, and the assertion accepted only 30). Fixed the assertion to 28 to 31 days, then 4 of 4 passed ✓ ([decision 1](ux-review/DECISIONS_LOG.md)) |
+| Before screenshots | 17 screens × 375 and 1440 px × light and dark: 68 files in `docs/build-journal/sprint-4/screens/ux-before/` |
+
+### UX Tasks
+| Task | Status | Commit | What it built | Journal |
+|---|---|---|---|---|
+
+### UX Usage
+| Time (Melbourne) | 5-hour used | Weekly used | Decision |
+|---|---|---|---|
+| 2026-12-02 23:07 | 14% | 67% | Preflight started. The weekly window resets 2026-12-03 05:59 and may be used to 100%; later windows stop new tasks at 90% |
+
+### UX Assumptions
+| # | Task | From | Assumption |
+|---|---|---|---|
+
+### UX Needs attention
+- Put back your settings after the run if you changed them: `git restore .claude/settings.json` (and `settings.local.json`).
+
 ## Sprint 4: the React UI
 
 > An unattended build of tasks 4.2 to 4.17 ([prompt](prompts/overnight-sprint-4.md)), started 2026-11-24 at 22:47 (Melbourne). One workflow run per task, with the usage read between tasks. Every task's close-out step updates this section in the task's own commit.
