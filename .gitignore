@@ -3,6 +3,9 @@
 .env.*
 !.env.example
 
+# Your real journal's checkout, builds and log (scripts/journal.sh); its data is in Docker volumes and backups
+.journal/
+
 # Claude Code: personal settings and worktrees
 .claude/settings.local.json
 .claude/worktrees/

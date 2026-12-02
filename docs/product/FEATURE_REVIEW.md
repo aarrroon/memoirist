@@ -212,12 +212,14 @@ Facts and sources are in [COMPETITOR_NOTES.md](COMPETITOR_NOTES.md):
 - §8: Apple Journal
 - §9: Retro
 - §10: printed memories
+- §11: Memorist
 
 What they mean for memoirist:
 - AI summaries alone no longer stand out, because Day One's AI plan has them. Day One also added a chat, so "never a chat" is a sharper contrast than before.
 - Apple Journal is free and good, but Apple-only. Its multiple journals are close to Eras filed by hand.
 - Memoirist can't offer end-to-end encryption while its AI runs on the server. Describe privacy precisely, and never claim end-to-end encryption.
 - People pay for print: Storyworth and Polarsteps both sell books.
+- Memorist is the closest by name and pitch, but its AI builds a profile for other AI tools, not a story for the user. Its trust features are worth copying (R-61, R-62), and its $19.99 a year is a low data point for pricing (R-39).
 
 **Where memoirist wins:**
 - life in chapters (Eras)
@@ -258,7 +260,7 @@ Status is **Proposed** until it's decided. Then it becomes **Accepted (D-xx)**, 
 | ID | Recommendation | Touches | Status |
 |---|---|---|---|
 | R-16 | Suggest the memory date from the photo's own date | Task 4.6 | Accepted (D-34) |
-| R-17 | Starter templates, and templates that carry default tags | Tasks 3.4, 4.9 | Accepted in part: starter templates (D-06); default tags stay Proposed |
+| R-17 | Starter templates, and templates that carry default tags. Default tags also make list templates: a *Wine* template tags every entry *Wine*, so the Timeline's tag filter becomes a wine list (Memorist's *Wine I Like*, COMPETITOR_NOTES §11) | Tasks 3.4, 4.9 | Accepted in part: starter templates (D-06); default tags stay Proposed |
 | R-18 | Raise the limit from 10 to 20 media items per entry | D-17 | Accepted (D-17) |
 | R-19 | Offer the device's timezone for an entry's date when it differs from the profile's | F-13, task 4.6 | Proposed |
 | R-20 | Era covers (a photo and a colour) and a date scrubber in the feed | Tasks 4.4, 4.9 | Accepted in part: Era cover photos (D-36); the colour and the date scrubber stay Proposed |
@@ -287,6 +289,7 @@ Status is **Proposed** until it's decided. Then it becomes **Accepted (D-xx)**, 
 | R-31 | Build groups and group Loot Drops (8a) right after the first part of Phase 3, or before it | Sprint 8 | Accepted (D-31): groups now come before the AI |
 | R-32 | Invited friends can join a group and add photos in one step | Tasks 8.2, 8.6 | Proposed |
 | R-33 | Make print ("Era books") a paid product instead of a Phase 4 polish item | Task 7.5, Q15 | Proposed |
+| R-60 | Ship word search (D-29) in Phase 2, not Phase 4. It's Postgres full-text search over titles and captions, needs no AI, and is a basic that rivals already have (§3.5, R-04; Memorist in COMPETITOR_NOTES §11). Search by feeling stays with the AI | D-29, README Timeline, Sprint 5 | Proposed |
 
 ### Cut or postpone
 | ID | Recommendation | Touches | Status |
@@ -327,9 +330,16 @@ Status is **Idea** until someone picks one up. Sizes run from S (small) to L (la
 | R-57 | Year in review | Each December: your chapters, people, places and best photos, plus a card with no private content to post publicly | A yearly moment that spreads the app, like Spotify Wrapped | M, Phase 3 | Accepted (Phase 6, task 9.8) |
 | R-58 | Write my memoir | Turn an Era, or a whole life, into an editable first-person book draft, then print it | It's what the name promises, and Storyworth charges $59–$199 for less | L, after Phase 3 and R-33 | Idea |
 | R-59 | Legacy | Choose someone to receive selected Eras or Loot Drops later, such as your kids at 18 | Deep emotional value that fits "memoir"; needs careful design | L, later | Idea |
+| R-61 | Keep it from the biographer | Mark a tag, or one entry, *not for the biographer*. A template can set it by default, for example a *Spiralling* check-in. Marking counts as an edit (D-21), so cards and summaries built from those entries are rebuilt without them | Memorist lets users choose which topics an AI may read (COMPETITOR_NOTES §11). Every AI feature reads through `AiContentSource` (D-21), so it's one filter, and it gives D-39 a control the user can see | S, Phase 4 | Idea |
+| R-62 | Sources you can see, corrections that stick | Tap any line of a week summary, Era summary or friend profile to see the entries behind it. *That's wrong* removes the line, and the correction is stored, so a rebuild never brings it back. The AI receipts page (R-53) completes it | Memorist links every belief to its entries and never silently overwrites the user's edits (COMPETITOR_NOTES §11). D-21 records sources per output, not per line, and rebuilds a stale summary from scratch, which would undo a fix made only to the text | M, Phase 4 | Idea |
+| R-63 | Reply to a memory | An *On this day* entry offers one question, such as "What do you remember that you didn't write down?" Answering opens capture with the question as a heading, and the new entry links back through `reply_to_entry_id`. The preview line skips headings (D-24), so lists show the answer, not the question | Memorist's *Ask Me* turns a question into an entry (COMPETITOR_NOTES §11). Here the question comes from the user's own past, with no AI and no reminder. It needs D-33 to allow replies to any of the user's own unsealed entries, not only opened Loot Drops | S, Phase 1–2 | Idea |
+| R-64 | A letter from before | The seal panel gets one more quick date, *When this Era ends*, when the entry falls in an Era whose end date is ahead. Write what you expect from a trip or a new job; it opens at 09:00 the day after the Era's last day (D-23), and moving the Era's dates later doesn't move it. In Phase 3, a group with trip dates can offer the same | Memorist keeps plans and future events (COMPETITOR_NOTES §11). This keeps memory dates in the past (D-09) and turns a plan into a Loot Drop: what you hoped for, read once it's over | S, Phase 1 polish; groups in Phase 3 | Idea |
+| R-65 | Install shortcuts and a share target | The installed app's manifest adds a long-press *New entry* shortcut and a share target, so photos shared from the camera roll open a photo dump (D-34) | Memorist has Siri and quick capture (COMPETITOR_NOTES §11), and a web app can't use Siri. Android supports both; iPhone web apps mostly don't, so check support before promising it | S–M, Phase 2, with the installable app (D-31) | Idea |
+| R-66 | Occasions, never absence | Nudges about people start from an occasion the user sets, such as a birthday on a friend profile, which leads to a gift of memories (R-52). Nothing ever says that someone has stopped turning up | Memorist nudges users to keep in touch (COMPETITOR_NOTES §11). Someone who stops appearing in a journal may have died or be an ex, so an absence nudge breaks D-39 and the no-guilt rule (D-32) | S, Phase 4–6 | Idea |
 
 ## Changelog
 - 2026-10-27 Review written.
 - 2026-10-28 R-05 rejected: Q27 answered, weeks always start on Monday (D-08).
 - 2026-10-28 Statuses set from the user's answers to the seven open problems and the new features (D-31 to D-39, and updates to D-06, D-17 and D-28). Day One import parked.
 - 2026-10-27 Statuses set from the README sync (D-10, D-19, D-28, D-29 and Q2–Q26) and the user's answers: Eras by dates only (D-22), Recently deleted (D-30), word search staying in Phase 3, and week start as Q27.
+- 2026-11-30 R-60 to R-66 added, and R-17 given a list example, from Memorist's App Store listing (COMPETITOR_NOTES §11).

@@ -123,6 +123,30 @@ Found by web search on 2026-10-27. Unverified.
 
 Sources: [Storyworth pricing](https://welcome.storyworth.com/storyworth-pricing), [Storyworth book pricing](https://help.storyworth.com/en_US/book-pricing), [Polarsteps summer 2026 release](https://news.polarsteps.com/es/news/polarsteps-launches-summer-2026-release-new-tools-for-planning-privacy-and-sharing), [Polarsteps on the App Store](https://apps.apple.com/us/app/polarsteps/id947925763).
 
+## 11. The AI memory profile
+Read from its App Store listing on 2026-11-30. Unverified: the app itself wasn't tried.
+
+**Representative app:** Memorist: Pocket Journal. Its name is one letter away from memoirist's.
+- **Strengths:**
+  - A micro-journal for iPhone. A single line is the main kind of entry, logged in seconds, and events, moods and photos share one log. No streaks.
+  - *Memory of You* builds a profile of the user from their entries: preferences, goals, relationships and patterns. Each belief links to the entries it came from. The user can freeze, edit or remove a belief, and their edits are never silently overwritten.
+  - Outside AI assistants can read that profile, through the user's own AI key. The user picks which topics each assistant may read, and sees what it read and when, but not the words. One tap disconnects it. Hidden items never leave the phone.
+  - *Ask Me* reminders open with a question, and the answer becomes an entry.
+  - Also: nudges to keep in touch with people, plans and repeating entries that can go to the user's calendar, place tags, search, Siri, usage stats, data export, list templates such as *Wine I Like* and *Body Check-in*, and five languages.
+  - It claims end-to-end encryption.
+  - Free to start. A subscription at $1.99 a month or $19.99 a year adds the AI features, more photos per entry, templates, the calendar, stats and export.
+- **Weaknesses:**
+  - A flat log: no chapters, no sealed entries, no paper pages, and no written story of a week or a trip.
+  - iPhone only, and small: 4 ratings when read.
+- **How we win:** a life told in chapters (Eras), letters to future you (Loot Drops), paper diaries, and trips sealed until their anniversary. Its AI builds a profile for other AI tools to use; memoirist's biographer writes the story for the user to read.
+- **Worth copying:** sources on every AI claim, corrections that stick, an access log, and control over which topics the AI reads ([FEATURE_REVIEW.md](FEATURE_REVIEW.md) R-61, R-62).
+- **Not worth copying:**
+  - The end-to-end encryption claim. Memoirist's AI and share links need the server to read entries (§3, Q22). Memorist probably manages both because the phone calls the AI directly with the user's own key.
+  - Stats that show gaps, and nudges about people who have stopped turning up (D-32, D-39).
+- **Watch:** the near-identical name, in search, in app stores and as a possible trademark clash, before memoirist goes public in Phase 2.
+
+Sources: [Memorist on the App Store](https://apps.apple.com/us/app/memorist-pocket-journal/id6754391906).
+
 ## Summary matrix
 
 | Category | Representative apps | Main limitation | memoirist advantage |
@@ -137,6 +161,7 @@ Sources: [Storyworth pricing](https://welcome.storyworth.com/storyworth-pricing)
 | Built-in journal | Apple Journal | Apple devices only; no sealed entries, groups or written story | Any device; Eras, Loot Drops, groups and a biographer |
 | Friends' photo journals | Retro | Photo sharing, not a personal journal | A private journal first; trips sealed until their anniversary |
 | Printed memories | Storyworth, Polarsteps | Each book is a separate project | Books from a journal you already keep, if print becomes a product (FEATURE_REVIEW R-33) |
+| AI memory profiles | Memorist | A flat log with no chapters or sealed entries; iPhone only | Eras, Loot Drops and a biographer that writes your story, on any device |
 
 ## To review: time-capsule apps
 These apps lean on sending or sharing capsules with *other* people. Sending to someone outside a group stays out of scope (see PRD §6). Shared capsules inside a private group are planned for Phase 5 (D-19).

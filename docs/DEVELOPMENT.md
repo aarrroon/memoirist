@@ -4,6 +4,22 @@
 >
 > **Status:** `docker-compose.yml` (task 1.3) and the backend project (`backend/`, tasks 2.1 to 2.6) exist. The backend reads its configuration (`local` and `test` profiles), creates the Phase 1 tables and the dev user in Postgres when it starts, knows who is calling (the dev-user header, task 2.5), answers every error in one RFC 9457 problem shape (task 2.6), answers its health check and serves the whole Phase 1 API (Sprint 3). A GitHub Actions workflow (`.github/workflows/ci.yml`, task 2.7) builds and tests it on every push to `main` or a `phase-*` branch and on every pull request (see [Continuous integration](#continuous-integration-task-27)). The frontend project (`frontend/`, task 4.1) exists: it builds, lints, type-checks and tests, and its starter page shows the design tokens and greets the dev user through the typed API client (task 4.2); the screens come with the rest of Sprint 4. Each section says which sprint task creates what it describes. Commands marked with a task number work once that task is done.
 
+## Quick start
+
+Everyday commands are npm scripts in the root `package.json`. Run them from the repo root in any terminal (PowerShell, Cursor's terminal or Git Bash). The repo uses **npm**, not yarn: the frontend's lock file is `package-lock.json`.
+
+| To… | Run | Notes |
+|---|---|---|
+| Write in your real journal | `npm start` | http://localhost:5174. Ctrl+C stops it. Backs up first (§8) |
+| Stop the journal and its containers | `npm stop` | Data stays |
+| Back up, list, restore, check the journal | `npm run journal:backup`, `journal:list`, `journal:restore -- <name>`, `journal:status` | §8 |
+| Start the dev data services | `npm run dev:services` | `docker compose up -d` |
+| Run the dev API | `npm run dev:api` | :8080, `local` profile |
+| Run the dev frontend | `npm run dev:web` | http://localhost:5173, for building, never for real entries |
+| Run the tests | `npm run test:api`, `npm run test:web` | Docker must be running for the API tests |
+
+`npm run` with no name lists them all. The sections below give the full commands behind each one.
+
 ## 1. Prerequisites
 
 | Tool | Version | Check | Notes |
@@ -195,3 +211,45 @@ In the Claude desktop app, `.claude/launch.json` lets Claude start the frontend 
 | Frontend types out of date | Start the backend, then `npm run gen:api` |
 | `npm run lint` fails only at `prettier --check` | The formatting differs from Prettier's. Run `npm run format`. Line endings don't count: `.prettierrc.json` sets `endOfLine: auto`, so CRLF checkouts pass |
 | `/api` calls from the dev server answer `500` or `ECONNREFUSED` in the Vite log | The backend isn't running on :8080. Start it (and `docker compose up -d` first) |
+
+## 8. Your real journal (`scripts/journal.sh`)
+
+You can use memoirist for real before Phase 2, on this machine, without risking your entries while you build. The journal is a second copy of the app with its own data. Your dev database stays free to break.
+
+| | Dev (what you build against) | Journal (what you write in) |
+|---|---|---|
+| Runs | your working tree, uncommitted changes included | one **commit** (HEAD by default), checked out and built in `.journal/src` (a git worktree, gitignored) |
+| App | http://localhost:5173, backend :8080 | http://localhost:5174, backend :8081 |
+| Docker project | `memoirist` (volumes `memoirist_*`) | `memoirist-journal` (volumes `memoirist-journal_*`), Postgres :5433, S3 :8334, filer :8889 |
+| `docker compose down -v` | deletes it | can't reach it (it is another project) |
+| Backups | none | `~/memoirist-backups` (`C:\Users\<you>\memoirist-backups`), one before every start, the last 30 kept |
+
+**Running it:** `npm start` and the `journal:*` scripts (Quick start) call `Journal.cmd`, which you can also double-click. It runs `scripts/journal.sh` in Git Bash by its full path, because plain `bash` can be WSL's. In Git Bash you can run the script directly:
+
+Both use the same `docker-compose.yml` and `.env`; the script only moves the host ports (`POSTGRES_HOST_PORT`, `S3_HOST_PORT`, `FILER_HOST_PORT`). They can run at the same time.
+
+```bash
+scripts/journal.sh start            # back up, build HEAD (a few minutes the first time), open :5174; Ctrl+C stops it
+scripts/journal.sh start <commit>   # run an earlier commit or another branch's tip instead
+scripts/journal.sh stop             # stop the journal's app and containers; data stays
+scripts/journal.sh backup [label]   # back up now, e.g. before you try something
+scripts/journal.sh list             # backups, newest first, with their entry counts
+scripts/journal.sh restore <name>   # replace the journal with a backup (it backs up the current state first)
+scripts/journal.sh status           # the migrations this journal has run (flyway_schema_history), and its counts
+```
+
+**How your data survives new code.** Committing a task is releasing it to your journal. On the next `start`:
+1. The script backs up the journal: the database with `pg_dump`, then SeaweedFS's data folder. The dump comes first, so every photo it refers to is already stored.
+2. It builds the commit. A commit it has already built is reused.
+3. The backend starts, and Flyway compares `db/migration` with `flyway_schema_history`. It runs each new `V<n>__*.sql` once and skips the ones already run. This is the only moment the schema changes, so the backup from step 1 always comes from just before it.
+
+A backup is a folder `<date>_<time>_<label>` holding `journal.dump`, `media.tar.gz` and `manifest.txt` (the commit, counts and migrations). Both archives are read back after they are written. A failed backup leaves nothing behind.
+
+**When Flyway refuses to start the journal.** The backend stops, and `start` prints the end of `.journal/backend.log`. Your data is unchanged.
+- `Validate failed: Migration checksum mismatch`: a migration the journal already ran was edited after it was committed (for example, amended or rebased on a branch). Put the file back as it was. If the edited version must stay, `scripts/journal.sh restore` the backup from before that migration first ran, then start again.
+- A migration that fails part way: in Postgres, Flyway runs each migration in a transaction, so a failure is rolled back. Fix it in a **new** commit and start again.
+- A migration that ran but did the wrong thing (dropped a column, say): `restore` the `before-<commit>` backup from before it, fix the migration, and start again.
+
+**What backups don't cover.** They stay on this disk, so a failed disk or a lost laptop takes them too. Copy the folder somewhere else now and then (`MEMOIRIST_BACKUP_DIR` moves it). Never point the dev commands at the journal's ports, and never run `docker compose -p memoirist-journal down -v`.
+
+The script's settings come from `JOURNAL_PROJECT`, `JOURNAL_*_PORT`, `MEMOIRIST_BACKUP_DIR` and `JOURNAL_KEEP_BACKUPS`. Set them all to rehearse a restore in a throwaway project, then delete it with `docker compose -p <name> down -v`.
