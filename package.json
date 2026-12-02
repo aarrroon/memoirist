@@ -1,0 +1,18 @@
+{
+  "name": "memoirist-workspace",
+  "private": true,
+  "description": "Shortcuts for the whole repo (docs/DEVELOPMENT.md). No dependencies: the frontend's own package.json is in frontend/. npm runs these in cmd.exe on Windows.",
+  "scripts": {
+    "start": ".\\Journal.cmd start",
+    "stop": ".\\Journal.cmd stop",
+    "journal:backup": ".\\Journal.cmd backup",
+    "journal:list": ".\\Journal.cmd list",
+    "journal:restore": ".\\Journal.cmd restore",
+    "journal:status": ".\\Journal.cmd status",
+    "dev:services": "docker compose up -d",
+    "dev:api": "cd backend && gradlew.bat bootRun --args=--spring.profiles.active=local",
+    "dev:web": "npm --prefix frontend run dev",
+    "test:api": "cd backend && gradlew.bat test",
+    "test:web": "npm --prefix frontend test"
+  }
+}

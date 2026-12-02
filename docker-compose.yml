@@ -4,6 +4,10 @@
 # Every credential comes from .env (copy .env.example). `${VAR:?...}` makes Compose refuse to
 # start when one is missing or empty, so SeaweedFS can't come up without its keys, which would
 # let it accept unsigned requests (D-03).
+#
+# The same file runs your real journal as a second project (scripts/journal.sh, docs/DEVELOPMENT.md §8):
+# `docker compose -p memoirist-journal` gets its own containers and volumes, and the script moves the host
+# ports below with the *_HOST_PORT variables. Unset, they are the dev ports.
 name: memoirist
 
 services:
@@ -18,7 +22,7 @@ services:
       PGUSER: ${POSTGRES_USER:?set POSTGRES_USER in .env}
       PGDATABASE: ${POSTGRES_DB:?set POSTGRES_DB in .env}
     ports:
-      - "127.0.0.1:5432:5432" # this machine only
+      - "127.0.0.1:${POSTGRES_HOST_PORT:-5432}:5432" # this machine only
     volumes:
       - postgres-data:/var/lib/postgresql/data
     healthcheck:
@@ -58,8 +62,8 @@ services:
       AWS_ACCESS_KEY_ID: ${STORAGE_ACCESS_KEY:?set STORAGE_ACCESS_KEY in .env}
       AWS_SECRET_ACCESS_KEY: ${STORAGE_SECRET_KEY:?set STORAGE_SECRET_KEY in .env}
     ports:
-      - "127.0.0.1:8333:8333" # S3 API
-      - "127.0.0.1:8888:8888" # filer UI; it has no login, so it stays on this machine
+      - "127.0.0.1:${S3_HOST_PORT:-8333}:8333" # S3 API
+      - "127.0.0.1:${FILER_HOST_PORT:-8888}:8888" # filer UI; it has no login, so it stays on this machine
       # Not published: the volume server's 8080 (the backend's port), the master's 9333 and the gRPC ports.
     volumes:
       - seaweedfs-data:/data
