@@ -392,7 +392,7 @@ The overnight UX run on 2026-12-02 walked the whole Phase 1 app with five review
 - The feed's first JavaScript stays at 200 KB gzip or less (`npm run budget`, from 4.19), layout shift at 0.1 or less, and no motion gives away a sealed entry (D-10).
 - Each screen changed is used by keyboard alone.
 
-- [ ] **4.19 Motion foundation** (D-44)
+- [x] **4.19 Motion foundation** (D-44)
   - **Read:** D-44, DESIGN.md §7, design.md (Tokens and §6), REVIEW.md #11, #12, #14, #37 and #48. Check with context7: Tailwind 4 theme variables, Radix's `data-state` exit animations, Vaul and Sonner styling, Embla's `duration`.
   - **Do:**
     - **Tokens** in `src/index.css`, as DESIGN.md §7 lists them: reset `--ease-*`, then the three easings, the four durations, the plain-transition defaults and the keyframe tokens. Replace the comment that says motion is only the twinkle. Teach `tokens.test.ts` that durations have no utility of their own.

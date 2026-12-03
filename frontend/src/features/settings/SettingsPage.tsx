@@ -11,17 +11,19 @@ import { ListLoading, LoadError } from '../../components/LoadState';
 import { Page } from '../../components/Page';
 import { Button } from '../../components/ui/button';
 import { setAppearance, useAppearance, type Appearance } from '../../lib/appearance';
+import { useDialog } from '../../lib/dialog';
 import { EARLIEST_DAY, formatBirthday, todayIn, zoneLabel } from '../../lib/time';
 
 // You, at /settings (DESIGN.md §6 `#you`, task 4.9): About you (display name, timezone, birthday, D-33), Appearance
 // (kept on this device, D-41), then the rows to Tags, Templates and Recently deleted. A settings row is a button or
 // a link, not a box: a hairline between rows, the value in --ink-2 and a chevron (DESIGN.md §4 Controls).
 
-type Editing = 'displayName' | 'timezone' | 'birthday' | null;
+type Setting = 'displayName' | 'timezone' | 'birthday';
 
 export function SettingsPage() {
   const me = useMe();
-  const [editing, setEditing] = useState<Editing>(null);
+  // The dialog stays in the page while it fades out, with the setting it was about (lib/dialog.ts, DESIGN.md §7).
+  const editing = useDialog<Setting>();
   return (
     <Page title="You">
       <section aria-labelledby="you-about" className="flex flex-col gap-4">
@@ -38,21 +40,27 @@ export function SettingsPage() {
               <SettingRow
                 label="Display name"
                 value={me.data.displayName}
-                onClick={() => setEditing('displayName')}
+                onClick={() => editing.show('displayName')}
               />
               <SettingRow
                 label="Timezone"
                 value={zoneLabel(me.data.timezone)}
-                onClick={() => setEditing('timezone')}
+                onClick={() => editing.show('timezone')}
               />
               <SettingRow
                 label="Birthday"
                 value={me.data.birthday ? formatBirthday(me.data.birthday) : 'Not set'}
-                onClick={() => setEditing('birthday')}
+                onClick={() => editing.show('birthday')}
               />
             </ul>
-            {editing && (
-              <SettingDialog me={me.data} setting={editing} onClose={() => setEditing(null)} />
+            {editing.subject && (
+              <SettingDialog
+                key={editing.key}
+                me={me.data}
+                setting={editing.subject}
+                open={editing.open}
+                onClose={editing.hide}
+              />
             )}
           </>
         )}
@@ -180,10 +188,12 @@ function zones(current: string): string[] {
 function SettingDialog({
   me,
   setting,
+  open,
   onClose,
 }: {
   me: Me;
-  setting: Exclude<Editing, null>;
+  setting: Setting;
+  open: boolean;
   onClose: () => void;
 }) {
   const update = useUpdateMe();
@@ -224,9 +234,9 @@ function SettingDialog({
   const titles = { displayName: 'Display name', timezone: 'Timezone', birthday: 'Birthday' };
   return (
     <FormDialog
-      open
-      onOpenChange={(open) => {
-        if (!open) onClose();
+      open={open}
+      onOpenChange={(next) => {
+        if (!next) onClose();
       }}
       title={titles[setting]}
       onSubmit={submit}

@@ -18,6 +18,7 @@ import {
   AlertDialogDescription,
   AlertDialogTitle,
 } from '../../components/ui/dialog';
+import { useOpening } from '../../lib/dialog';
 
 const MAX_PROMPTS = 20;
 const NAME_ERROR = 'Give the template a name of at most 100 characters.';
@@ -52,9 +53,11 @@ function NewTemplate({
   onOpenChange: (open: boolean) => void;
 }) {
   const create = useCreateTemplate();
+  // Remade on each opening, never on a close, so it fades out (lib/dialog.ts, DESIGN.md §7).
+  const opening = useOpening(open);
   return (
     <TemplateFieldsDialog
-      key={String(open)}
+      key={opening}
       title="New template"
       open={open}
       onOpenChange={onOpenChange}
@@ -75,10 +78,11 @@ function EditTemplate({
   const update = useUpdateTemplate(template.id);
   const remove = useDeleteTemplate();
   const [asking, setAsking] = useState(false);
+  const opening = useOpening(open);
   return (
     <>
       <TemplateFieldsDialog
-        key={String(open)}
+        key={opening}
         title="Edit template"
         template={template}
         open={open}

@@ -117,7 +117,7 @@ GitHub Actions runs `.github/workflows/ci.yml`. Its two jobs do what you do befo
 
 | When | What runs |
 |---|---|
-| A push to `main` or to any `phase-*` branch, and every pull request (whatever branch it targets) | `backend`: `cd backend && ./gradlew build --no-daemon` on `ubuntu-latest` with Eclipse Temurin 25: compile, `spotlessCheck`, every test, the jar. `frontend` (task 4.17): `npm ci`, `npm test`, `npm run lint`, `npm run typecheck` and `npm run build` in `frontend/` with Node 24 |
+| A push to `main` or to any `phase-*` branch, and every pull request (whatever branch it targets) | `backend`: `cd backend && ./gradlew build --no-daemon` on `ubuntu-latest` with Eclipse Temurin 25: compile, `spotlessCheck`, every test, the jar. `frontend` (task 4.17): `npm ci`, `npm test`, `npm run lint`, `npm run typecheck`, `npm run build` and `npm run budget` (task 4.19) in `frontend/` with Node 24 |
 | By hand: **Actions** tab, **CI**, **Run workflow** (or `gh workflow run ci.yml --ref <branch>`) | The same jobs. This works once the file is on `main` |
 
 - The frontend job needs no backend: Vitest runs against MSW and the API types are the committed `src/api/schema.d.ts`. npm's download cache is kept between runs, keyed on `frontend/package-lock.json`. It does not run the Playwright smoke tests, which need the whole stack (below).
@@ -139,13 +139,14 @@ npm run lint            # ESLint, then Prettier's check
 npm run format          # fix formatting with Prettier
 npm run typecheck       # TypeScript
 npm run build           # type-check, then the production build in dist/
+npm run budget          # after a build: the feed's first JavaScript, gzipped; fails over 200 kB (task 4.19, D-44)
 npm run gen:api         # regenerate src/api/schema.d.ts from /v3/api-docs (backend must be running; task 4.2)
 npx playwright test     # end-to-end smoke tests (task 4.17): needs Compose and the backend running, see below
 ```
-Before saying frontend work is done: `npm test && npm run lint && npm run typecheck && npm run build`. For a screen, also run the design check with the dev server up: `node docs/design/explorations/tools/audit.mjs http://localhost:5173/<path>` from the repo root, and again with `--dark` (`.claude/rules/design.md`). Capture opens from a link, so it can be checked the same way: `http://localhost:5173/?write=entry` (or `?write=page` for Diary page, task 4.6). [TECH_STACK §3](TECH_STACK.md#build-task-41) says how the project is set up and why.
+Before saying frontend work is done: `npm test && npm run lint && npm run typecheck && npm run build && npm run budget`. The budget counts the entry chunk and every chunk `dist/index.html` preloads (design.md §6): Vite's own report lists the entry chunk alone, which is about 27 kB short. For a screen, also run the design check with the dev server up: `node docs/design/explorations/tools/audit.mjs http://localhost:5173/<path>` from the repo root, and again with `--dark` (`.claude/rules/design.md`). Capture opens from a link, so it can be checked the same way: `http://localhost:5173/?write=entry` (or `?write=page` for Diary page, task 4.6). [TECH_STACK §3](TECH_STACK.md#build-task-41) says how the project is set up and why.
 
 ### End-to-end tests (task 4.17)
-The Playwright smoke tests in `frontend/e2e/` drive the real app in Chromium against the real stack. Nothing is mocked. Each test is named after its flow in [USER_FLOWS.md](USER_FLOWS.md): `f03-entry-with-photo.spec.ts` (F-03) and `f06-seal-entry.spec.ts` (F-06). Each runs twice, at phone size (375×812, capture is a sheet) and laptop size (1440×900, capture is a dialog).
+The Playwright smoke tests in `frontend/e2e/` drive the real app in Chromium against the real stack. Nothing is mocked. Each test is named after its flow in [USER_FLOWS.md](USER_FLOWS.md): `f03-entry-with-photo.spec.ts` (F-03) and `f06-seal-entry.spec.ts` (F-06). `motion.spec.ts` (task 4.19, D-44) checks the motion budget instead of a flow: with reduced motion nothing moves, and without it every menu, dialog, panel and toast is done within 300 ms, a dialog fades out as it closes, the swipe glides, and a photo dragged in capture slides on the tokens. Each runs twice, at phone size (375×812, capture is a sheet) and laptop size (1440×900, capture is a dialog).
 
 ```bash
 docker compose up -d                                                      # Postgres and SeaweedFS

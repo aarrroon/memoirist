@@ -20,6 +20,14 @@ interface UiState {
   replyTo: string | null;
   openCapture: (kind: CaptureKind, options?: { replyTo?: string }) => void;
   closeCapture: () => void;
+  /**
+   * Entries that rise in the next time they are drawn (task 4.19, DESIGN.md §7): just saved, restored or filed.
+   * Only ids, and a one-shot mark: src/lib/motion.ts sets it (markArriving) and clears it once the entry is drawn
+   * (useArriving), so an entry loaded from the server never rises.
+   */
+  arriving: readonly string[];
+  markArriving: (ids: readonly string[]) => void;
+  clearArriving: (id: string) => void;
 }
 
 // `create<UiState>()(...)`, with the extra (), is Zustand's curried form for TypeScript: it lets the type be
@@ -30,4 +38,7 @@ export const useUiStore = create<UiState>()((set) => ({
   replyTo: null,
   openCapture: (kind, options) => set({ capture: kind, replyTo: options?.replyTo ?? null }),
   closeCapture: () => set({ capture: null, replyTo: null }),
+  arriving: [],
+  markArriving: (ids) => set((s) => ({ arriving: [...new Set([...s.arriving, ...ids])] })),
+  clearArriving: (id) => set((s) => ({ arriving: s.arriving.filter((marked) => marked !== id) })),
 }));

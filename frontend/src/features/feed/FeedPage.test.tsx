@@ -13,6 +13,7 @@ import {
   uniDays,
   week,
 } from '../../test/msw/feed';
+import { finishExits, playExits } from '../../test/exitAnimations';
 import { server } from '../../test/msw/server';
 import { renderApp } from '../../test/render';
 
@@ -139,6 +140,49 @@ describe('the sample journal', () => {
     await screen.findByRole('heading', { name: 'Quiet day' });
 
     expect(asked).toEqual(['?page=0&size=10']);
+  });
+});
+
+// Task 4.19 review: the date-unknown badge's month (D-34) fades out as it closes (DESIGN.md §7), so the popover stays
+// in the page until its closing animation ends, and each opening makes it afresh.
+describe('the date-unknown badge', () => {
+  test('its month stays while it fades out, then goes', async () => {
+    playExits();
+    await import('../../components/MemoryDayPicker');
+    server.use(
+      http.get('*/api/v1/feed', () =>
+        HttpResponse.json(
+          page([
+            week(
+              'week-this',
+              '2026-11-23',
+              '2026-11-29',
+              [],
+              [
+                entry('entry-undated', '2026-11-24', {
+                  title: 'Old photos',
+                  dateUnknown: true,
+                }),
+              ],
+            ),
+          ]),
+        ),
+      ),
+    );
+    const user = userEvent.setup();
+    renderApp('/');
+
+    const badge = await screen.findByRole('button', { name: 'Date unknown, fix it' });
+    await user.click(badge);
+    const month = await screen.findByRole('dialog', { name: 'Pick the day this was' });
+    await user.keyboard('{Escape}');
+    expect(month).toBeInTheDocument();
+    expect(month).toHaveAttribute('data-state', 'closed');
+    finishExits();
+    expect(month).not.toBeInTheDocument();
+
+    await user.click(badge);
+    expect(await screen.findByRole('dialog', { name: 'Pick the day this was' })).toBeVisible();
   });
 });
 

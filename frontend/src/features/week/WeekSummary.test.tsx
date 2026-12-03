@@ -6,6 +6,7 @@ import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 import type { Week } from '../../api/feed';
 import { useDeleteEntry, useSeal } from '../../api/lootDrops';
 import type { ReactNode } from 'react';
+import { finishExits, playExits } from '../../test/exitAnimations';
 import { entry, photo, sealedEntry, week, withCopies } from '../../test/msw/feed';
 import { server } from '../../test/msw/server';
 import { grampiansWeek } from '../../test/msw/week';
@@ -280,6 +281,28 @@ describe('week summary', () => {
       title: 'Grampians Trip Week',
       soundtrack: 'spotify:track:0000000000000000000001',
     });
+  });
+
+  // Task 4.19 review: a dialog fades out as it closes (DESIGN.md §7), so Edit week stays in the page until its closing
+  // animation ends, and the next opening starts from the week as it is.
+  test('Edit week stays while it fades out, then opens afresh', async () => {
+    playExits();
+    const user = userEvent.setup();
+    serveWeek(grampiansWeek);
+    renderApp('/weeks/week-gramp');
+    await user.click(await screen.findByRole('button', { name: 'Edit week' }));
+    const dialog = await screen.findByRole('dialog', { name: 'Edit week' });
+    await user.type(within(dialog).getByLabelText('Name'), ' draft');
+    await user.keyboard('{Escape}');
+    expect(dialog).toHaveAttribute('data-state', 'closed');
+    expect(dialog).toBeInTheDocument();
+    finishExits();
+    expect(dialog).not.toBeInTheDocument();
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Edit week' })).toHaveFocus());
+
+    await user.click(screen.getByRole('button', { name: 'Edit week' }));
+    const again = await screen.findByRole('dialog', { name: 'Edit week' });
+    expect(within(again).getByLabelText('Name')).toHaveValue('Grampians Trip Week');
   });
 
   test('an empty name clears the title, and the week is called by its dates again', async () => {

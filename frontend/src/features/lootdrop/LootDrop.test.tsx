@@ -13,6 +13,7 @@ import {
   week,
   withCopies,
 } from '../../test/msw/feed';
+import { finishExits, playExits } from '../../test/exitAnimations';
 import { server } from '../../test/msw/server';
 import { renderApp } from '../../test/render';
 
@@ -209,6 +210,30 @@ describe('the Loot Drop page', SLOW, () => {
       expect(screen.getByRole('button', { name: 'Extend the seal' })).toHaveFocus(),
     );
     expect(sent).toEqual([]);
+  });
+
+  // Task 4.19 review: the panel slides away as it closes (DESIGN.md §7), so it stays in the page until its closing
+  // animation ends; it was drawn only while open, and gone at once. Each opening still starts with nothing chosen.
+  test('the Extend panel stays while it slides away, then opens afresh', async () => {
+    playExits();
+    entryApi();
+    const user = userEvent.setup();
+    renderApp('/entries/entry-sealed');
+    await user.click(await screen.findByRole('button', { name: 'Extend the seal' }));
+    const panel = await screen.findByRole('dialog', { name: 'Extend the seal' }, LAZY);
+    await user.click(within(panel).getByRole('radio', { name: 'Pick a date' }));
+    await user.keyboard('{Escape}');
+    expect(panel).toHaveAttribute('data-state', 'closed');
+    expect(within(panel).getByRole('radio', { name: 'Pick a date' })).toBeChecked();
+    finishExits();
+    expect(panel).not.toBeInTheDocument();
+    await waitFor(() =>
+      expect(screen.getByRole('button', { name: 'Extend the seal' })).toHaveFocus(),
+    );
+
+    await user.click(screen.getByRole('button', { name: 'Extend the seal' }));
+    const again = await screen.findByRole('dialog', { name: 'Extend the seal' });
+    expect(within(again).getByRole('radio', { name: 'Pick a date' })).not.toBeChecked();
   });
 
   test('Escape on the delete question keeps the Loot Drop and puts focus back on Delete', async () => {

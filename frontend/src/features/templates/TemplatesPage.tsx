@@ -5,6 +5,7 @@ import { useCreateTemplate, useTemplates, type Template } from '../../api/templa
 import { ListLoading, LoadError } from '../../components/LoadState';
 import { Page } from '../../components/Page';
 import { Button } from '../../components/ui/button';
+import { useDialog } from '../../lib/dialog';
 import { startersToOffer } from './starters';
 import { TemplateForm } from './TemplateForm';
 
@@ -14,7 +15,8 @@ import { TemplateForm } from './TemplateForm';
 export function TemplatesPage() {
   const templates = useTemplates();
   const [creating, setCreating] = useState(false);
-  const [editing, setEditing] = useState<Template | null>(null);
+  // A template's form stays in the page while it fades out (lib/dialog.ts, DESIGN.md §7).
+  const editing = useDialog<Template>();
   return (
     <Page
       title="Templates"
@@ -45,7 +47,7 @@ export function TemplatesPage() {
                   <li key={template.id}>
                     <button
                       type="button"
-                      onClick={() => setEditing(template)}
+                      onClick={() => editing.show(template)}
                       className="flex min-h-14 w-full items-center gap-4 py-3 text-left"
                     >
                       <TemplateText name={template.name} prompts={template.subheadings} />
@@ -60,12 +62,13 @@ export function TemplatesPage() {
         </div>
       )}
       <TemplateForm open={creating} onOpenChange={setCreating} />
-      {editing && (
+      {editing.subject && (
         <TemplateForm
-          template={editing}
-          open
+          key={editing.key}
+          template={editing.subject}
+          open={editing.open}
           onOpenChange={(open) => {
-            if (!open) setEditing(null);
+            if (!open) editing.hide();
           }}
         />
       )}

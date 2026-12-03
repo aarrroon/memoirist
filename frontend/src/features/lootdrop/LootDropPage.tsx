@@ -6,6 +6,7 @@ import { useSeal } from '../../api/lootDrops';
 import { Page } from '../../components/Page';
 import { TravellingStar } from '../../components/TravellingStar';
 import { Button } from '../../components/ui/button';
+import { useOpening } from '../../lib/dialog';
 import {
   addDays,
   countdown,
@@ -46,6 +47,7 @@ export function LootDropPage({
 }) {
   const navigate = useNavigate();
   const [extending, setExtending] = useState(false);
+  const extendings = useOpening(extending);
   const [deleting, setDeleting] = useState(false);
   // Both open from state, not from a Radix Trigger, so focus is handed back to these buttons by hand (DESIGN.md §8).
   const extendButton = useRef<HTMLButtonElement>(null);
@@ -104,10 +106,13 @@ export function LootDropPage({
         </div>
       </div>
 
-      {extending && (
+      {/* Loaded on the first Extend, then kept while it slides away, and made afresh on each opening (lib/dialog.ts,
+          DESIGN.md §7). */}
+      {extendings > 0 && (
         <Suspense fallback={null}>
           <SealPanel
-            open
+            key={extendings}
+            open={extending}
             onOpenChange={(open) => {
               setExtending(open);
               if (!open) seal.reset();

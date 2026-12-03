@@ -51,7 +51,7 @@ Settled choices for memoirist, and the questions still open.
 | D-41 | The design: Starlight refined, phone first, in black, white and gold | 2026-11-24 | |
 | D-42 | Page limits are enforced with a `400`, never clamped | 2026-11-24 | |
 | D-43 | Smaller copies of photos, made in the browser | 2026-11-26 | |
-| D-44 | Motion: quiet, with two signature moments | 2026-12-02 | |
+| D-44 | Motion: quiet, with two signature moments | 2026-12-02 | 2026-12-03 |
 
 ---
 
@@ -569,7 +569,7 @@ Every moment, with its length, easing and reduced-motion version, is in [DESIGN.
 - **One module:** `frontend/src/lib/motion.ts` holds the durations in milliseconds (tested against `index.css`), the reduced-motion check and hook, `play()` over the Web Animations API, `markArriving()` for an entry that should rise in once, and `leave()` for one that fades and closes its gap before the cache drops it.
 - **Reduced motion:** nothing moves. Most things switch at once; the signature moments keep a 150 ms opacity fade for their words. It is handled in one place: the rule in `index.css` (extended to the `::view-transition-*` pseudo-elements) and `motion.ts`, the only code that starts motion from JavaScript.
 - **CSS and the Web Animations API, not Motion or View Transitions.** Quiet moments are CSS on Radix's `data-state`, Vaul and Sonner retimed, and keyframe tokens. The signature moments use `element.animate`. Screen changes are a CSS entrance on the new screen. Motion (`motion/react`) stays installed (D-13 is unchanged) but is used nowhere, and never in a module the feed or the shell loads at start.
-- **Library motion follows the tokens:** Vaul's sheet (was 500 ms), Sonner's toasts (was 400 ms), Embla's arrow glide (was about 810 ms) and dnd-kit's reorder.
+- **Library motion follows the tokens:** Vaul's sheet (was 500 ms), Sonner's toasts (was 400 ms), Embla's arrow glide (was about 810 ms) and dnd-kit's reorder. Vaul and Sonner are retimed from `index.css`, with selectors more specific than the styles they inject. Embla's glide is a spring that no `duration` settles within 300 ms without overshooting, so an arrow or a key makes Embla jump and a CSS transition on the track (`panel`, ease-out) carries the photo (task 4.19).
 
 **Why:**
 - The user chose the feel, the four places motion should help (feedback after actions, lists changing, moving between screens, signature moments) and the benchmarks before the run.
@@ -583,7 +583,7 @@ Every moment, with its length, easing and reduced-motion version, is in [DESIGN.
 **Consequences:**
 - DESIGN.md §7 holds the spec. `.claude/rules/design.md` holds the tokens. TECH_STACK §3 and `.claude/rules/frontend.md` say where Motion may be imported.
 - Task 4.19 builds the tokens, the module and the reduced-motion handling, with a test that proves reduced motion removes movement. Tasks 4.20 to 4.27 use them, and 4.28 builds the signature moments.
-- A CI check keeps the feed's first JavaScript, preloaded chunks included, at 200 KB gzip or less (task 4.19).
+- A CI check keeps the feed's first JavaScript, preloaded chunks included, at 200 KB gzip or less: `npm run budget` (task 4.19) gzips the entry chunk and every chunk `index.html` preloads with Node's zlib and counts a kB as 1000 bytes, as Vite's report does. It reads about 1% below Vite's printed sizes, whose compressor differs.
 - Every new or changed motion gets a short recording and a check with Playwright's `reducedMotion: 'reduce'`.
 - To change the feel, change a token, never a component.
 

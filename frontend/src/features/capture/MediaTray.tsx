@@ -14,6 +14,7 @@ import { useRef, useState } from 'react';
 import { Popover, PopoverContent, PopoverTrigger } from '../../components/ui/popover';
 import { VoiceNote } from '../../components/VoiceNote';
 import { ACCEPT, isImageType, MAX_FILES } from '../../lib/files';
+import { MOTION } from '../../lib/motion';
 import type { TrayItem } from './saveEntry';
 
 // The photos and files in capture (DESIGN.md §4 Write, task 4.6): 72 px thumbnails with `sm` corners and a dashed Add
@@ -152,6 +153,9 @@ function Thumbnail({
   const [open, setOpen] = useState(false);
   const { attributes, listeners, setNodeRef, transform, transition, isDragging } = useSortable({
     id: item.key,
+    // Tiles slide to their places on the tokens (DESIGN.md §7, task 4.19): dnd-kit writes `${duration}ms ${easing}`
+    // into the tile's style, so the curve can be the CSS variable itself. Reduced motion: index.css cuts it.
+    transition: { duration: MOTION.base, easing: 'var(--ease-in-out)' },
   });
   const page = item.purpose === 'PAGE_SCAN';
   const kind = page ? 'Diary page' : 'Photo';

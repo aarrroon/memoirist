@@ -49,5 +49,5 @@ paths:
 
 ## Testing
 - Vitest + React Testing Library + MSW for components and hooks. Plain Vitest for `lib/`.
-- Playwright for the smoke flows from task 4.17 onwards, named after the flow IDs in `docs/USER_FLOWS.md`.
+- Playwright for the smoke flows from task 4.17 onwards: a flow's spec is named after its flow ID in `docs/USER_FLOWS.md` (`f03-...`). A cross-cutting browser check is named after what it checks, such as `motion.spec.ts` (task 4.19, D-44).
 - Run `npm test && npm run lint && npm run typecheck` before saying a task is done.

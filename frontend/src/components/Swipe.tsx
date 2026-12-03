@@ -8,6 +8,7 @@ import {
   type CSSProperties,
   type KeyboardEvent,
 } from 'react';
+import { flushSync } from 'react-dom';
 import type { Media } from '../api/feed';
 import { cn } from '../lib/cn';
 import { pictureUrl, type PictureSize } from '../lib/media';
@@ -31,12 +32,6 @@ function altText(photo: Media, index: number, count: number): string {
   return count > 1 ? `${kind} ${index + 1} of ${count}` : kind;
 }
 
-/** Reduced motion makes the arrows and the keys jump instead of glide (DESIGN.md §7). Read at the moment of the
- *  press, so a change of the setting applies without a reload. */
-const prefersReducedMotion = () =>
-  typeof window.matchMedia === 'function' &&
-  window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-
 export function Swipe({
   photos,
   eagerPhotoId,
@@ -58,6 +53,14 @@ export function Swipe({
   const [loadUpTo, setLoadUpTo] = useState(0);
   const [canPrev, setCanPrev] = useState(false);
   const [canNext, setCanNext] = useState(count > 1);
+  // The arrows and the keys glide in `panel` (DESIGN.md §7, task 4.19). Embla's own glide is a spring: at its default
+  // it took about 810 ms, and no `duration` settles within 300 ms without overshooting (a bounce). So a press makes
+  // Embla jump, and a CSS transition on the track's transform carries the photo across. It is on only after a press:
+  // a drag sets the transform every frame and must follow the finger, so pointerDown turns it off. Both changes are
+  // flushed at once (flushSync): Embla moves the track in its next animation frame, and a click let React commit the
+  // class only after that frame, so the first press jumped (measured with a MutationObserver). Under reduced motion
+  // index.css cuts the transition, and the press is a jump.
+  const [gliding, setGliding] = useState(false);
 
   const warmUp = useCallback(
     (index: number) => setLoadUpTo((upTo) => Math.max(upTo, Math.min(count - 1, index + 1))),
@@ -73,7 +76,10 @@ export function Swipe({
       setCanNext(embla.canScrollNext());
       warmUp(index);
     };
-    const onPointerDown = () => warmUp(embla.selectedScrollSnap());
+    const onPointerDown = () => {
+      flushSync(() => setGliding(false));
+      warmUp(embla.selectedScrollSnap());
+    };
     embla.on('select', sync);
     embla.on('reInit', sync);
     embla.on('pointerDown', onPointerDown);
@@ -91,7 +97,8 @@ export function Swipe({
       // Set here as well as from Embla's `select`, so the dots, the alt text and the next press agree at once,
       // even before Embla has measured anything (and in jsdom, which measures nothing).
       setSelected(target);
-      embla?.scrollTo(target, prefersReducedMotion());
+      flushSync(() => setGliding(true));
+      embla?.scrollTo(target, true);
     },
     [embla, count, warmUp],
   );
@@ -145,7 +152,12 @@ export function Swipe({
           className="aspect-(--frame) overflow-hidden bg-surface md:rounded-lg"
           style={{ '--frame': String(ratio) } as CSSProperties}
         >
-          <div className="flex h-full">
+          <div
+            className={cn(
+              'flex h-full',
+              gliding && 'transition-transform duration-(--duration-panel) ease-out',
+            )}
+          >
             {photos.map((photo, index) => {
               const eager = photo.id === eagerPhotoId;
               return (

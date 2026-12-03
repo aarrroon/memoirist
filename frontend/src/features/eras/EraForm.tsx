@@ -19,6 +19,7 @@ import {
   AlertDialogDescription,
   AlertDialogTitle,
 } from '../../components/ui/dialog';
+import { useOpening } from '../../lib/dialog';
 import { EARLIEST_DAY } from '../../lib/time';
 import { SoundtrackField } from '../music/SoundtrackField';
 import { CoverPicker } from './CoverPicker';
@@ -92,9 +93,10 @@ export function EraForm({
 function NewEra({ open, onOpenChange }: { open: boolean; onOpenChange: (open: boolean) => void }) {
   const create = useCreateEra();
   const navigate = useNavigate();
+  const opening = useOpening(open);
   return (
     <EraFieldsDialog
-      key={String(open)}
+      key={opening}
       title="New Era"
       open={open}
       onOpenChange={onOpenChange}
@@ -120,12 +122,14 @@ function EditEra({
   const remove = useDeleteEra();
   const navigate = useNavigate();
   const [asking, setAsking] = useState(false);
+  const opening = useOpening(open);
   return (
     <>
       <EraFieldsDialog
         // Remade on each opening, so the fields start from the Era as it is then and the dialog remembers the
-        // button that opened it. Not keyed by updatedAt: a save would remake it mid-close and lose the focus return.
-        key={String(open)}
+        // button that opened it, and never on a close, so it fades out (lib/dialog.ts, DESIGN.md §7). Not keyed by
+        // updatedAt: a save would remake it mid-close and lose the focus return.
+        key={opening}
         title="Edit Era"
         era={era}
         open={open}

@@ -94,14 +94,79 @@
   --text-shadow-*: initial;
   --breakpoint-*: initial;
   --animate-*: initial;
+  --ease-*: initial;
 
-  /* Motion is only the star's twinkle (task 4.8), panels opening and the swipe's scrolling (DESIGN.md §7), so
-     a plain `transition` takes the panels' 200 ms ease-out. */
-  --default-transition-duration: 200ms;
-  --default-transition-timing-function: ease-out;
+  /* Motion (D-44, DESIGN.md §7): quiet fades and small slides, nothing over 300 ms but the two signature moments,
+     and leaving quicker than arriving. A component never holds a number of milliseconds or a curve: it uses these.
+     Tailwind 4 has no namespace for durations, so they have no utility of their own: a class names one as
+     `duration-(--duration-base)`. src/lib/motion.ts keeps the same values in milliseconds for the Web Animations
+     API, and motion.test.ts fails when the two drift apart. */
+  --duration-quick: 150ms; /* anything leaving, a fade, a chevron turning */
+  --duration-base: 200ms; /* menus and dialogs arriving, a list item arriving, a row opening */
+  --duration-panel: 250ms; /* sheets and toasts arriving */
+  --duration-moment: 700ms; /* the two signature moments only, their whole length */
 
-  /* The travelling star's twinkle (DESIGN.md §5): 100% to 86% and back every 3.2 s. Used through `.twinkle` below. */
-  --animate-twinkle: twinkle 3.2s ease-in-out infinite;
+  /* Tailwind's own curves are removed above, so `ease-out`, `ease-in` and `ease-in-out` mean these: out for anything
+     arriving, in for anything leaving (short only), in-out for something travelling in view (the star's light, a gap
+     closing). */
+  --ease-out: cubic-bezier(0.22, 1, 0.36, 1);
+  --ease-in: cubic-bezier(0.4, 0, 1, 1);
+  --ease-in-out: cubic-bezier(0.65, 0, 0.35, 1);
+
+  /* A plain `transition` class. */
+  --default-transition-duration: var(--duration-base);
+  --default-transition-timing-function: var(--ease-out);
+
+  /* The keyframe tokens (DESIGN.md §7), each with its @keyframes. Only opacity and transform move, so nothing shifts
+     the layout. An exit keeps its last frame (`forwards`) until Radix unmounts the element at its animationend, so
+     nothing flashes back for a frame. A keyframe with only `from` (or only `to`) runs from (or to) the element's own
+     style, so a panel centred with Tailwind's `translate` keeps its place: these move `transform`, a separate
+     property. */
+  --animate-fade-in: fade-in var(--duration-quick) var(--ease-out);
+  --animate-fade-out: fade-out var(--duration-quick) var(--ease-in) forwards;
+  --animate-rise-in: rise-in var(--duration-base) var(--ease-out);
+  --animate-menu-in: menu-in var(--duration-base) var(--ease-out);
+  --animate-panel-in: panel-in var(--duration-panel) var(--ease-out);
+  --animate-panel-out: panel-out var(--duration-base) var(--ease-in) forwards;
+  @keyframes fade-in {
+    from {
+      opacity: 0;
+    }
+  }
+  @keyframes fade-out {
+    to {
+      opacity: 0;
+    }
+  }
+  /* 8 px down, to rest: a dialog, a toast, an entry joining a list. */
+  @keyframes rise-in {
+    from {
+      opacity: 0;
+      transform: translateY(0.5rem);
+    }
+  }
+  /* 4 px toward the button that opened it, to rest. Which way is Radix's data-side (the rule in @layer base). */
+  @keyframes menu-in {
+    from {
+      opacity: 0;
+      transform: translate(var(--menu-from-x, 0), var(--menu-from-y, 0));
+    }
+  }
+  /* From below the screen's edge (the panel sits on it), to rest; and back. */
+  @keyframes panel-in {
+    from {
+      transform: translateY(100%);
+    }
+  }
+  @keyframes panel-out {
+    to {
+      transform: translateY(100%);
+    }
+  }
+
+  /* The travelling star's twinkle (DESIGN.md §5): 100% to 86% and back every 3.2 s, the one loop. Used through
+     `.twinkle` below. */
+  --animate-twinkle: twinkle 3.2s var(--ease-in-out) infinite;
   @keyframes twinkle {
     0%,
     100% {
@@ -190,6 +255,21 @@
     outline: 2px solid var(--accent);
     outline-offset: 2px;
   }
+
+  /* menu-in starts 4 px toward the button that opened the menu or popover. Radix puts the side it opened on in
+     data-side, and changes it when the menu flips to fit the screen, so the motion always points at the button. */
+  [data-side='top'] {
+    --menu-from-y: 0.25rem;
+  }
+  [data-side='bottom'] {
+    --menu-from-y: -0.25rem;
+  }
+  [data-side='left'] {
+    --menu-from-x: 0.25rem;
+  }
+  [data-side='right'] {
+    --menu-from-x: -0.25rem;
+  }
 }
 
 /* The feed's laptop layout: a 96 px date margin beside the entry (DESIGN.md §3, task 4.4). A named utility, so no
@@ -206,7 +286,67 @@
   animation: var(--animate-twinkle);
 }
 
-/* prefers-reduced-motion stops motion everywhere, whatever a component asks for. */
+/* Library motion, retimed to the tokens (D-44, DESIGN.md §7; the UX run's decision 8: retimed, not replaced).
+   Vaul and Sonner add their own <style> to the page when their chunk loads, after this file and outside any
+   @layer, so a rule here wins only by being more specific. Each one copies the library's selector and puts :root
+   in front of it; a rule inside @layer would lose to theirs whatever its selector. The reduced-motion rule below
+   still wins over all of these, through !important. Checked against Vaul 1.1.2 and Sonner 2.0.8: an upgrade can
+   rename a selector, and the Playwright check (e2e/motion.spec.ts) then finds an animation over 300 ms. */
+
+/* Vaul, capture's sheet on a phone: up in `panel` (was 500 ms), down in `base`, the scrim with it. Its own
+   slide keyframes stay. */
+:root [data-vaul-drawer] {
+  transition-duration: var(--duration-panel);
+  transition-timing-function: var(--ease-out);
+  animation-duration: var(--duration-panel);
+  animation-timing-function: var(--ease-out);
+}
+:root [data-vaul-overlay][data-vaul-snap-points='false'] {
+  animation-duration: var(--duration-panel);
+  animation-timing-function: var(--ease-out);
+}
+:root [data-vaul-drawer][data-state='closed'],
+:root [data-vaul-overlay][data-state='closed'] {
+  animation-duration: var(--duration-base);
+  animation-timing-function: var(--ease-in);
+}
+
+/* Sonner's toasts: in `panel` (was 400 ms), rising 8 px rather than a whole toast's height; out in `quick`,
+   fading where they are. */
+:root [data-sonner-toaster] {
+  transition-duration: var(--duration-panel);
+  transition-timing-function: var(--ease-out);
+}
+:root [data-sonner-toast] {
+  transition:
+    transform var(--duration-panel) var(--ease-out),
+    opacity var(--duration-panel) var(--ease-out),
+    height var(--duration-panel) var(--ease-out);
+}
+:root [data-sonner-toast] > * {
+  transition-duration: var(--duration-panel);
+}
+:root [data-sonner-toast][data-y-position='bottom'][data-mounted='false'] {
+  --y: translateY(0.5rem);
+}
+:root [data-sonner-toast][data-removed='true'] {
+  transition-duration: var(--duration-quick);
+  transition-timing-function: var(--ease-in);
+}
+:root [data-sonner-toast][data-removed='true'][data-front='true'][data-swipe-out='false'] {
+  --y: translateY(0);
+}
+:root
+  [data-sonner-toast][data-removed='true'][data-front='false'][data-swipe-out='false'][data-expanded='false'] {
+  transition:
+    transform var(--duration-quick) var(--ease-in),
+    opacity var(--duration-quick) var(--ease-in);
+}
+
+/* prefers-reduced-motion stops motion everywhere, whatever a component asks for (DESIGN.md §7: nothing moves).
+   CSS animations and transitions end at once, so things appear and go in their final state. Motion started from
+   JavaScript (element.animate) isn't touched by CSS: it goes through src/lib/motion.ts, which asks the same
+   question. */
 @media (prefers-reduced-motion: reduce) {
   *,
   ::before,
@@ -215,5 +355,15 @@
     animation-iteration-count: 1 !important;
     transition-duration: 0.01ms !important;
     scroll-behavior: auto !important;
+  }
+
+  /* A view transition animates pseudo-elements on the root that `*` doesn't reach, so a later one would escape the
+     rule above (REVIEW.md #48). A rule of its own, because a browser without view transitions drops a whole
+     selector list that names one of these, and would then drop the rule above too. */
+  ::view-transition-group(*),
+  ::view-transition-old(*),
+  ::view-transition-new(*) {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
   }
 }

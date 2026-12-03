@@ -70,7 +70,8 @@ export default defineConfig([
   {
     // The Playwright smoke tests (task 4.17) run in Node and drive a browser; they are not React. A Playwright
     // fixture hands its value on with a callback named `use`, which the hooks rule would take for React's use().
-    files: ['e2e/**/*.ts', 'playwright.config.ts'],
+    // scripts/ (the budget, task 4.19) runs in Node too.
+    files: ['e2e/**/*.ts', 'playwright.config.ts', 'scripts/**/*.ts'],
     languageOptions: { globals: { ...globals.node, ...globals.browser } },
     rules: { 'react-hooks/rules-of-hooks': 'off', 'react-refresh/only-export-components': 'off' },
   },

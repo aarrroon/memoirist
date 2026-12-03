@@ -22,6 +22,7 @@ import {
   AlertDialogTitle,
 } from '../../components/ui/dialog';
 import { cn } from '../../lib/cn';
+import { useDialog } from '../../lib/dialog';
 import { displayTitle } from '../../lib/displayTitle';
 import {
   dayIn,
@@ -48,8 +49,9 @@ export function RecentlyDeletedPage() {
   const restore = useRestoreEntry();
   const erase = useEraseEntry();
   const [notice, setNotice] = useState<Notice | null>(null);
-  // The row being asked about, and its Erase now button, which gets focus back if the user keeps the entry.
-  const [erasing, setErasing] = useState<DeletedRow | null>(null);
+  // The row being asked about, and its Erase now button, which gets focus back if the user keeps the entry. The row
+  // is kept while the question fades out, so its words don't change as it goes (lib/dialog.ts, DESIGN.md §7).
+  const erasing = useDialog<DeletedRow>();
   const eraseButton = useRef<HTMLButtonElement | null>(null);
   // Restoring or erasing takes the row, and the button that was pressed, off the page; focus goes to the notice
   // that says what happened instead of falling back to the top of the document (DESIGN.md §8).
@@ -77,11 +79,11 @@ export function RecentlyDeletedPage() {
   const onErase = (row: DeletedRow) =>
     erase.mutate(row.id, {
       onSuccess: () => {
-        setErasing(null);
+        erasing.hide();
         setNotice({ kind: 'erased' });
       },
       onError: (error) => {
-        setErasing(null);
+        erasing.hide();
         setNotice({ kind: 'failed', message: problemMessage(error) });
       },
     });
@@ -109,7 +111,7 @@ export function RecentlyDeletedPage() {
                 onRestore={() => onRestore(row)}
                 onErase={(button) => {
                   eraseButton.current = button;
-                  setErasing(row);
+                  erasing.show(row);
                 }}
               />
             </li>
@@ -141,9 +143,9 @@ export function RecentlyDeletedPage() {
       {body}
 
       <AlertDialog
-        open={erasing !== null}
+        open={erasing.open}
         onOpenChange={(open) => {
-          if (!open) setErasing(null);
+          if (!open) erasing.hide();
         }}
       >
         <AlertDialogContent
@@ -154,10 +156,10 @@ export function RecentlyDeletedPage() {
           }}
         >
           <AlertDialogTitle className="font-display text-title">
-            {erasing?.isLocked ? 'Erase this Loot Drop now?' : 'Erase this entry now?'}
+            {erasing.subject?.isLocked ? 'Erase this Loot Drop now?' : 'Erase this entry now?'}
           </AlertDialogTitle>
           <AlertDialogDescription className="text-body text-ink-2">
-            {erasing?.isLocked
+            {erasing.subject?.isLocked
               ? 'It is erased unopened, at once. This can’t be undone.'
               : 'It is erased with its photos and voice notes, at once. This can’t be undone.'}
           </AlertDialogDescription>
@@ -168,7 +170,7 @@ export function RecentlyDeletedPage() {
             <Button
               className="border-danger text-danger"
               disabled={erase.isPending}
-              onClick={() => erasing && onErase(erasing)}
+              onClick={() => erasing.subject && onErase(erasing.subject)}
             >
               Erase
             </Button>

@@ -30,14 +30,16 @@ export default function SealPanel({
   return (
     <Primitive.Root open={open} onOpenChange={onOpenChange}>
       <Primitive.Portal>
-        <Primitive.Overlay className="fixed inset-0 z-50 bg-scrim" />
+        <Primitive.Overlay className="fixed inset-0 z-50 bg-scrim data-[state=closed]:animate-fade-out data-[state=open]:animate-fade-in" />
+        {/* Motion (DESIGN.md §7, task 4.19): on a phone it slides up from the bottom edge and back down, and Radix
+            keeps it mounted until it is gone; from `lg` it is a dialog, so it rises and fades like one. */}
         <Primitive.Content
           onCloseAutoFocus={(event) => {
             if (!returnFocus?.current) return;
             event.preventDefault();
             returnFocus.current.focus();
           }}
-          className="fixed inset-x-0 bottom-0 z-50 flex max-h-dvh flex-col gap-4 overflow-y-auto rounded-t-lg bg-surface px-4 pt-6 pb-8 text-ink shadow-float outline-none md:px-6 lg:inset-x-auto lg:top-1/2 lg:bottom-auto lg:left-1/2 lg:w-110 lg:-translate-x-1/2 lg:-translate-y-1/2 lg:rounded-lg lg:p-8"
+          className="fixed inset-x-0 bottom-0 z-50 flex max-h-dvh flex-col gap-4 overflow-y-auto rounded-t-lg bg-surface px-4 pt-6 pb-8 text-ink shadow-float outline-none data-[state=closed]:animate-panel-out data-[state=open]:animate-panel-in md:px-6 lg:inset-x-auto lg:top-1/2 lg:bottom-auto lg:left-1/2 lg:w-110 lg:-translate-x-1/2 lg:-translate-y-1/2 lg:rounded-lg lg:p-8 lg:data-[state=closed]:animate-fade-out lg:data-[state=open]:animate-rise-in"
         >
           <Primitive.Title className="font-display text-title">{title}</Primitive.Title>
           <Primitive.Description className="text-body text-ink-2">

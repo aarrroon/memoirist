@@ -3,6 +3,7 @@ import userEvent from '@testing-library/user-event';
 import { http, HttpResponse } from 'msw';
 import { beforeEach, describe, expect, test } from 'vitest';
 import type { Template } from '../../api/templates';
+import { finishExits, playExits } from '../../test/exitAnimations';
 import { template } from '../../test/msw/eras';
 import { server } from '../../test/msw/server';
 import { renderApp } from '../../test/render';
@@ -120,5 +121,36 @@ describe('Templates', () => {
     await waitFor(() => expect(requests).toEqual([{ method: 'DELETE', body: 't-trip' }]));
     // Trip day is a starter, so with the user's copy gone the gallery offers it again.
     expect(await screen.findByRole('button', { name: 'Add Trip day' })).toBeVisible();
+  });
+
+  // Task 4.19 review: a dialog fades out as it closes (DESIGN.md §7), so it stays in the page until its closing
+  // animation ends, and each opening starts from fresh fields.
+  test('New template and Edit template stay while they fade out, and open afresh', async () => {
+    playExits();
+    const user = userEvent.setup();
+    renderApp('/templates');
+
+    await user.click(await screen.findByRole('button', { name: 'New' }));
+    const created = await screen.findByRole('dialog', { name: 'New template' });
+    await user.type(within(created).getByLabelText('Name'), 'Half-typed');
+    await user.keyboard('{Escape}');
+    expect(created).toHaveAttribute('data-state', 'closed');
+    expect(within(created).getByLabelText('Name')).toHaveValue('Half-typed');
+    finishExits();
+    expect(created).not.toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'New' }));
+    const again = await screen.findByRole('dialog', { name: 'New template' });
+    expect(within(again).getByLabelText('Name')).toHaveValue('');
+    await user.keyboard('{Escape}');
+    finishExits();
+
+    await user.click(screen.getByRole('button', { name: /Trip day/ }));
+    const edited = await screen.findByRole('dialog', { name: 'Edit template' });
+    await user.click(within(edited).getByRole('button', { name: 'Cancel' }));
+    expect(edited).toHaveAttribute('data-state', 'closed');
+    expect(within(edited).getByLabelText('Name')).toHaveValue('Trip day');
+    finishExits();
+    expect(edited).not.toBeInTheDocument();
+    await waitFor(() => expect(screen.getByRole('button', { name: /Trip day/ })).toHaveFocus());
   });
 });

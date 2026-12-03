@@ -9,6 +9,7 @@ import { Field, FormDialog } from '../../components/FormDialog';
 import { ListLoading, LoadError } from '../../components/LoadState';
 import { StarMark } from '../../components/TravellingStar';
 import { Button } from '../../components/ui/button';
+import { useOpening } from '../../lib/dialog';
 import { entryDisplayTitle } from '../../lib/displayTitle';
 import { pictureUrl } from '../../lib/media';
 import {
@@ -70,6 +71,8 @@ export function WeekSummaryPage() {
 
 function WeekView({ week, zone }: { week: Week; zone: string }) {
   const [renaming, setRenaming] = useState(false);
+  // Edit week is made on each opening and kept while it fades out (lib/dialog.ts, DESIGN.md §7).
+  const opening = useOpening(renaming);
   const setClosed = useSetWeekClosed(week.id);
   const summary = summarise(week);
   const thisWeek = isWithin(todayIn(zone), week.startDate, week.endDate);
@@ -172,7 +175,9 @@ function WeekView({ week, zone }: { week: Week; zone: string }) {
           </p>
         )}
       </div>
-      {renaming && <EditWeek week={week} onClose={() => setRenaming(false)} />}
+      {opening > 0 && (
+        <EditWeek key={opening} week={week} open={renaming} onClose={() => setRenaming(false)} />
+      )}
     </section>
   );
 }
@@ -297,7 +302,7 @@ const TITLE_ERROR = 'A week’s name is at most 200 characters.';
  * Edit week (F-12): its name and its soundtrack (D-35, task 4.15). A name left empty calls the week by its dates
  * again. Both go on every save, since the PUT is a full replace (D-26).
  */
-function EditWeek({ week, onClose }: { week: Week; onClose: () => void }) {
+function EditWeek({ week, open, onClose }: { week: Week; open: boolean; onClose: () => void }) {
   const [title, setTitle] = useState(week.title ?? '');
   const [soundtrack, setSoundtrack] = useState(week.soundtrack);
   const rename = useEditWeek(week);
@@ -308,9 +313,9 @@ function EditWeek({ week, onClose }: { week: Week; onClose: () => void }) {
       : undefined;
   return (
     <FormDialog
-      open
-      onOpenChange={(open) => {
-        if (!open) onClose();
+      open={open}
+      onOpenChange={(next) => {
+        if (!next) onClose();
       }}
       title="Edit week"
       pending={rename.isPending}

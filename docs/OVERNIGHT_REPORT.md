@@ -24,6 +24,7 @@ Five reviewers (a senior UX designer, a first-time user, a daily writer on a pho
 ### UX Tasks
 | Task | Status | Commit | What it built | Journal |
 |---|---|---|---|---|
+| 4.19 Motion foundation | done | Sprint 4.19: Add the motion tokens, motion.ts and the JS budget check | Motion tokens in `index.css`, `lib/motion.ts` and `lib/dialog.ts`; menus, dialogs and the seal panel arrive and fade out on them; Vaul, Sonner, dnd-kit and the swipe's glide retimed (about 810 ms to 250 ms); toasts in Instrument Sans; `npm run budget` in CI (195.25 of 200 kB); `e2e/motion.spec.ts` proves reduced motion moves nothing and everything ends within 300 ms | [4.19](build-journal/sprint-4/4.19-motion-foundation.md) |
 
 ### UX Usage
 | Time (Melbourne) | 5-hour used | Weekly used | Decision |
@@ -34,13 +35,33 @@ Five reviewers (a senior UX designer, a first-time user, a daily writer on a pho
 | 2026-12-03 03:51 | 9% | 80% | Check-in: the 5-hour window ran out during the review and has reset; the run's agents carried on by themselves (the challenges are running). Nothing to resume |
 | 2026-12-03 04:21 | 71% | 88% | Check-in: the review run is active (challenges of the high findings); nothing to do |
 | 2026-12-03 11:50 | 5% | 1% | Check-in: the weekly window reset at 05:59 (a later window now: no new task from 90%). The 5-hour window ran out again during the review; its agents waited and the synthesis is running. The user came online and allowed new libraries (decision 2 updated); the build workflow now follows the library rules |
+| 2026-12-03 12:00 | 5% | 1% | Review committed (`8773e09`); start 4.19 (run `wf_122f3936-056`) |
+| 2026-12-03 12:21 | 42% | 6% | Check-in: 4.19's builder is running; nothing to do |
+| 2026-12-03 12:52 | 57% | 8% | Check-in: 4.19's builder is running; nothing to do |
+| 2026-12-03 13:21 | 70% | 10% | Check-in: 4.19's builder is running (tokens, motion.ts and the library retiming are in the tree); nothing to do |
+| 2026-12-03 13:51 | 89% | 12% | Check-in: 4.19 is built and its spec review is running; nothing to do. The 5-hour window resets 16:49 |
+| 2026-12-03 18:52 | 0% | 14% | Check-in: the 5-hour window ran out during 4.19's fix pass and has reset; the fix agent carried on by itself and is running. Nothing to resume |
+| 2026-12-03 20:02 | 24% | 17% | Check-in: 4.19's fix pass is still running (the review found blockers; the fix agent was restarted twice, once after the limit, and carries on from the last one's work); nothing to do |
+| 2026-12-03 20:21 | 41% | 20% | Check-in: 4.19's fix pass is running its checks; nothing to do |
+| 2026-12-03 20:51 | 60% | 22% | Check-in: 4.19's fix pass is done and the second spec review is running; nothing to do |
 
 ### UX Assumptions
 | # | Task | From | Assumption |
 |---|---|---|---|
+| 1 | 4.19 | DESIGN.md §7 vs D-44 (D-27: DECISIONS wins on how) | DESIGN.md's swipe row said "Embla's duration", but Embla's spring can't settle within 300 ms without overshooting. Followed D-44's "300 ms, never a bounce": Embla jumps and a CSS transition carries the track. DESIGN.md, D-44, REVIEW #37 and decision 8 updated ([decision 36](ux-review/DECISIONS_LOG.md)) |
+| 2 | 4.19 | DESIGN.md §7, design.md §10 | DESIGN.md names only the seal panel's phone motion. From `lg` it is a centred dialog, so it uses `rise-in`/`fade-out` like the other dialogs |
+| 3 | 4.19 | REVIEW #11, SPRINT_PLAN 4.20 | The capture sheet and the laptop capture dialog still cut on close, because `CaptureHost` unmounts them. Keeping them mounted for the exit is task 4.20's, as the review assigns |
+| 4 | 4.19 | DESIGN.md §7 ("most things switch at once"), decision 7 | Under reduced motion `play()` plays nothing unless the caller passes `reduced: 'fade'` (for 4.28's signature moments) ([decision 39](ux-review/DECISIONS_LOG.md)) |
+| 5 | 4.19 | SPRINT_PLAN 4.19 Done when (clips with Playwright and sample content) | Most clips were recorded from the production build (`vite preview` on :4173, proxying to the dev backend) so the page load fits within 10 s; the motion is the same code as on the dev server |
+| 6 | 4.19 | CLAUDE.md "Before saying a task is done" step 3 | No list, count or filter of entries was touched (`markArriving`/`useArriving` aren't wired yet), so no new sealed, deleted or other-user test was needed |
 
 ### UX Needs attention
 - Put back your settings after the run if you changed them: `git restore .claude/settings.json` (and `settings.local.json`).
+- **4.19, the first-JavaScript budget is nearly spent:** 195.25 of 200 kB (`npm run budget`, 4.75 kB left). Tasks 4.20 to 4.28 must keep motion code and Sonner out of the first chunk (decision 9).
+- **4.19, left for 4.20:** the capture sheet and the laptop capture dialog still cut on close (`CaptureHost` unmounts them), and focus falls to `body` after *Keep editing* or *Discard* in capture (REVIEW #5).
+- **4.19, the full Vitest suite is sensitive to CPU load:** two runs made while servers or audits ran beside them failed on timeouts (VoiceRecorder at 15 s, a Vitest worker that didn't start, an Eras test at 6 s). With everything stopped it passes; each file passes alone.
+- **4.19, `e2e/motion.spec.ts` runs locally only** (Compose and `bootRun`, like F-03 and F-06, not in CI). Each full run seals and erases test entries in the dev journal through the journal fixture.
+- **4.19, a follow-up from the second spec review:** the journal records a keyboard-only pass for the Write menu, capture, the seal panel, the discard question and Tags, but not screen by screen for You, Templates, Eras, the week summary, Recently deleted and the Loot Drop page, whose dialogs now stay mounted while they fade. At rest those screens are unchanged and the Playwright and component tests cover their closing; a keyboard pass on each is still worth a look.
 
 ## Sprint 4: the React UI
 

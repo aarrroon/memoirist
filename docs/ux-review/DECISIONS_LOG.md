@@ -152,6 +152,8 @@ Motion stays installed and listed in D-13, used nowhere for now.
 
 **To change it:** "Replace Vaul's animation with our own `panel-in`" (the keyframes exist after 4.19).
 
+**Updated 2026-12-03 (task 4.19):** Embla isn't retimed through its `duration` option after all. Its spring can't settle within 300 ms without overshooting, so arrows and keys make Embla jump and a CSS transition on the track (`panel`, ease-out) does the glide. Vaul and Sonner are retimed from `index.css` as planned. See decision 36 and D-44.
+
 ---
 
 ### 9. The feed's first JavaScript, counted properly
@@ -594,3 +596,136 @@ Left out: #17, #18, #21, #35 and #36 (decisions 24 to 27), Ctrl+Enter (28), thre
 - Two skeptics judged the same defect differently, and this picks one.
 
 **To change it:** "Rank merged items by their lowest severity".
+
+---
+
+Decisions 36 onwards were made while the tasks were built. Each one names its task.
+
+---
+
+### 36. (task 4.19) The laptop swipe's glide within 300 ms
+**The question:** how should the laptop swipe meet the 300 ms budget (REVIEW #37), when Embla's duration is a physics constant?
+
+**What was chosen:** arrows and keys make Embla jump, and a CSS transition on the track (`duration-(--duration-panel)`, ease-out) does the glide. It is switched on with `flushSync` before `scrollTo`, and off on Embla's `pointerDown`, so a drag follows the finger. Embla's spring (friction fixed at 0.68) was simulated and measured: no `duration` value settles within 300 ms without overshooting.
+
+**Pros**
+- Measured about 180 ms to within 0.5 px with no overshoot, against about 810 ms before.
+- On the tokens, and the reduced-motion CSS rule cuts it automatically (a jump).
+- Interruptible: a new press restarts from where the track is.
+
+**Cons**
+- Departs from DESIGN.md's "Embla's duration" (DESIGN.md §7, D-44 and decision 8 are updated).
+- Relies on Embla moving the track by setting `style.transform` in its next frame; an Embla upgrade could change that (`Swipe.test.tsx` and `e2e/motion.spec.ts` would catch it).
+
+**To change it:** "Use Embla's own duration instead": remove `gliding` from `Swipe.tsx` and pass `duration: 20` to `useEmblaCarousel` (about 600 ms, no overshoot), or 18 (about 470 ms, 1 px overshoot).
+
+---
+
+### 37. (task 4.19) Vaul and Sonner retimed from index.css
+**The question:** how should Vaul's and Sonner's own CSS be retimed to the tokens?
+
+**What was chosen:** unlayered rules in `index.css` that copy each library selector with `:root` in front, so they win by specificity whatever the load order. No `!important`, which would also override the reduced-motion rule.
+
+**Pros**
+- The libraries are kept (decision 8), and no JavaScript is needed.
+- `e2e/motion.spec.ts` fails if an upgrade renames a selector (red-checked).
+
+**Cons**
+- Tied to Vaul 1.1.2's and Sonner 2.0.8's selectors.
+
+**To change it:** "Replace Vaul's animation with our `panel-in`": add `data-[state]` `animate-panel-in`/`out` classes to `Drawer.Content` and remove the `:root [data-vaul-*]` rules.
+
+---
+
+### 38. (task 4.19) A toast rises 8 px and fades out where it is
+**The question:** which path should a toast take?
+
+**What was chosen:** it rises 8 px over `panel` (instead of sliding a whole toast's height over 400 ms), and fades out where it is over `quick` (instead of sliding down 100%).
+
+**Pros**
+- Matches DESIGN.md §7's toast row.
+- Leaving is quicker than arriving.
+
+**Cons**
+- Two more override rules on Sonner's internals.
+
+**To change it:** delete the `--y` overrides in `index.css`'s Sonner block to get Sonner's own path back, retimed.
+
+---
+
+### 39. (task 4.19) play() under reduced motion plays nothing by default
+**The question:** what should `play()` in `lib/motion.ts` do under reduced motion by default?
+
+**What was chosen:** nothing, so the element is simply in its final state. A caller can pass `reduced: 'fade'` to keep only the opacity frames, over `quick` at most, for the signature moments' words (task 4.28). The frames kept are an allow-list (opacity, offset, easing, composite), so any moving property is dropped, even one nobody listed.
+
+**Pros**
+- Matches DESIGN.md §7 and decision 7.
+- The allow-list can't miss a new moving property.
+
+**Cons**
+- Task 4.28 must remember to ask for the fade.
+
+**To change it:** make `reduced` default to `'fade'` in `play()` (one line), if saves and deletes should keep a 150 ms fade under reduced motion (decision 7's alternative).
+
+---
+
+### 40. (task 4.19) How `npm run budget` counts the feed's first JavaScript
+**The question:** how does the budget check count and compress?
+
+**What was chosen:** the entry `<script type=module>` plus every `<link rel=modulepreload>` in `dist/index.html`, gzipped with Node's zlib at its default level, with 1 kB = 1000 bytes. It fails over 200 kB and runs in CI after the build. Today: 195.25 kB, 4.75 kB left.
+
+**Pros**
+- Counts what the browser really fetches first (REVIEW #12).
+- No dependency; the parser is unit-tested, and an empty result fails.
+
+**Cons**
+- Reads about 1% below Vite's printed sizes (194.93 against 196.81 kB on the commit before), because Vite 8 uses a different compressor.
+
+**To change it:** change `LIMIT` in `frontend/scripts/budget.ts` (and design.md §6) to move the budget; pass `{ level: 9 }` to `gzipSync` for a slightly smaller figure.
+
+---
+
+### 41. (task 4.19) A leaving row can't be tapped
+**The question:** should `leave()` make the leaving row untappable while it fades and closes?
+
+**What was chosen:** yes. The leaving element alone is set `inert`, and the request is sent before `leave()` is called.
+
+**Pros**
+- A tap meant for what is under an invisible row lands there.
+- Nothing else on the page is blocked.
+
+**Cons**
+- The caller must move focus out first (task 4.23).
+
+**To change it:** remove `element.inert = true` from `leave()` in `motion.ts`.
+
+---
+
+### 42. (task 4.19) The browser motion check is a committed Playwright spec
+**The question:** where is the check that needs a real browser (reduced motion moves nothing, everything ends within 300 ms) kept?
+
+**What was chosen:** a committed spec, `frontend/e2e/motion.spec.ts`, run locally with the stack like F-03 and F-06 (not in CI), plus jsdom component and unit tests.
+
+**Pros**
+- Tasks 4.20 to 4.28 inherit a check that reduced motion moves nothing and that everything ends within 300 ms.
+- It catches a library upgrade that undoes the retiming.
+
+**Cons**
+- Each toast test seals and then erases an entry in the dev journal (4 a full run), and the swipe tests make and erase a two-photo entry.
+
+**To change it:** delete `e2e/motion.spec.ts`, or add a CI job with Compose and the backend to run it.
+
+---
+
+### 43. (task 4.19) The budget joins the frontend's done checks
+**The question:** should the frontend's "done" checks include the budget?
+
+**What was chosen:** yes. CLAUDE.md's done-step 2 and DEVELOPMENT.md now say `npm test && npm run lint && npm run typecheck && npm run build && npm run budget`, and Commands lists `npm run build && npm run budget`.
+
+**Pros**
+- The same check CI now runs, so a push doesn't fail unexpectedly.
+
+**Cons**
+- One more command to run locally.
+
+**To change it:** remove `&& npm run budget` from CLAUDE.md's "Before saying a task is done" step 2.

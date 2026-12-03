@@ -1,10 +1,11 @@
-import { screen, waitFor, within } from '@testing-library/react';
+import { act, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { http, HttpResponse } from 'msw';
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 import { brunswick, detailOf, eraOf, eraWeek, grampians, sampleEras } from '../../test/msw/eras';
 import { photo, withCopies } from '../../test/msw/feed';
 import { feedQuery } from '../../api/feed';
+import { finishExits, playExits } from '../../test/exitAnimations';
 import { server } from '../../test/msw/server';
 import { renderApp } from '../../test/render';
 
@@ -299,5 +300,38 @@ describe('Era page', () => {
     await user.keyboard('{Escape}');
     await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
     expect(screen.getByRole('button', { name: 'Edit' })).toHaveFocus();
+  });
+
+  // Task 4.19 review: a dialog fades out as it closes (DESIGN.md §7), so the Era form stays in the page until its
+  // closing animation ends; it was keyed by `open` and remade, gone at once. Each opening still starts afresh.
+  test('Edit Era and New Era stay while they fade out, and open afresh', async () => {
+    playExits();
+    const user = userEvent.setup();
+    const { router } = renderApp('/eras/era-bru');
+    await user.click(await screen.findByRole('button', { name: 'Edit' }));
+    const edit = await screen.findByRole('dialog', { name: 'Edit Era' });
+    await user.type(within(edit).getByLabelText('Name'), ' draft');
+    await user.keyboard('{Escape}');
+    expect(edit).toHaveAttribute('data-state', 'closed');
+    expect(within(edit).getByLabelText('Name')).toHaveValue('The Brunswick Years draft');
+    finishExits();
+    expect(edit).not.toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'Edit' }));
+    const again = await screen.findByRole('dialog', { name: 'Edit Era' });
+    expect(within(again).getByLabelText('Name')).toHaveValue('The Brunswick Years');
+    await user.keyboard('{Escape}');
+    finishExits();
+
+    await act(() => router.navigate('/eras'));
+    await user.click(await screen.findByRole('button', { name: 'New Era' }));
+    const created = await screen.findByRole('dialog', { name: 'New Era' });
+    await user.type(within(created).getByLabelText('Name'), 'Half-typed');
+    await user.keyboard('{Escape}');
+    expect(created).toHaveAttribute('data-state', 'closed');
+    finishExits();
+    expect(created).not.toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'New Era' }));
+    const fresh = await screen.findByRole('dialog', { name: 'New Era' });
+    expect(within(fresh).getByLabelText('Name')).toHaveValue('');
   });
 });

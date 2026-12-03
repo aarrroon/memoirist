@@ -1,0 +1,487 @@
+import type { Page } from '@playwright/test';
+import { drawJpeg, expect, openCapture, test, uniqueCaption, type Journal } from './fixtures';
+
+// Motion (task 4.19, D-44, DESIGN.md §7), in a real browser: jsdom has no CSS animations to watch. Every frame, a
+// script in the page writes down each animation it meets (CSS animations, CSS transitions and element.animate alike)
+// and the `transform` of each menu, dialog and toast on screen. The tests then check the budget:
+// - with reduced motion, nothing moves: no animation of a movement property lasts longer than the 0.01 ms index.css
+//   cuts it to, and no menu, dialog, sheet or toast is ever seen at two different places;
+// - without it, everything ends within 300 ms, the star's twinkle aside (the one loop, DESIGN.md §5).
+// Opening and closing these creates nothing. The toast needs a save, so it seals an entry, which the journal
+// fixture erases afterwards.
+
+interface Seen {
+  /** The CSS animation's name, `transition: <property>`, or `script` for element.animate. */
+  name: string;
+  /** When it ends, in ms after it starts: its delay plus its length. Infinity for a loop. */
+  end: number;
+  /** What it animates. */
+  properties: string[];
+}
+
+interface MotionRecord {
+  animations: Seen[];
+  /** Each watched element's `transform`, one sample a frame while it is visible. */
+  transforms: Record<string, string[]>;
+}
+
+declare global {
+  interface Window {
+    __motion?: MotionRecord;
+    /** The swipe track's horizontal position, one sample a frame (trackPositions). */
+    __track?: number[];
+  }
+}
+
+/** Runs in the page before its own scripts: watches every frame until the page goes. */
+function watchMotion() {
+  const record: MotionRecord = { animations: [], transforms: {} };
+  window.__motion = record;
+  const seen = new WeakSet<Animation>();
+  const watched = '[role="menu"], [role="dialog"], [role="alertdialog"], [data-sonner-toast]';
+  const keyFrameFields = new Set(['offset', 'computedOffset', 'easing', 'composite']);
+  const tick = () => {
+    for (const animation of document.getAnimations()) {
+      if (seen.has(animation)) continue;
+      seen.add(animation);
+      const effect = animation.effect as KeyframeEffect | null;
+      if (!effect) continue;
+      const properties = new Set(
+        effect
+          .getKeyframes()
+          .flatMap((frame) => Object.keys(frame).filter((key) => !keyFrameFields.has(key))),
+      );
+      record.animations.push({
+        name:
+          animation instanceof CSSAnimation
+            ? animation.animationName
+            : animation instanceof CSSTransition
+              ? `transition: ${animation.transitionProperty}`
+              : 'script',
+        end: Number(effect.getComputedTiming().endTime),
+        properties: [...properties],
+      });
+    }
+    for (const element of document.querySelectorAll(watched)) {
+      const style = getComputedStyle(element);
+      const box = element.getBoundingClientRect();
+      // Invisible frames don't count: a toast is placed before it fades in, and under reduced motion a 0.01 ms
+      // animation can paint its first frame (the sheet below the screen's edge) before it ends. Neither is seen.
+      const offScreen =
+        box.bottom <= 0 || box.top >= innerHeight || box.right <= 0 || box.left >= innerWidth;
+      if (Number(style.opacity) === 0 || offScreen) continue;
+      const name = `${element.getAttribute('role') ?? 'toast'} ${element.getAttribute('aria-label') ?? element.textContent?.slice(0, 24) ?? ''}`;
+      // As a matrix, so `none` and the identity matrix (the same place, written two ways) compare equal.
+      (record.transforms[name] ??= []).push(new DOMMatrixReadOnly(style.transform).toString());
+    }
+    requestAnimationFrame(tick);
+  };
+  requestAnimationFrame(tick);
+}
+
+async function motionSeen(page: Page): Promise<MotionRecord> {
+  const record = await page.evaluate(() => window.__motion);
+  if (!record) throw new Error('The motion watcher never ran');
+  return record;
+}
+
+const MOVES = ['transform', 'translate', 'scale', 'rotate'];
+const moves = (seen: Seen) => seen.properties.some((property) => MOVES.includes(property));
+
+/**
+ * Write → New entry, then the discard question (answered Keep editing, then Discard), and on a phone the seal panel
+ * on the way: every menu, dialog and panel 4.19 changed. Waits a little after each step, so each motion is over.
+ */
+async function openAndCloseEverything(page: Page, phone: boolean) {
+  await page.goto('/');
+  await page.getByRole('button', { name: 'Write' }).click();
+  await expect(page.getByRole('menu')).toBeVisible();
+  await page.waitForTimeout(400);
+  await page.getByRole('menuitem', { name: 'New entry' }).click();
+  const text = page.getByRole('textbox', { name: 'Entry text' });
+  await expect(text).toBeVisible();
+  await page.waitForTimeout(400);
+  await text.click();
+  await page.keyboard.type('Nothing to keep');
+
+  if (phone) {
+    await page.getByRole('button', { name: 'Seal', exact: true }).click();
+    await expect(page.getByRole('dialog', { name: 'Seal as Loot Drop' })).toBeVisible();
+    await page.waitForTimeout(400);
+    await page.keyboard.press('Escape');
+    await expect(page.getByRole('dialog', { name: 'Seal as Loot Drop' })).toBeHidden();
+    await page.waitForTimeout(400);
+  }
+
+  await page.keyboard.press('Escape');
+  const question = page.getByRole('alertdialog', { name: 'Discard this entry?' });
+  await expect(question).toBeVisible();
+  await page.waitForTimeout(400);
+  await question.getByRole('button', { name: 'Keep editing' }).click();
+  await expect(question).toBeHidden();
+  await page.waitForTimeout(400);
+  await page.keyboard.press('Escape');
+  await page
+    .getByRole('alertdialog', { name: 'Discard this entry?' })
+    .getByRole('button', { name: 'Discard' })
+    .click();
+  await expect(text).toBeHidden();
+  await page.waitForTimeout(400);
+}
+
+/** Seals a new entry for a month, as F-06 does, so the toast that says when it opens appears. */
+async function sealForToast(page: Page, phone: boolean) {
+  await openCapture(page);
+  await page.getByRole('textbox', { name: 'Entry text' }).click();
+  await page.keyboard.type(uniqueCaption('Motion toast'));
+  if (phone) await page.getByRole('button', { name: 'Seal', exact: true }).click();
+  const seal = phone
+    ? page.getByRole('dialog', { name: 'Seal as Loot Drop' })
+    : page.getByRole('region', { name: 'Seal as Loot Drop' });
+  await seal.getByText('In a month').click();
+  await seal.getByRole('button', { name: 'Seal it' }).click();
+  await page
+    .getByRole('alertdialog', { name: 'Seal this Loot Drop?' })
+    .getByRole('button', { name: 'Seal it' })
+    .click();
+  const toast = page.locator('[data-sonner-toast]');
+  await expect(toast).toContainText('Sealed as a Loot Drop.');
+  await page.waitForTimeout(400);
+  return toast;
+}
+
+/** Two photos added to capture, as the picker would hand them over; F-03 adds one the same way. */
+async function addTwoPhotos(page: Page) {
+  const photo = await drawJpeg(page);
+  await page.getByLabel('Add photos').setInputFiles([
+    { name: 'one.jpg', mimeType: 'image/jpeg', buffer: photo },
+    { name: 'two.jpg', mimeType: 'image/jpeg', buffer: photo },
+  ]);
+  const tiles = page.getByRole('list', { name: 'Photos' }).getByRole('button', { name: /of 2/ });
+  await expect(tiles).toHaveCount(2);
+  return tiles;
+}
+
+/**
+ * Drags the second photo in capture onto the first with the mouse (dnd-kit's MouseSensor starts after 8 px), and
+ * returns each tile's transition as it stood mid-drag, when the other tile is sliding aside: what dnd-kit wrote in
+ * its style, and what the browser computed from it.
+ */
+async function dragSecondPhotoFirst(page: Page) {
+  const tiles = await addTwoPhotos(page);
+  const sources = () =>
+    page
+      .getByRole('list', { name: 'Photos' })
+      .locator('img')
+      .evaluateAll((images) => images.map((image) => (image as HTMLImageElement).src));
+  const before = await sources();
+  const first = await tiles.nth(0).boundingBox();
+  const second = await tiles.nth(1).boundingBox();
+  if (!first || !second) throw new Error('The photos in capture have no box');
+  await page.mouse.move(second.x + second.width / 2, second.y + second.height / 2);
+  await page.mouse.down();
+  await page.mouse.move(second.x + second.width / 2 - 16, second.y + second.height / 2, {
+    steps: 4,
+  });
+  await page.mouse.move(first.x + first.width / 2, first.y + first.height / 2, { steps: 12 });
+  await page.waitForTimeout(100);
+  const during = await page
+    .getByRole('list', { name: 'Photos' })
+    .locator(':scope > li:has(img)')
+    .evaluateAll((items) =>
+      items.map((item) => {
+        const style = getComputedStyle(item);
+        return {
+          written: (item as HTMLElement).style.transition,
+          duration: style.transitionDuration,
+          easing: style.transitionTimingFunction,
+        };
+      }),
+    );
+  await page.mouse.up();
+  await page.waitForTimeout(400);
+  // The drag really reordered them, so the checks below watched a real reorder.
+  expect(await sources()).toEqual([before[1], before[0]]);
+  return during.filter((tile) => tile.written.includes('transform'));
+}
+
+/** "0.2s", "1e-05s" or "150ms", in ms. */
+const milliseconds = (duration: string) =>
+  duration.endsWith('ms') ? parseFloat(duration) : parseFloat(duration) * 1000;
+
+/** An entry with two photos, saved through capture as F-03 does; the journal fixture erases it. Returns its id. */
+async function entryWithTwoPhotos(page: Page, journal: Journal): Promise<string> {
+  await openCapture(page);
+  await page.getByRole('textbox', { name: 'Entry text' }).click();
+  await page.keyboard.type(uniqueCaption('Motion swipe'));
+  await addTwoPhotos(page);
+  const ordered = page.waitForResponse(
+    (response) =>
+      response.request().method() === 'PUT' &&
+      /\/api\/v1\/entries\/[^/]+\/media\/order$/.test(response.url()),
+  );
+  await page.getByRole('button', { name: 'Save', exact: true }).click();
+  expect((await ordered).ok()).toBe(true);
+  await expect(page.getByRole('textbox', { name: 'Entry text' })).toBeHidden();
+  const [id] = journal.created;
+  if (!id) throw new Error('Capture created no entry');
+  return id;
+}
+
+/**
+ * The swipe track's horizontal position on each of the 60 frames from just before `move` (about a second): a jump
+ * gives two distinct positions, a glide gives many.
+ */
+async function trackPositions(page: Page, move: () => Promise<void>): Promise<number[]> {
+  await page.evaluate(() => {
+    const track = document.querySelector('[aria-roledescription="carousel"] > div');
+    if (!track) throw new Error('No swipe on the page');
+    const samples: number[] = [];
+    window.__track = samples;
+    const tick = () => {
+      samples.push(new DOMMatrixReadOnly(getComputedStyle(track).transform).m41);
+      if (samples.length < 60) requestAnimationFrame(tick);
+    };
+    requestAnimationFrame(tick);
+  });
+  await move();
+  await page.waitForTimeout(1200);
+  return page.evaluate(() => window.__track ?? []);
+}
+
+/** Opens the entry page for a new two-photo entry at the laptop's width, where the swipe has its arrows. */
+async function openTwoPhotoEntry(page: Page, journal: Journal) {
+  const id = await entryWithTwoPhotos(page, journal);
+  await page.goto(`/entries/${id}`);
+  const swipe = page.getByRole('group', { name: 'Photos, 2 photos' });
+  await expect(swipe.getByRole('img', { name: 'Photo 1 of 2' })).toBeVisible();
+  // Embla measures the track once the photos have their place.
+  await page.waitForTimeout(500);
+  return swipe;
+}
+
+const distinct = (positions: number[]) => new Set(positions.map((x) => Math.round(x))).size;
+
+/**
+ * Dialogs a screen opens from its own state (task 4.19 review): one per way of keeping a dialog in the page while it
+ * fades out (lib/dialog.ts), on screens that need nothing in the journal. You's dialog was drawn only while it was
+ * open, and New template and New Era were keyed by `open`: either way gone the frame they closed, so the fade never
+ * played.
+ */
+const PAGE_DIALOGS = [
+  { path: '/settings', button: /^Display name/, dialog: 'Display name' },
+  { path: '/templates', button: 'New', dialog: 'New template' },
+  { path: '/eras', button: 'New Era', dialog: 'New Era' },
+];
+
+/** Opens each of PAGE_DIALOGS and closes it with Escape, and returns what moved on each screen. Saves nothing. */
+async function openAndClosePageDialogs(page: Page) {
+  const seen: { path: string; record: MotionRecord }[] = [];
+  for (const { path, button, dialog } of PAGE_DIALOGS) {
+    // A new page load starts a new record.
+    await page.goto(path);
+    await page.getByRole('button', { name: button, exact: typeof button === 'string' }).click();
+    await expect(page.getByRole('dialog', { name: dialog })).toBeVisible();
+    await page.waitForTimeout(400);
+    await page.keyboard.press('Escape');
+    await expect(page.getByRole('dialog', { name: dialog })).toBeHidden();
+    await page.waitForTimeout(400);
+    seen.push({ path, record: await motionSeen(page) });
+  }
+  return seen;
+}
+
+test.beforeEach(async ({ page }) => {
+  await page.addInitScript(watchMotion);
+});
+
+test.describe('with reduced motion', () => {
+  test.beforeEach(async ({ page }) => {
+    await page.emulateMedia({ reducedMotion: 'reduce' });
+  });
+
+  test('the Write menu, capture, the seal panel and the discard question appear and go without moving', async ({
+    page,
+  }, testInfo) => {
+    await openAndCloseEverything(page, testInfo.project.name === 'phone');
+    const { animations, transforms } = await motionSeen(page);
+
+    expect(animations.filter(moves).filter((seen) => seen.end > 1)).toEqual([]);
+    expect(Object.keys(transforms).length).toBeGreaterThanOrEqual(3);
+    for (const [name, samples] of Object.entries(transforms)) {
+      expect(
+        new Set(samples).size,
+        `${name} stayed in one place: ${[...new Set(samples)].join(' ; ')}`,
+      ).toBe(1);
+    }
+  });
+
+  test('a toast appears without moving, in Instrument Sans', async ({ page }, testInfo) => {
+    const toast = await sealForToast(page, testInfo.project.name === 'phone');
+    const { animations, transforms } = await motionSeen(page);
+    expect(animations.filter(moves).filter((seen) => seen.end > 1)).toEqual([]);
+    const toastSamples = Object.entries(transforms).filter(([name]) => name.startsWith('toast'));
+    expect(toastSamples).not.toEqual([]);
+    for (const [name, samples] of toastSamples) expect(new Set(samples).size, name).toBe(1);
+    expect(await toast.evaluate((element) => getComputedStyle(element).fontFamily)).toMatch(
+      /^"?Instrument Sans"?,/,
+    );
+  });
+
+  test('a dialog a screen opens from its own state appears and goes without moving', async ({
+    page,
+  }) => {
+    for (const { path, record } of await openAndClosePageDialogs(page)) {
+      expect(
+        record.animations.filter(moves).filter((seen) => seen.end > 1),
+        path,
+      ).toEqual([]);
+      const dialogs = Object.entries(record.transforms).filter(([name]) =>
+        name.startsWith('dialog'),
+      );
+      expect(dialogs, path).not.toEqual([]);
+      for (const [name, samples] of dialogs)
+        expect(new Set(samples).size, `${path} ${name}`).toBe(1);
+    }
+  });
+
+  // Task 4.19 review: dnd-kit's reorder is retimed to the tokens, so it is a motion of this task's too.
+  test('a photo dragged to a new place in capture jumps there: its transition ends within 1 ms', async ({
+    page,
+  }) => {
+    await openCapture(page);
+    const sliding = await dragSecondPhotoFirst(page);
+    // dnd-kit wrote a transform transition on the tile that made way, and the reduced-motion rule cut it.
+    expect(sliding).not.toEqual([]);
+    for (const tile of sliding) expect(milliseconds(tile.duration)).toBeLessThanOrEqual(1);
+    const { animations } = await motionSeen(page);
+    expect(animations.filter(moves).filter((seen) => seen.end > 1)).toEqual([]);
+  });
+
+  // Task 4.19 review: the swipe's glide is a CSS transition on the track, which the reduced-motion rule cuts, so a
+  // press is a jump: the track is only ever seen where it was and where it lands.
+  test('on the entry page, the swipe’s arrow and arrow keys jump from photo to photo', async ({
+    page,
+    journal,
+  }, testInfo) => {
+    test.skip(testInfo.project.name !== 'laptop', 'The arrows are the laptop’s (DESIGN.md §4)');
+    const swipe = await openTwoPhotoEntry(page, journal);
+
+    const byArrow = await trackPositions(page, () =>
+      page.getByRole('button', { name: 'Next photo' }).click(),
+    );
+    expect(distinct(byArrow), byArrow.join(' ')).toBeLessThanOrEqual(2);
+    const [start = 0] = byArrow;
+    expect(byArrow.at(-1)).toBeLessThan(start - 100);
+
+    // The arrow is gone at the end, and focus is on the swipe, where the keys carry on.
+    await expect(swipe).toBeFocused();
+    const byKey = await trackPositions(page, () => page.keyboard.press('ArrowLeft'));
+    expect(distinct(byKey), byKey.join(' ')).toBeLessThanOrEqual(2);
+    expect(byKey.at(-1)).toBeCloseTo(start, 0);
+  });
+});
+
+test.describe('without reduced motion', () => {
+  test('every menu, dialog and panel moves, and is done within 300 ms', async ({
+    page,
+  }, testInfo) => {
+    const phone = testInfo.project.name === 'phone';
+    await openAndCloseEverything(page, phone);
+    const { animations } = await motionSeen(page);
+    const names = new Set(animations.map((seen) => seen.name));
+
+    // What DESIGN.md §7 asks for really ran: the menu's arrival, the question's rise, the fades out, and the sheet's
+    // slide on a phone (Vaul's own keyframes, retimed) or the dialog's rise on a laptop; on a phone the seal panel too.
+    for (const name of ['menu-in', 'rise-in', 'fade-in', 'fade-out']) expect(names).toContain(name);
+    if (phone)
+      for (const name of ['slideFromBottom', 'panel-in', 'panel-out'])
+        expect(names).toContain(name);
+
+    const long = animations.filter((seen) => seen.name !== 'twinkle' && seen.end > 300);
+    expect(long).toEqual([]);
+  });
+
+  test('a toast rises in Instrument Sans, and is done within 300 ms', async ({
+    page,
+  }, testInfo) => {
+    const toast = await sealForToast(page, testInfo.project.name === 'phone');
+    expect(await toast.evaluate((element) => getComputedStyle(element).fontFamily)).toMatch(
+      /^"?Instrument Sans"?,/,
+    );
+    // The font is really in use, not only named: its file has loaded.
+    expect(await page.evaluate(() => document.fonts.check('16px "Instrument Sans"'))).toBe(true);
+
+    const { animations, transforms } = await motionSeen(page);
+    const toastMoves = animations.filter(
+      (seen) => seen.name === 'transition: transform' || seen.name === 'transition: opacity',
+    );
+    expect(toastMoves).not.toEqual([]);
+    expect(animations.filter((seen) => seen.name !== 'twinkle' && seen.end > 300)).toEqual([]);
+    // It rose: the first visible frame sat lower than where it rests.
+    const toastSamples =
+      Object.entries(transforms).find(([name]) => name.startsWith('toast'))?.[1] ?? [];
+    expect(new Set(toastSamples).size).toBeGreaterThan(1);
+  });
+
+  // Task 4.19 review: closing is a fade too (DESIGN.md §7), so these dialogs must stay in the page until it ends. A
+  // dialog taken away the frame it closed plays no fade-out at all.
+  test('a dialog a screen opens from its own state rises in and fades out, within 300 ms', async ({
+    page,
+  }) => {
+    for (const { path, record } of await openAndClosePageDialogs(page)) {
+      const names = record.animations.map((seen) => seen.name);
+      expect(names, path).toContain('rise-in');
+      expect(names, path).toContain('fade-out');
+      expect(
+        record.animations.filter((seen) => seen.name !== 'twinkle' && seen.end > 300),
+        path,
+      ).toEqual([]);
+    }
+  });
+
+  test('a photo dragged to a new place in capture slides there on the tokens', async ({ page }) => {
+    await openCapture(page);
+    const sliding = await dragSecondPhotoFirst(page);
+    expect(sliding).not.toEqual([]);
+    for (const tile of sliding) {
+      // MOTION.base with the ease-in-out curve, written through dnd-kit (MediaTray.tsx).
+      expect(tile.written).toContain('200ms');
+      expect(tile.written).toContain('var(--ease-in-out)');
+      expect(milliseconds(tile.duration)).toBe(200);
+      expect(tile.easing).toBe('cubic-bezier(0.65, 0, 0.35, 1)');
+    }
+    const { animations } = await motionSeen(page);
+    expect(animations.map((seen) => seen.name)).toContain('transition: transform');
+    expect(animations.filter((seen) => seen.name !== 'twinkle' && seen.end > 300)).toEqual([]);
+  });
+
+  test('on the entry page, the swipe’s arrow and arrow keys glide, without overshooting', async ({
+    page,
+    journal,
+  }, testInfo) => {
+    test.skip(testInfo.project.name !== 'laptop', 'The arrows are the laptop’s (DESIGN.md §4)');
+    const swipe = await openTwoPhotoEntry(page, journal);
+
+    // A glide passes through places between the two photos; before the build journal's §8 item 6 was fixed, the
+    // arrow's first press jumped (two places only).
+    const byArrow = await trackPositions(page, () =>
+      page.getByRole('button', { name: 'Next photo' }).click(),
+    );
+    expect(distinct(byArrow), byArrow.join(' ')).toBeGreaterThan(2);
+    const end = byArrow.at(-1) ?? 0;
+    expect(Math.min(...byArrow)).toBeGreaterThanOrEqual(end - 0.5);
+
+    await expect(swipe).toBeFocused();
+    const byKey = await trackPositions(page, () => page.keyboard.press('ArrowLeft'));
+    expect(distinct(byKey), byKey.join(' ')).toBeGreaterThan(2);
+    const back = byKey.at(-1) ?? 0;
+    expect(Math.max(...byKey)).toBeLessThanOrEqual(back + 0.5);
+
+    // The glide is the track's CSS transition, and like everything else it ends within 300 ms (REVIEW #37: about
+    // 810 ms before task 4.19).
+    const { animations } = await motionSeen(page);
+    expect(animations.map((seen) => seen.name)).toContain('transition: transform');
+    expect(animations.filter((seen) => seen.name !== 'twinkle' && seen.end > 300)).toEqual([]);
+  });
+});

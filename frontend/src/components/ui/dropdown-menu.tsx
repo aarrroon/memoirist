@@ -9,7 +9,10 @@ import { cn } from '../../lib/cn';
 export const DropdownMenu = Primitive.Root;
 export const DropdownMenuTrigger = Primitive.Trigger;
 
-/** The floating panel: `--page` with the one shadow (DESIGN.md §3), `lg` corners, in a portal over everything. */
+/**
+ * The floating panel: `--page` with the one shadow (DESIGN.md §3), `lg` corners, in a portal over everything. It fades
+ * in from 4 px toward its button and fades out (DESIGN.md §7, task 4.19); Radix keeps it mounted until the fade ends.
+ */
 export function DropdownMenuContent({
   className,
   sideOffset = 8,
@@ -20,7 +23,7 @@ export function DropdownMenuContent({
       <Primitive.Content
         sideOffset={sideOffset}
         className={cn(
-          'z-30 flex min-w-48 flex-col gap-1 rounded-lg border border-line bg-page p-2 text-ink shadow-float',
+          'z-30 flex min-w-48 flex-col gap-1 rounded-lg border border-line bg-page p-2 text-ink shadow-float data-[state=closed]:animate-fade-out data-[state=open]:animate-menu-in',
           className,
         )}
         {...props}

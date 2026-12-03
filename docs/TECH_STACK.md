@@ -304,8 +304,12 @@ src/
 ├── lib/media.ts  # pictureUrl(media, size): the thumbnail, the screen copy or the original, falling back to the next size up (D-43, task 4.18)
 ├── lib/photoDate.ts # a photo's own day from its EXIF (exifr, D-34, task 4.13): photoDay (an offset makes it an instant, moved into the user's zone; without one, the camera clock's day), usableDay, readPhotoDay
 ├── lib/templateDoc.ts # template prompts in the editor: insert above the text, drop the empty ones on save (D-06, D-23)
-├── stores/       # Zustand: UI-only state (which capture view is open). The capture draft is form state, kept in CaptureForm and in localStorage (D-23), not in Zustand
+├── lib/motion.ts # the one module that starts motion from JavaScript (D-44, task 4.19): MOTION and EASE (the tokens, tested against index.css), prefersReducedMotion and useReducedMotion, play() over element.animate, leave() (fade, close the gap, then commit), markArriving and useArriving (a one-shot rise-in)
+├── lib/dialog.ts # useDialog and useOpening (task 4.19): a dialog opened from a screen's own state stays mounted while it fades out, and is made afresh on each opening (DESIGN.md §7); src/test/exitAnimations.ts plays and ends Radix's closing animations in jsdom for their tests
+├── stores/       # Zustand: UI-only state (which capture view is open, and since task 4.19 the ids of entries that should rise in once). The capture draft is form state, kept in CaptureForm and in localStorage (D-23), not in Zustand
 └── main.tsx, router.tsx  # router.tsx: every route, each with a `handle` saying which nav place it belongs to
+scripts/budget.ts # `npm run budget` (task 4.19, D-44): gzips the entry chunk and every chunk dist/index.html preloads, and fails over 200 kB; CI runs it after the build
+e2e/              # Playwright: F-03 and F-06 (task 4.17), and motion.spec.ts (task 4.19): reduced motion moves nothing, everything else ends within 300 ms, and a closing dialog fades out
 ```
 
 - **Routing (task 4.3):** React Router 8 in data mode: `createBrowserRouter` in `router.tsx`, `RouterProvider` from `react-router/dom`. One layout route draws the shell and every screen renders in its `<Outlet />`. Tests render the same routes with `createMemoryRouter` (`src/test/render.tsx`, `renderApp(path)`).

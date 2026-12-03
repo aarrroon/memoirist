@@ -180,7 +180,7 @@ Quiet everywhere: short fades and small slides, never a bounce, and nothing grow
 - Leaving is quicker than arriving.
 - Every duration and easing is a token. A component never holds a number of milliseconds or a curve.
 - Nothing hints at a sealed entry (D-10). A sealed card moves only its star, and an opening plays only after the server has returned the opened entry.
-- The feed's first JavaScript stays at 200 KB gzip or less, counting the chunks `index.html` preloads (design.md §6). No `motion/react` in a module the feed or the shell loads at start.
+- The feed's first JavaScript stays at 200 KB gzip or less, counting the chunks `index.html` preloads (design.md §6). `npm run budget` checks it after every build, in CI too (task 4.19). No `motion/react` in a module the feed or the shell loads at start.
 
 **Tokens** (`frontend/src/index.css`, in `@theme`). Tailwind's own easings are removed first (`--ease-*: initial`). Tailwind 4 has no duration namespace, so a duration is a plain theme variable used as `duration-(--duration-base)`.
 
@@ -223,7 +223,7 @@ Quiet everywhere: short fades and small slides, never a bounce, and nothing grow
 | Photos reordered in capture's tray | Tiles slide to their places | base | in-out | dnd-kit, eased by the token | Tiles jump |
 | Forward to another screen (feed to an entry, a week, an Era or a Loot Drop page; tab to tab) | The new screen fades in, rising 8 px; the old one goes at once. The bars and the side nav don't move | base | out | CSS on the route's container | At once |
 | Back | The screen fades in without the rise; ScrollRestoration has already put the reader back | quick | out | CSS | At once |
-| The laptop's swipe arrows and arrow keys | The swipe glides to the next photo; a drag follows the finger | 300 ms at most | Embla's own | Embla's `duration` | Jumps (as now) |
+| The laptop's swipe arrows and arrow keys | The swipe glides to the next photo; a drag follows the finger | panel | out | Embla jumps, and a CSS transition on the track carries the photo, on only after a press. Embla's own glide is a spring: no `duration` settles within 300 ms without overshooting (task 4.19) | Jumps |
 | A Loot Drop opens while the feed shows it | The sealed card fades out and the entry fades in where it was | out quick, in panel | in, out | CSS | Swapped at once |
 | The first entry | The first-run block fades out and the entry rises in, like any save | quick, then base | in, then out | CSS | At once |
 | The star's twinkle | As §5 | 3.2 s loop | in-out | CSS | Still |
@@ -247,7 +247,7 @@ Both animate the approved drawing (§5) without changing its geometry: no new sh
 
 **Reduced motion** (`prefers-reduced-motion: reduce`)
 - Nothing moves: no slide, rise, scale, glide or smooth scroll. Most things switch at once; only the two signature moments keep a 150 ms opacity fade for their words. Focus and announcements are the same either way.
-- It is handled in one place. The rule at the end of `index.css` cuts every CSS animation and transition to 0.01 ms, the `::view-transition-*` pseudo-elements included, so a later view transition can't escape it. `src/lib/motion.ts` is the only code that starts motion from JavaScript: `prefersReducedMotion()`, `useReducedMotion()`, `play()` (it drops every movement keyframe under reduced motion) and `leave()` (it commits at once). The swipe asks it too. If Motion is ever used, it sits under `<MotionConfig reducedMotion="user">`.
+- It is handled in one place. The rule at the end of `index.css` cuts every CSS animation and transition to 0.01 ms, the `::view-transition-*` pseudo-elements included, so a later view transition can't escape it. `src/lib/motion.ts` is the only code that starts motion from JavaScript: `prefersReducedMotion()`, `useReducedMotion()`, `play()` (under reduced motion it plays nothing, or, for the signature moments' words only, the opacity frames over `quick` at most) and `leave()` (it commits at once). The swipe's glide is a CSS transition, so the rule covers it. If Motion is ever used, it sits under `<MotionConfig reducedMotion="user">`.
 
 **Which tool**
 

@@ -13,6 +13,7 @@ import {
   AlertDialogDescription,
   AlertDialogTitle,
 } from '../../components/ui/dialog';
+import { useDialog } from '../../lib/dialog';
 
 // Tags, at /tags (task 4.11, D-26, F-17 step 4). DESIGN.md §6: it follows the Templates screen, one row per tag with
 // a rename and a delete. A row shows the tag's name and how many entries carry it; the server's entryCount already
@@ -25,8 +26,9 @@ const entries = (n: number) => `${n} ${n === 1 ? 'entry' : 'entries'}`;
 
 export function TagsPage() {
   const tags = useTags();
-  const [renaming, setRenaming] = useState<Tag | null>(null);
-  const [deleting, setDeleting] = useState<Tag | null>(null);
+  // Each dialog stays mounted while it fades out, with the tag it was about (lib/dialog.ts, DESIGN.md §7).
+  const renaming = useDialog<Tag>();
+  const deleting = useDialog<Tag>();
   const [done, setDone] = useState('');
 
   return (
@@ -53,7 +55,7 @@ export function TagsPage() {
               </span>
               <Button
                 aria-label={`Rename ${tag.name}`}
-                onClick={() => setRenaming(tag)}
+                onClick={() => renaming.show(tag)}
                 className="shrink-0"
               >
                 Rename
@@ -61,7 +63,7 @@ export function TagsPage() {
               <Button
                 variant="quiet"
                 aria-label={`Delete ${tag.name}`}
-                onClick={() => setDeleting(tag)}
+                onClick={() => deleting.show(tag)}
                 className="shrink-0"
               >
                 Delete
@@ -70,22 +72,26 @@ export function TagsPage() {
           ))}
         </ul>
       )}
-      {renaming && (
+      {renaming.subject && (
         <RenameTag
-          tag={renaming}
-          others={(tags.data ?? []).filter((t) => t.id !== renaming.id)}
+          key={renaming.key}
+          tag={renaming.subject}
+          open={renaming.open}
+          others={(tags.data ?? []).filter((t) => t.id !== renaming.subject?.id)}
           onClose={(renamed) => {
-            setRenaming(null);
+            renaming.hide();
             if (renamed) setDone(`Renamed to ${renamed}.`);
           }}
         />
       )}
-      {deleting && (
+      {deleting.subject && (
         <DeleteTag
-          tag={deleting}
+          key={deleting.key}
+          tag={deleting.subject}
+          open={deleting.open}
           onClose={(deleted) => {
-            setDeleting(null);
-            if (deleted) setDone(`${deleting.name} is deleted.`);
+            deleting.hide();
+            if (deleted) setDone(`${deleting.subject?.name} is deleted.`);
           }}
         />
       )}
@@ -108,10 +114,12 @@ function conflictMessage(name: string, others: readonly Tag[]): string {
 /** Rename (PUT /tags/{id}): one field. Every entry shows the new name at once; none of them is changed (D-26). */
 function RenameTag({
   tag,
+  open,
   others,
   onClose,
 }: {
   tag: Tag;
+  open: boolean;
   others: readonly Tag[];
   onClose: (renamed?: string) => void;
 }) {
@@ -141,9 +149,9 @@ function RenameTag({
 
   return (
     <FormDialog
-      open
-      onOpenChange={(open) => {
-        if (!open) onClose();
+      open={open}
+      onOpenChange={(next) => {
+        if (!next) onClose();
       }}
       title="Rename tag"
       pending={rename.isPending}
@@ -164,7 +172,15 @@ function RenameTag({
 }
 
 /** Delete (DELETE /tags/{id}), after asking: the entries lose the tag and keep everything else (D-26, F-17). */
-function DeleteTag({ tag, onClose }: { tag: Tag; onClose: (deleted?: boolean) => void }) {
+function DeleteTag({
+  tag,
+  open,
+  onClose,
+}: {
+  tag: Tag;
+  open: boolean;
+  onClose: (deleted?: boolean) => void;
+}) {
   const remove = useDeleteTag();
   // Opened from state, not a Radix trigger, so focus goes back by hand to the Delete button that opened it, as
   // FormDialog does (DESIGN.md §8). After a delete that button has gone with its row, so focus goes to the
@@ -174,9 +190,9 @@ function DeleteTag({ tag, onClose }: { tag: Tag; onClose: (deleted?: boolean) =>
   );
   return (
     <AlertDialog
-      open
-      onOpenChange={(open) => {
-        if (!open) onClose();
+      open={open}
+      onOpenChange={(next) => {
+        if (!next) onClose();
       }}
     >
       <AlertDialogContent

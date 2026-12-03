@@ -32,8 +32,9 @@ export function FormDialog({
   children: ReactNode;
 }) {
   // The dialogs open from state, not a Radix trigger, so Radix doesn't know where to put focus back. The element
-  // that had focus when this dialog was made is the button that opened it (callers key the dialog by `open`, or
-  // mount it open), and focus goes back there on close, as task 4.8's dialogs do (DESIGN.md §8).
+  // that had focus when this dialog was made is the button that opened it (callers make it afresh on each opening
+  // with lib/dialog.ts, and keep it while it fades out), and focus goes back there on close, as task 4.8's dialogs
+  // do (DESIGN.md §8).
   const [opener] = useState(() =>
     document.activeElement instanceof HTMLElement ? document.activeElement : null,
   );
