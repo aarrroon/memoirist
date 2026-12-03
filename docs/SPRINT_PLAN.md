@@ -382,6 +382,203 @@ The phases follow D-31: groups come before the AI biographer, and the phone extr
     - Then close tasks 4.10 and 4.14: re-run their design checks and tick them.
   - **Done when:** upload tests store and presign both copies, store none for a voice note or a photo smaller than a copy, refuse a bad copy type or size, never sign a sealed entry's copies, and remove every file with the photo; component tests show the thumbnail in a cover and a week thumbnail, the screen copy in the swipe and the original in the entry view, with the fallback; `audit.mjs` passes the `images` line (2x or 50 KB, D-43) on `/`, `/weeks/<id>` and an Era page, in light and dark; the slow-phone time to the first photo is measured again and reported; 4.10 and 4.14 are ticked.
 
+### Sprint 4, part 2: UX
+
+The overnight UX run on 2026-12-02 walked the whole Phase 1 app with five reviewers: a senior UX designer, a first-time user, a daily writer on a phone, a benchmark of Memorist: Pocket Journal and Day One, and a motion review. Their findings, merged and ranked, are in [REVIEW.md](ux-review/REVIEW.md); every choice the run made for you is in [its decision log](ux-review/DECISIONS_LOG.md), and the motion is D-44 (DESIGN.md §7). These tasks finish Phase 1 promises the first pass left open (editing an entry, opening one from the feed, feedback after every action) and add quiet motion. None of them changes the README. A task that needs the backend says so. Below, "decision 17" means block 17 of that log; a D- number is in DECISIONS.md, and "#8" is item 8 of REVIEW.md.
+
+**Every task here:** the Sprint 4 rule above (build from DESIGN.md, follow design.md, run `audit.mjs` on each screen changed and quote it at phone and laptop width, in light and dark), plus:
+- Every new or changed motion uses the tokens and honours reduced motion: nothing moves, at most a quick fade. Check it with Playwright's `reducedMotion: 'reduce'` and a component test.
+- Every new or changed motion gets a short recording: Playwright's `recordVideo` at 375×812, light mode, at most 10 s and 1 MB, saved as `showcase/media/4.N-<moment>.webm`.
+- The feed's first JavaScript stays at 200 KB gzip or less (`npm run budget`, from 4.19), layout shift at 0.1 or less, and no motion gives away a sealed entry (D-10).
+- Each screen changed is used by keyboard alone.
+
+- [ ] **4.19 Motion foundation** (D-44)
+  - **Read:** D-44, DESIGN.md §7, design.md (Tokens and §6), REVIEW.md #11, #12, #14, #37 and #48. Check with context7: Tailwind 4 theme variables, Radix's `data-state` exit animations, Vaul and Sonner styling, Embla's `duration`.
+  - **Do:**
+    - **Tokens** in `src/index.css`, as DESIGN.md §7 lists them: reset `--ease-*`, then the three easings, the four durations, the plain-transition defaults and the keyframe tokens. Replace the comment that says motion is only the twinkle. Teach `tokens.test.ts` that durations have no utility of their own.
+    - **The module** `src/lib/motion.ts`, with `motion.test.ts`:
+      - `MOTION`, the durations in milliseconds; the test reads `index.css`, as `tokens.test.ts` does, so the two can't drift.
+      - `prefersReducedMotion()` (moved from `Swipe.tsx`) and `useReducedMotion()` (`useSyncExternalStore` over the media query).
+      - `play(element, keyframes, timing)` over `element.animate`: under reduced motion it drops every movement keyframe and keeps at most a quick fade.
+      - `markArriving(id)` and `useArriving(id)`: a one-shot flag in the UI store, so a just-saved, restored or filed entry rises in once and loaded entries never do.
+      - `leave(element, commit)`: fade, close the gap, then commit; under reduced motion commit at once.
+    - **Reduced motion in one place:** extend the rule in `index.css` to `::view-transition-group(*)`, `::view-transition-old(*)` and `::view-transition-new(*)` (MO-09).
+    - **Menus and panels** (MO-01):
+      - Radix menus and popovers: `menu-in` on open, `fade-out` on close.
+      - Dialogs and alert dialogs: `rise-in` and `fade-out`.
+      - The seal panel on a phone: `panel-in` and `panel-out`.
+      - Every scrim fades.
+    - **Library motion to the tokens:**
+      - Vaul's sheet and scrim: 500 ms becomes `panel` in, `base` out.
+      - Sonner: 400 ms becomes `panel` in, `quick` out.
+      - Embla's arrow and key glide: about 810 ms becomes 300 ms or less, measured.
+      - dnd-kit's reorder: the `ease-in-out` token.
+    - **Toasts in Instrument Sans:** `font-text` on the toast and its buttons (UX-06).
+    - **The feed's first JavaScript** (MO-07): `npm run budget` sums the gzip size of the entry chunk and every chunk `index.html` preloads, and fails over 200 KB. Run it in the CI frontend job after the build.
+  - **Done when:**
+    - `motion.test.ts` passes. One test proves that under reduced motion `play()` keeps no `transform` keyframe and `leave()` commits at once; it was seen to fail with the check removed.
+    - A Playwright test with `reducedMotion: 'reduce'` opens the Write menu, a confirmation dialog and capture, and finds no running animation that changes `transform`. Without it, every animation it finds lasts 300 ms or less.
+    - A toast's computed font is Instrument Sans (Playwright).
+    - Clips of the Write menu, the capture sheet, a dialog and a toast.
+    - `npm run budget` prints the total and passes; `audit.mjs` passes `/` and an entry page at both widths, in light and dark.
+
+- [ ] **4.20 Capture: a quick line, and nothing lost**
+  - **Read:** D-23, D-25, USER_FLOWS F-02 and F-03, DESIGN.md §4 Write and §7, REVIEW.md #5, #6, #8, #9, #20, #25, #33 and #42, decisions 12, 13, 15, 23 and 33.
+  - **Do:**
+    - **The caret in the text:** New entry, *Reply to past you* and the first letter open with the caret in the editor, at the end of a restored draft. Photo dump and Diary page keep focus on their first control (DW-01, FT-10, BM-03).
+    - **Opening at once:** load the capture code when the Write menu opens, and show the sheet's empty frame while it loads (MO-03). Try a real iPhone if one is at hand; a hidden-input relay for the iOS keyboard is optional (decision 33).
+    - **Nothing lost:** Save and *Seal it* while the recorder runs first stop it, add the voice note to the tray, then save (FT-01).
+    - **A quicker close:** the sheet closes as soon as the save succeeds. The refetches run on their own, except a backdated save's week, which its toast needs (DW-12).
+    - **After a save:**
+      - The page jumps (no smooth scroll) so the entry sits under the sticky Era and week line.
+      - The entry rises in once (`markArriving`) and takes focus: its article has `tabIndex -1` and is named by its display title and day.
+      - A polite live region in the shell says "Saved".
+      - A backdated save keeps its toast with *Go there*. A seal keeps its toast, and its sealed card is brought into view the same way (FT-06, DW-04, BM-01, MO-04).
+    - **Focus when capture closes** (UX-01, FT-02, DW-10, BM-02):
+      - After Cancel, Discard or Escape: the control that opened it (Write, *Write your first entry*, *Write the letter*, *Reply to past you*).
+      - After *Keep editing*: the editor.
+      - After Save: the saved entry.
+      - After a photo dump: its first filed entry, or Write when that isn't on screen.
+    - **Closing moves:** the sheet stays mounted until Vaul's close has slid it away, and the laptop dialog fades out (MO-02).
+    - **Words:**
+      - Discard asks "Discard this entry? It isn't saved yet, so the text, photos and voice notes here will be deleted." (FT-08).
+      - A restored draft keeps its own time, and says "Draft from 11:40 pm yesterday" when it isn't today's (DW-06).
+      - The laptop's add tile says "Add photos" (UX-21).
+  - **Done when:**
+    - Component tests: the editor has focus when New entry opens; Save while recording keeps the voice note; focus after Cancel, Escape, *Keep editing* and Save; the live region says "Saved"; a restored draft keeps its time.
+    - Playwright at 375 px (touch) and 1440 px, in the F-02 and F-03 specs:
+      - a quick line takes three taps and typing (Write, New entry, Save);
+      - on a week that already holds ten entries, the saved entry is in view and has focus;
+      - `document.activeElement` is never `body` after capture closes.
+    - Reduced motion: nothing moves. Clips of a save, and of capture closing.
+    - `audit.mjs` on `/` and `/?write=entry` at both widths, in light and dark; the budget passes.
+
+- [ ] **4.21 Edit an entry, and seal a saved one** (F-09, F-06)
+  - **Read:** USER_FLOWS F-06, F-07, F-09 and F-19, D-10, D-23, D-24, D-34, DESIGN.md §6 Entry, API_CONTRACT (`PUT /entries/{id}`, media, seal), REVIEW.md #2, #3, #20 and #27, decisions 16 and 21.
+  - **Do:**
+    - **Edit** is the entry view's one quiet action, top right, and an item above Delete in the feed's ⋯ menu.
+      - It opens capture filled with the entry's title, text, date, template, tags, soundtrack and media. The bar says "Edit entry".
+      - Save sends `PUT /entries/{id}` with `version` and every field (a full replace), then the media calls for added, removed and reordered items.
+      - `409 entry-stale` keeps the text and offers the latest version (D-23).
+      - Cancel with changes asks "Discard your changes? Your changes since you opened it will be lost."
+    - **Seal as Loot Drop** in the ⋯ menu of an entry that isn't sealed: the seal panel, then `POST /entries/{id}/seal`. A sealed entry keeps only *Extend the seal* and *Delete* (F-07).
+    - **The entry view:**
+      - An untitled entry shows its date once, as the heading, with no day line above it (decision 16).
+      - Its foot says where it lives, each name a link: "In New job. Written from the Trip day template." The week comes from `weeklyLogId`, its Eras from `GET /weeks/{id}`, the template from the user's templates (DESIGN.md §6).
+      - A date-unknown entry shows *Date unknown, fix it* on its own page too, with the same date picker (UX-11).
+    - The photo dump's "Add words to them later" is now true. Keep it.
+  - **Done when:**
+    - Component tests: Edit opens filled; a changed caption, an added photo, a removed photo and a reorder all save; a stale version keeps the text; a sealed entry's menu has no Edit; Seal from the menu turns the entry into a sealed card; an untitled entry shows its date once; the foot line links to its week; the badge shows on the entry view.
+    - A Playwright spec for F-09: edit a caption and add a photo.
+    - By keyboard: ⋯, Edit, change, Save, and focus lands on the entry.
+    - `audit.mjs` on a titled, an untitled and a date-unknown entry page at both widths, in light and dark. The budget passes.
+
+- [ ] **4.22 The feed: open an entry, and lighter photos**
+  - **Read:** DESIGN.md §4 Feed, design.md §3 and §6, D-24, D-32, D-33, D-43, REVIEW.md #1, #10, #15, #26 and #44, decisions 14, 17 and 24.
+  - **Do:**
+    - **Into an entry** (UX-04, FT-13, BM-06):
+      - The entry's title is a link to `/entries/:id`, in `--ink` with no underline. An untitled entry's display-title line is the link.
+      - A tap on a photo that isn't a swipe opens the entry at that photo (Embla's `clickAllowed()`).
+    - **The first letter** stays, as a card below the first entry, until it is written or skipped (FT-07, decision 14).
+    - **Lighter photos** (UX-14, decision 17):
+      - `makeCopies` in `lib/files.ts` makes the screen copy fit inside 1000 × 1250 px instead of 1600 px on its longest side. Copies already stored stay.
+      - Update D-43 with `/record-decision`, and API_CONTRACT's Media note.
+    - **On this day** (BM-05, MO-13):
+      - The row stays open for the session (a flag in the UI store).
+      - A memory opened from it says "1 year ago" (`meta`, `--ink-2`) under its date, and ends with a *Next from this day* row; the last one leads back to the Journal.
+      - The list opens with grid rows and a fade (DESIGN.md §7).
+  - **Done when:**
+    - Component tests: the title and display-title links; a swipe that doesn't open the entry and a tap that does; the letter card after one entry, gone after Skip; On this day still open after Back, "1 year ago" and Next; `makeCopies` sizes for a landscape, a portrait and a small photo.
+    - After uploading a 4000 × 3000 landscape photo, `audit.mjs` on `/` passes the images line at both widths, in light and dark (quote the failing line from before too).
+    - The keyboard reaches every entry's link. Reduced motion: On this day opens at once. A clip of On this day opening. The budget passes.
+
+- [ ] **4.23 Feedback after every action**
+  - **Read:** D-23 (G-04), D-30, USER_FLOWS F-06, F-07, F-09, F-10, F-15, F-18 and F-19, DESIGN.md §7, REVIEW.md #5, #7, #8, #23, #24 and #30, decisions 12, 15, 19 and 20.
+  - **Do:**
+    - **One toaster for the whole app**, mounted on first use, with Sonner kept out of the feed's first JavaScript (a lazy `notify()` in `src/lib`). A toast with an action stays 10 s, pauses while hovered or focused, and has a close button (FT-05, decision 19).
+    - **Delete with Undo** (decision 20), from the feed's ⋯ menu or the entry view: the entry leaves through `leave()` (it fades, then its gap closes), and a toast says "Moved to Recently deleted" with *Undo* (`POST /entries/{id}/restore`), which brings it back with a rise-in. From the entry view, the Journal opens first.
+    - **Recently deleted:** Restore and *Erase now* use `leave()`; the status line fades in.
+    - **Deleting an Era** opens the Eras list, whose status line says "Deleted Tasmania. Its weeks and entries are still in your journal." Navigate from the hook, or remove the Era's query instead of refetching it (UX-02).
+    - **Focus** after an action that removes its button or moves to another screen goes to its status line (`tabIndex -1`) or `#main` (decision 15): *Add* in the starter gallery, New Era's Save, Delete on the entry view, *Try again* (UX-01).
+    - **Changes made in place** say so in a polite status line, as Tags does: a week closed, reopened or edited ("Week closed. You can still add to it."), an Era saved, a seal extended (UX-08).
+    - **Seal words** (UX-10, FT-16):
+      - Extending asks "Extend the seal?" with both dates: "It will open on Friday 3 December 2027 at 9:00 am instead of Sunday 3 January 2027, in 365 days." Then it says "Seal extended. Opens Fri 3 Dec 2027."
+      - The seal confirmation drops the sentence the panel already said, keeping F-06's date in words and "You can still delete it."
+    - **Weeks name their year:** "Filed 3 entries across 2 weeks, starting 10–16 June 2019". A week names its year whenever it isn't this year, in every toast and notice (`formatWeekRange` in `lib/time.ts`) (UX-13).
+  - **Done when:**
+    - Component tests: Undo restores; the Eras list's status line and focus after deleting an Era; each status line; the extend confirmation's two dates; a 2019 week's year in a toast; a toast with an action stays 10 s.
+    - Playwright: delete, then Undo, on the feed (F-09); delete an Era (F-10).
+    - Reduced motion: a deleted entry is removed at once. Clips of a delete with Undo, and of a restore.
+    - `audit.mjs` on `/`, `/eras`, a week, `/recently-deleted`, `/templates` and a sealed Loot Drop page at both widths, in light and dark. The budget passes.
+
+- [ ] **4.24 Photos: ready while you type, and a quicker photo dump**
+  - **Read:** D-12, D-17, D-34, D-43, design.md §6, `lib/files.ts`, `saveEntry.ts` and `PhotoDump.tsx`, browser-image-compression's `useWebWorker` and `libURL` options (context7 or its own docs), REVIEW.md #4 and #22, decision 18.
+  - **Do:**
+    - **Prepared when picked** (DW-05): shrink each photo and make its copies as soon as it joins capture's tray, keep the result on the tray item, and redo it only if it is marked as a diary page. Save then only uploads.
+    - **Off the main thread:** run the compression in browser-image-compression's own worker, with `libURL` pointing at the app's own copy of the library (a Vite `?url` import), so nothing loads from another server (design.md §6). If the worker can't load from the app's own origin, stay on the main thread and yield between photos (decision 18).
+    - **Progress** (BM-08, F-03 step 4.2): "Saving… 2 of 5 photos" in the header's polite line, and *Waiting*, *Uploading* or *Saved* under each tile.
+    - **The photo dump:**
+      - The picker opens straight from the Write menu's tap; *Choose photos* stays for when nothing was picked (DW-08).
+      - Photos are prepared while the plan shows, upload two at a time, and the count moves as each is prepared and saved (DW-09).
+      - Each plan thumbnail has an options button with *Leave out* (FT-15).
+      - Filed entries on screen rise in.
+  - **Done when:**
+    - Component tests: a photo is prepared once, on pick; a diary-page mark prepares it again; the count; *Leave out*; two uploads at a time, with a retry reusing its client id (D-12).
+    - With Chrome's 4x CPU slow-down at 375 px, before and after: Save for one 12 MP photo (was 11.1 to 17.3 s) and filing a six-photo dump (was 43.0 s). No long task over 200 ms after Save, and no request to another host (network log).
+    - Playwright F-03 and F-19 pass. A clip of a dump filing. The budget passes.
+
+- [ ] **4.25 Lists and screens: the small fixes**
+  - **Read:** DESIGN.md §6 and §7, design.md §1 and §9, USER_FLOWS F-14, REVIEW.md #32, #34, #38 to #41, #43 and #47.
+  - **Do:**
+    - **One *Can't reach memoirist* block** on every screen: its title, line and *Try again* (DESIGN.md §6), with no heading such as "Week" while nothing is known. *Try again* refetches every failed query on the screen (UX-12, UX-15).
+    - **Outlines** turn into content with a quick fade, only when the outline was shown (MO-11).
+    - **Timeline:** the Recently deleted row shows only after the list (MO-08). The chip row ends with 16 px of space and `scroll-padding-inline-end`, so the last chip rests on the gutter (UX-20).
+    - **You:** 32 px between sections (UX-16).
+    - **Eras:** an Era's dates stay together, and so does its length (UX-17).
+    - **Week:** the "In New job" line is a 44 px row (UX-18).
+  - **Done when:**
+    - Component tests: one *Try again* recovers the Timeline when both its queries failed; the fade shows only after the outline; the Timeline's foot row waits for the list.
+    - `audit.mjs` on `/entries`, `/eras`, an Era, a week, `/settings` and an offline screen at both widths, in light and dark. The Timeline's layout shift is 0.01 or less (was 0.063), the week's Era link is 44 px tall, and the last chip ends 16 px from the edge when scrolled to the end.
+    - Reduced motion: the outline swaps at once. A clip of an outline turning into the feed.
+
+- [ ] **4.26 What the server adds: On this day pictures, Era counts and voice-note lengths** (backend)
+  - **Read:** D-10, D-30, D-32, D-36, D-43, design.md §6, API_CONTRACT (On this day, Eras, Media), DATABASE_SCHEMA (`media`), the `/new-endpoint`, `/new-migration` and `/sync-docs` skills, REVIEW.md #29, #45 and #46, decision 22.
+  - **Do:** contract first, in API_CONTRACT and DATABASE_SCHEMA, then the code.
+    - **On this day** (BM-04, `/new-endpoint`): each row of `GET /entries/on-this-day` gains the first photo's presigned `thumbnailUrl`, built by `EntryMapper.toSummary` (`@Schema(nullable = true)`, `null` for a voice note or a text-only entry). The row draws it in its 40 px tile, keeping the icon as the fallback; fix the stale comment in `OnThisDay.tsx`.
+    - **Era counts** (UX-19, `/new-endpoint`): `GET /eras/{eraId}` gains `photoCount` and `voiceNoteCount` for the entries inside the Era's dates, leaving out sealed entries and Recently deleted (D-10, D-30), with the seal clause in the query itself. The title band's stats row shows weeks, entries, photos and voice notes (DESIGN.md §4).
+    - **Voice-note lengths** (FT-12, `/new-migration`): `V4__media_duration.sql` (or the next free number) adds a nullable `media.duration_ms`. The upload takes the length the recorder knows; `Media` returns it (`@Schema(nullable = true)`, `ApiDocsContractTest`). The voice note row shows it in `meta` ("0:05"); older notes play as they do now.
+    - Then `./gradlew spotlessApply`, `./gradlew build`, `/sync-docs` and `npm run gen:api`.
+  - **Done when:**
+    - Integration tests, each with a sealed entry, a Recently deleted entry and another user's entry in the data: On this day signs no thumbnail for those and one for a normal photo entry; the Era counts leave them out, and went red with the seal clause removed; a voice note stores and returns its length, and a photo returns `null`.
+    - Component tests: the picture in the On this day tile, with the icon fallback; four stats on an Era page; "0:05" on a voice note.
+    - `./gradlew build` ends in `BUILD SUCCESSFUL`, and `/sync-docs` finds no drift.
+    - `audit.mjs` on `/` (with a memory on this day) and an Era page at both widths, in light and dark. The budget passes.
+
+- [ ] **4.27 Moving between screens**
+  - **Read:** DESIGN.md §3, §4 Shell and §7, design.md §10, React Router's `useNavigationType` (context7), REVIEW.md #13, #16, #28 and #31, decisions 6, 31 and 32.
+  - **Do:**
+    - **Screen motion** (MO-10, decision 6): the route's container takes `rise-in` on a forward step and `fade-in` (no rise) on Back (`useNavigationType()` is `POP`), keyed by the location. Use fill-mode `backwards`, so nothing stays transformed and sticky and fixed children keep working. The top bar, tab bar and side nav don't move. No view transition.
+    - **The back link keeps your place** (BM-07, decision 32): it goes back in history when the page before is the place it names, so ScrollRestoration returns the reader to where they were. Otherwise it links as now.
+    - **The laptop's back link** (UX-09, decision 31): inner screens show their back link at the top of the column, with the screen's one quiet action (Edit, Edit week) on the right, as in the round 3 mockup. Write it into DESIGN.md §4 Shell.
+    - **The sealed Loot Drop page on a laptop** is one block, at most 640 px wide, centred in the space right of the side nav (UX-07, DESIGN.md §4).
+  - **Done when:**
+    - Component tests: a forward step rises, Back only fades; the back link goes back after feed → entry and links on a deep link.
+    - Playwright: the feed's scroll position survives entry → "← Journal" (was 1800 → 0); a tap straight after a route change acts at once; under reduced motion a route change starts no animation.
+    - `audit.mjs` on a week, an entry (open and sealed), an Era and `/templates` at both widths, in light and dark; at 1440 px the sealed block's left and right margins are equal. Layout shift is 0.1 or less on every screen changed.
+    - A clip of feed → entry → back.
+
+- [ ] **4.28 Signature moments: a Loot Drop opening, and sealing** (D-44)
+  - **Read:** D-10, D-33, D-39, D-41, D-44, DESIGN.md §5 and §7 (the signature moments), `lib/starPath.ts`, `TravellingStar.tsx`, `useUnlockWatch`, REVIEW.md #19, decision 5.
+  - **Do:**
+    - **A Loot Drop opening** (MO-06, BM-09): the first time an opened Loot Drop's page is seen (it is still in the Opened list), the light front travels the rest of the trail to *You*, *You* fills, then the words fade up, as DESIGN.md §7 says. Use `play()` from `lib/motion.ts`, placed along the curve by `lib/starPath.ts`. It starts only after the opened entry has arrived, plays once, and a tap or a key skips to the end.
+    - **On the feed,** when a Loot Drop opens while it shows: the sealed card fades out and the entry fades in where it was; the Opened row arrives with `rise-in`. Quiet, not a signature.
+    - **Sealing** (MO-14), the first letter to future you included: after *Seal it*, the new sealed card fades in and its trail draws from the star toward *You*, the light front settling at today's fraction (DESIGN.md §7).
+    - The drawing's geometry doesn't change (DESIGN.md §5), and nothing of a sealed entry moves or shows (D-10). If the feed's budget is tight, load the two sequences lazily.
+  - **Done when:**
+    - Component tests: the opening plays once, and not on a second visit; it doesn't start while the entry is still sealed; a tap skips to the end; under reduced motion no keyframe changes `transform` or a position, and the words fade in over 150 ms.
+    - Playwright at 375 px, with an opening mocked by `page.route` (as the motion review did) and a real seal: the moments end within 700 ms and 600 ms; a tap during them acts at once; layout shift stays at 0.1 or less.
+    - Clips of both moments. `audit.mjs` on a sealed and an opened Loot Drop page and on `/` at both widths, in light and dark. The budget passes.
+
 ---
 
 ## Phase 2: Online, with accounts

@@ -42,8 +42,9 @@ paths:
 
 ## Styling and accessibility
 - One design system (D-40): its tokens, limits and after-every-fix check are in `design.md`, which loads with this file. Tokens only; no hex value, font name or one-off size in a component.
-- Tailwind v4 uses a CSS-first config (`@theme` in `src/index.css`); there is no `tailwind.config.js`. Import Motion from `motion/react`.
-- Honour `prefers-reduced-motion`.
+- Tailwind v4 uses a CSS-first config (`@theme` in `src/index.css`); there is no `tailwind.config.js`.
+- Motion follows D-44 and DESIGN.md §7: quiet moments are CSS with the duration and easing tokens, and anything started from JavaScript goes through `src/lib/motion.ts` (from task 4.19). Motion (`motion/react`) is installed but unused; import it only in a lazily loaded module, never one the feed or the shell loads at start, and under `<MotionConfig reducedMotion="user">`.
+- Honour `prefers-reduced-motion`: nothing moves (at most a quick fade), through the rule in `index.css` and `motion.ts`, never a one-off check in a component.
 - Every interactive element is reachable by keyboard and has an accessible name. The carousel works with arrow keys. Contrast meets WCAG AA.
 
 ## Testing

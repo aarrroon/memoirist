@@ -18,6 +18,9 @@
 | Playwright | F-03 passed; **F-06 failed** at both widths on a calendar bug in the test ("In a month" from 2 December is 31 days, and the assertion accepted only 30). Fixed the assertion to 28 to 31 days, then 4 of 4 passed ✓ ([decision 1](ux-review/DECISIONS_LOG.md)) |
 | Before screenshots | 17 screens × 375 and 1440 px × light and dark: 68 files in `docs/build-journal/sprint-4/screens/ux-before/` |
 
+### UX Review
+Five reviewers (a senior UX designer, a first-time user, a daily writer on a phone, benchmarks of Memorist and Day One, and motion) walked the app in Playwright; a skeptic challenged each high-severity finding (17 challenges); a synthesis merged and ranked them. 24 agents, about 4.6 M subagent tokens, 12.5 hours of wall time (most of it waiting out the 5-hour limit twice). Results: [REVIEW.md](ux-review/REVIEW.md), the motion spec in [DESIGN.md §7](design/DESIGN.md) and D-44, tasks 4.19 to 4.28 in [SPRINT_PLAN.md](SPRINT_PLAN.md), and decisions 3 to 35 in the [decision log](ux-review/DECISIONS_LOG.md).
+
 ### UX Tasks
 | Task | Status | Commit | What it built | Journal |
 |---|---|---|---|---|
@@ -26,6 +29,11 @@
 | Time (Melbourne) | 5-hour used | Weekly used | Decision |
 |---|---|---|---|
 | 2026-12-02 23:07 | 14% | 67% | Preflight started. The weekly window resets 2026-12-03 05:59 and may be used to 100%; later windows stop new tasks at 90% |
+| 2026-12-02 23:36 | 20% | 68% | Review workflow launched (five reviewers, challenges, synthesis) |
+| 2026-12-02 23:51 | 70% | 74% | Check-in: the review run is active; nothing to do. The 5-hour window resets 03:49 |
+| 2026-12-03 03:51 | 9% | 80% | Check-in: the 5-hour window ran out during the review and has reset; the run's agents carried on by themselves (the challenges are running). Nothing to resume |
+| 2026-12-03 04:21 | 71% | 88% | Check-in: the review run is active (challenges of the high findings); nothing to do |
+| 2026-12-03 11:50 | 5% | 1% | Check-in: the weekly window reset at 05:59 (a later window now: no new task from 90%). The 5-hour window ran out again during the review; its agents waited and the synthesis is running. The user came online and allowed new libraries (decision 2 updated); the build workflow now follows the library rules |
 
 ### UX Assumptions
 | # | Task | From | Assumption |

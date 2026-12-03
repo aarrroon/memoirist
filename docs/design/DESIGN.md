@@ -139,7 +139,7 @@ One SVG file in `frontend/src/assets/` (design.md §5), drawn on a 240 × 96 gri
 | You | A 6-unit circle at (220, 78), a 2 px ring on `--page`; filled with `--accent` once the Loot Drop has opened (no light front then) | `--ink` |
 | Specks (page only) | 14 one-unit dots placed by a seeded random, the same every time | `--ink-2` at 50% |
 
-*Travelled* is the days from the memory date to today; *total* is the days from the memory date to the opening day, both in the user's timezone. Early in a long wait the lit part is short, and the countdown does the talking. The star scales from 100% to 86% and back every 3.2 seconds; with reduced motion it is still. The 16 to 24 px **star mark** is the star alone, filled with `currentColor`.
+*Travelled* is the days from the memory date to today; *total* is the days from the memory date to the opening day, both in the user's timezone. Early in a long wait the lit part is short, and the countdown does the talking. The star scales from 100% to 86% and back every 3.2 seconds; with reduced motion it is still. Two signature moments move the drawing itself (§7, D-44): the light reaching *You* when a Loot Drop opens, and the trail drawing when one is sealed. Neither changes its geometry. The 16 to 24 px **star mark** is the star alone, filled with `currentColor`.
 
 ## 6. Screens
 
@@ -168,7 +168,95 @@ Tags (`/tags`) follow the Templates screen: rows with a rename and a delete.
 - **Loading:** every photo's space is reserved (its stored size), so nothing jumps. Lists show their rows' shapes in `--surface` only after 300 ms; a slow request shows progress after a short delay, and its button can't be pressed twice (F-14).
 - **Empty:** an invitation, not an apology, with the action that fills it (the first-run screen; "No entries with this tag yet" and *Clear the filter* in the timeline).
 - **Errors:** next to the field in `--danger`; a whole screen uses the *Can't reach memoirist* block. Never technical detail.
-- **Motion:** only the star's twinkle, the menu and panels opening (200 ms, ease out) and the swipe's own scrolling. `prefers-reduced-motion` stops the twinkle and makes the laptop arrows jump instead of glide.
+
+### Motion (D-44)
+
+Quiet everywhere: short fades and small slides, never a bounce, and nothing grows past its full size. Motion confirms what the user just did, shows a list changing, and joins one screen to the next. It never decorates. Two signature moments earn a little more: a Loot Drop opening, and sealing one. The overnight UX run chose this on 2026-12-02 from its motion review ([REVIEW.md](../ux-review/REVIEW.md#motion)), for the user to review.
+
+**The budget**
+- Nothing runs longer than 300 ms, except the two signature moments (700 ms at most) and the star's twinkle loop (§5).
+- Nothing delays input. A tap during a motion acts at once, and every motion can be interrupted. That rules out a document view transition, which makes the whole page ignore input while it runs.
+- No layout shift. Only `opacity` and `transform` animate, with one exception: a gap closing or a row opening (grid rows) moves what is below it, so it happens only straight after the user's own tap. Layout shift stays at 0.1 or less (design.md §6).
+- Leaving is quicker than arriving.
+- Every duration and easing is a token. A component never holds a number of milliseconds or a curve.
+- Nothing hints at a sealed entry (D-10). A sealed card moves only its star, and an opening plays only after the server has returned the opened entry.
+- The feed's first JavaScript stays at 200 KB gzip or less, counting the chunks `index.html` preloads (design.md §6). No `motion/react` in a module the feed or the shell loads at start.
+
+**Tokens** (`frontend/src/index.css`, in `@theme`). Tailwind's own easings are removed first (`--ease-*: initial`). Tailwind 4 has no duration namespace, so a duration is a plain theme variable used as `duration-(--duration-base)`.
+
+| Token | Value | Used for | In a class |
+|---|---|---|---|
+| `--duration-quick` | `150ms` | Anything leaving, a fade, a chevron turning | `duration-(--duration-quick)` |
+| `--duration-base` | `200ms` | Menus and dialogs arriving, a list item arriving, a row opening | `duration-(--duration-base)` |
+| `--duration-panel` | `250ms` | Sheets and toasts arriving | `duration-(--duration-panel)` |
+| `--duration-moment` | `700ms` | The two signature moments only (their whole length) | — |
+| `--ease-out` | `cubic-bezier(0.22, 1, 0.36, 1)` | Anything arriving | `ease-out` |
+| `--ease-in` | `cubic-bezier(0.4, 0, 1, 1)` | Anything leaving (short only) | `ease-in` |
+| `--ease-in-out` | `cubic-bezier(0.65, 0, 0.35, 1)` | Something travelling in view: the star's light, a gap closing | `ease-in-out` |
+| `--default-transition-duration` | `var(--duration-base)` | A plain `transition` | `transition` |
+| `--default-transition-timing-function` | `var(--ease-out)` | A plain `transition` | `transition` |
+
+| Keyframe token | What moves | Length and easing |
+|---|---|---|
+| `--animate-fade-in` | Opacity 0 to 1 | quick, ease-out |
+| `--animate-fade-out` | Opacity 1 to 0 | quick, ease-in |
+| `--animate-rise-in` | Opacity 0 and 8 px down, to rest | base, ease-out |
+| `--animate-menu-in` | Opacity 0 and 4 px toward its trigger (Radix's `data-side`), to rest | base, ease-out |
+| `--animate-panel-in` | From below the screen's edge, to rest | panel, ease-out |
+| `--animate-panel-out` | From rest, to below the screen's edge | base, ease-in |
+| `--animate-twinkle` | The star, 100% to 86% and back (§5) | 3.2 s loop, ease-in-out |
+
+**The moments**
+
+| Moment | What moves | Length | Easing | Built with | Reduced motion |
+|---|---|---|---|---|---|
+| A menu or popover opens (Write, More actions, the date, tags, a photo's menu) | Fades in, 4 px from its trigger's side; fades out | in base, out quick | out, in | CSS on Radix's `data-state` | Appears and goes at once |
+| A dialog or confirmation opens (the laptop's capture, every alert dialog) | Fades in, rising 8 px, as the scrim fades in; fades out | in base, out quick | out, in | CSS | At once |
+| The capture sheet or the seal panel opens on a phone | Slides up from the bottom as the scrim fades in; slides down, and only then unmounts | in panel, out base | out, in | CSS (Vaul retimed from 500 ms) | At once |
+| A toast | Fades in, rising 8 px, above the tab bar; fades out | in panel, out quick | out, in | CSS (Sonner retimed from 400 ms) | Appears, no movement |
+| Save from capture | The sheet leaves. The page jumps (no smooth scroll) so the entry sits under the sticky Era and week line; the entry rises in once and takes focus | sheet out base, entry base | in, out | CSS | Jump and focus; nothing moves |
+| An entry joins a list (saved, restored, filed by a photo dump, the Opened row arriving) | Rises in, once. Entries loaded from the server, and every next page, never animate | base | out | CSS, behind `markArriving` | Appears |
+| An entry or row leaves (delete, restore, erase now, dismissing the Opened row) | Fades, then its gap closes; the cache drops it after | quick, then base | in, then in-out | CSS, through `leave()` | Removed at once |
+| Photo dump filed | The count changes in place while filing. Then the sheet leaves, the toast arrives, and the filed entries on screen rise in together | as above | as above | CSS | At once |
+| Outlines turn into content | The content fades in, only when the outline was shown (after 300 ms) | quick | out | CSS | Swapped at once |
+| *On this day* opens or closes | The list grows (grid rows 0fr to 1fr) as its rows fade in; the chevron turns | open base, close quick | out, in | CSS | At once |
+| Photos reordered in capture's tray | Tiles slide to their places | base | in-out | dnd-kit, eased by the token | Tiles jump |
+| Forward to another screen (feed to an entry, a week, an Era or a Loot Drop page; tab to tab) | The new screen fades in, rising 8 px; the old one goes at once. The bars and the side nav don't move | base | out | CSS on the route's container | At once |
+| Back | The screen fades in without the rise; ScrollRestoration has already put the reader back | quick | out | CSS | At once |
+| The laptop's swipe arrows and arrow keys | The swipe glides to the next photo; a drag follows the finger | 300 ms at most | Embla's own | Embla's `duration` | Jumps (as now) |
+| A Loot Drop opens while the feed shows it | The sealed card fades out and the entry fades in where it was | out quick, in panel | in, out | CSS | Swapped at once |
+| The first entry | The first-run block fades out and the entry rises in, like any save | quick, then base | in, then out | CSS | At once |
+| The star's twinkle | As §5 | 3.2 s loop | in-out | CSS | Still |
+| **A Loot Drop opening** (signature) | See below | 700 ms | see below | Web Animations API | See below |
+| **Sealing** (signature) | See below | 600 ms | see below | Web Animations API | See below |
+
+**The signature moments**
+1. **A Loot Drop opening.** The first time the user sees an opened Loot Drop's page (while it is still in the Opened list, not yet marked seen):
+   - the light front travels the rest of the trail to *You* (400 ms, ease-in-out), placed along the curve by `lib/starPath.ts`;
+   - *You* fills with `--accent` (150 ms, ease-out);
+   - then the title and the words fade in, rising 8 px (250 ms from 450 ms, ease-out).
+
+   It starts only after the server has returned the opened entry, plays once per Loot Drop, and a tap or a key skips to the end. Reduced motion: the opened drawing at once, and the words fade in over 150 ms without moving.
+2. **Sealing**, the first letter to future you included. After *Seal it* the sheet leaves, then:
+   - the new sealed card fades in at its fixed size (200 ms, ease-out);
+   - its trail draws from the star toward *You* (400 ms from 150 ms, ease-in-out), and the light front settles at today's fraction.
+
+   600 ms in all. The card shows only what D-10 allows: the memory date, the opening date and the countdown. Reduced motion: the card is there, already drawn, with at most a 150 ms fade.
+
+Both animate the approved drawing (§5) without changing its geometry: no new shape, no padlock, no capsule (D-39). The first entry is not a signature moment: it rises in like any save, and sealing the first letter comes right after it.
+
+**Reduced motion** (`prefers-reduced-motion: reduce`)
+- Nothing moves: no slide, rise, scale, glide or smooth scroll. Most things switch at once; only the two signature moments keep a 150 ms opacity fade for their words. Focus and announcements are the same either way.
+- It is handled in one place. The rule at the end of `index.css` cuts every CSS animation and transition to 0.01 ms, the `::view-transition-*` pseudo-elements included, so a later view transition can't escape it. `src/lib/motion.ts` is the only code that starts motion from JavaScript: `prefersReducedMotion()`, `useReducedMotion()`, `play()` (it drops every movement keyframe under reduced motion) and `leave()` (it commits at once). The swipe asks it too. If Motion is ever used, it sits under `<MotionConfig reducedMotion="user">`.
+
+**Which tool**
+
+| Tool | Used for | Why |
+|---|---|---|
+| CSS: tokens, keyframes, transitions | Every quiet moment | 0 KB. `opacity` and `transform` run off the main thread. Radix keeps closing content mounted until its exit animation ends, and Vaul and Sonner can be retimed from CSS. The reduced-motion rule covers it all |
+| Web Animations API (`element.animate`, through `play()` in `src/lib/motion.ts`) | The two signature moments, and `leave()` | 0 KB. A sequence can be started after data arrives, skipped with `finish()`, and placed along the star's curve from JavaScript |
+| View Transitions API | Nothing for now | A document view transition makes the page ignore input while it runs, which breaks the budget. React's `<ViewTransition>` animates only Transition updates, not data from the query cache. Support beyond Chromium wasn't checked. The reduced-motion rule already covers it if a later task adds one |
+| Motion (`motion/react` 14.14, installed, D-13) | Nothing for now | Its smallest set (LazyMotion with `m`) is 15.5 KB gzip, and the feed had 3.2 KB of its budget left. CSS and the Web Animations API do every moment above. It may be used only in a lazily loaded chunk |
 
 ## 8. Accessibility
 

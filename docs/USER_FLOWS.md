@@ -75,7 +75,7 @@ flowchart TD
 1. The capture view opens with an empty editor and the memory date set to today. If a draft was left from last time, it is restored (D-23).
 2. The user types. A title, tags (F-17), a soundtrack (paste a Spotify link or search for one, D-35) and formatting (headings, lists, bold, links) are all optional.
 3. The user saves. The app sends `POST /entries` with an `id` it generated, the date, the title, the caption, any `tagIds` and any `soundtrack`.
-4. The capture view closes. The feed shows the entry at the top, inside the current week. If this is the week's first entry, the week appears too (D-08).
+4. The capture view closes. The entry takes its place in the current week, which reads oldest first (D-25), so on a busy week it is at the week's foot. The feed brings it into view, it rises in once and takes focus, and a polite announcement says it saved (DESIGN.md §7; task 4.20). If this is the week's first entry, the week appears too (D-08).
 
 **Edge cases**
 | Situation | What the user sees | API |
@@ -228,7 +228,7 @@ flowchart TD
 | Tab left open for over an hour | Photos would break because links expire after 60 minutes; the app refetches when the tab regains focus, so they keep working |
 | One card fails to render | That card shows a small error; the rest of the feed works |
 | Loading the next page fails | A *retry* at the bottom; already-loaded weeks stay |
-| `prefers-reduced-motion` | No swipe or unlock animations |
+| `prefers-reduced-motion` | Nothing moves: no swipe glide, sheet, list, screen or Loot Drop motion. Things switch at once; only the two signature moments keep a short fade (DESIGN.md §7, D-44) |
 | Nothing from this day in earlier years | The *On this day* strip is hidden |
 
 ---

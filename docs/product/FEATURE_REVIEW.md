@@ -264,7 +264,7 @@ Status is **Proposed** until it's decided. Then it becomes **Accepted (D-xx)**, 
 | R-18 | Raise the limit from 10 to 20 media items per entry | D-17 | Accepted (D-17) |
 | R-19 | Offer the device's timezone for an entry's date when it differs from the profile's | F-13, task 4.6 | Proposed |
 | R-20 | Era covers (a photo and a colour) and a date scrubber in the feed | Tasks 4.4, 4.9 | Accepted in part: Era cover photos (D-36); the colour and the date scrubber stay Proposed |
-| R-21 | Make an unlock an event (notification, animation, *Reply to past you*) and suggest unlock dates | F-06, F-07, task 4.8 | Accepted (D-10, D-33); the opening animation is a design choice for DESIGN.md |
+| R-21 | Make an unlock an event (notification, animation, *Reply to past you*) and suggest unlock dates | F-06, F-07, task 4.8 | Accepted (D-10, D-33); the opening animation is a signature moment in DESIGN.md §7 (D-44, task 4.28) |
 | R-22 | Write DESIGN.md before Sprint 4, mobile first, including the unlock moment | DIRECTIONS.md | Proposed |
 
 ### The AI biographer (Phase 3)

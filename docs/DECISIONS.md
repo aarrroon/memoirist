@@ -51,6 +51,7 @@ Settled choices for memoirist, and the questions still open.
 | D-41 | The design: Starlight refined, phone first, in black, white and gold | 2026-11-24 | |
 | D-42 | Page limits are enforced with a `400`, never clamped | 2026-11-24 | |
 | D-43 | Smaller copies of photos, made in the browser | 2026-11-26 | |
+| D-44 | Motion: quiet, with two signature moments | 2026-12-02 | |
 
 ---
 
@@ -550,6 +551,41 @@ memoirist's look is design 12, *Starlight refined* ([`docs/design/explorations/r
 - Built in task 4.18 (Sprint 4); details in API_CONTRACT and DATABASE_SCHEMA. It answers Q29.
 
 **Why:** the API served the 2 to 3 MB original even for a 32 px cover: a 3.3 MB photo took 19.2 s to appear on the slow-phone profile (task 4.5), and the design check failed in tasks 4.10 and 4.14. Making the copies in the browser needs no new dependency (the JDK can't read WebP, so the server would need an image library), keeps image work off Phase 2's small host, and reuses the library that already shrinks photos. The cost: only clients that make copies get them, so the fallback is permanent. The user chose this on 2026-11-26.
+
+---
+
+## D-44 Motion: quiet, with two signature moments
+**Status:** Chosen by the overnight UX run on 2026-12-02, for the user to review.
+
+Every moment, with its length, easing and reduced-motion version, is in [DESIGN.md §7](design/DESIGN.md#7-states-and-motion). This entry says what was chosen.
+- **Feel:** quiet everywhere: fades and small slides of 150 to 250 ms, never a bounce, and nothing grows past its full size. Motion confirms an action, shows a list changing and joins one screen to the next; it never decorates.
+- **Two signature moments:** a Loot Drop opening (its light reaches *You*, *You* fills, then the words fade up; 700 ms) and sealing one, the first letter to future you included (the new sealed card's trail draws; 600 ms). Both animate the approved travelling star without changing it (D-39, D-41), and nothing hints at a sealed entry (D-10). The first entry rises in like any other save.
+- **Budget:** nothing over 300 ms except the signature moments; nothing delays input (a tap acts at once, and every motion can be interrupted or skipped); no layout shift (only `opacity` and `transform` animate, except a gap closing or a row opening straight after the user's tap); leaving is quicker than arriving.
+- **Tokens** in `@theme` in `frontend/src/index.css`, so components never hold a duration or a curve:
+  - durations `--duration-quick` 150 ms, `--duration-base` 200 ms, `--duration-panel` 250 ms, and `--duration-moment` 700 ms for the signature moments only;
+  - easings `--ease-out` `cubic-bezier(0.22, 1, 0.36, 1)`, `--ease-in` `cubic-bezier(0.4, 0, 1, 1)` and `--ease-in-out` `cubic-bezier(0.65, 0, 0.35, 1)`, replacing Tailwind's;
+  - a plain `transition` takes `base` and `ease-out`;
+  - keyframes `fade-in`, `fade-out`, `rise-in`, `menu-in`, `panel-in` and `panel-out`, besides the twinkle.
+- **One module:** `frontend/src/lib/motion.ts` holds the durations in milliseconds (tested against `index.css`), the reduced-motion check and hook, `play()` over the Web Animations API, `markArriving()` for an entry that should rise in once, and `leave()` for one that fades and closes its gap before the cache drops it.
+- **Reduced motion:** nothing moves. Most things switch at once; the signature moments keep a 150 ms opacity fade for their words. It is handled in one place: the rule in `index.css` (extended to the `::view-transition-*` pseudo-elements) and `motion.ts`, the only code that starts motion from JavaScript.
+- **CSS and the Web Animations API, not Motion or View Transitions.** Quiet moments are CSS on Radix's `data-state`, Vaul and Sonner retimed, and keyframe tokens. The signature moments use `element.animate`. Screen changes are a CSS entrance on the new screen. Motion (`motion/react`) stays installed (D-13 is unchanged) but is used nowhere, and never in a module the feed or the shell loads at start.
+- **Library motion follows the tokens:** Vaul's sheet (was 500 ms), Sonner's toasts (was 400 ms), Embla's arrow glide (was about 810 ms) and dnd-kit's reorder.
+
+**Why:**
+- The user chose the feel, the four places motion should help (feedback after actions, lists changing, moving between screens, signature moments) and the benchmarks before the run.
+- The motion review measured the rest (REVIEW.md):
+  - Library motion ran over budget.
+  - The menus and panels DESIGN.md asked for in Sprint 4 never moved.
+  - The feed's first JavaScript was 196.81 KB gzip of its 200 KB, once the five chunks `index.html` preloads were counted. Motion's smallest set is 15.5 KB gzip.
+  - A document view transition makes the page ignore input while it runs, so it can't meet "nothing delays input". CSS and the Web Animations API cost 0 KB and do every moment.
+- Two signature moments, not three: a Loot Drop is memoirist's own moment, and neither benchmark (Memorist: Pocket Journal, Day One) has one. The first entry happens once, and sealing the first letter comes right after it.
+
+**Consequences:**
+- DESIGN.md §7 holds the spec. `.claude/rules/design.md` holds the tokens. TECH_STACK §3 and `.claude/rules/frontend.md` say where Motion may be imported.
+- Task 4.19 builds the tokens, the module and the reduced-motion handling, with a test that proves reduced motion removes movement. Tasks 4.20 to 4.27 use them, and 4.28 builds the signature moments.
+- A CI check keeps the feed's first JavaScript, preloaded chunks included, at 200 KB gzip or less (task 4.19).
+- Every new or changed motion gets a short recording and a check with Playwright's `reducedMotion: 'reduce'`.
+- To change the feel, change a token, never a component.
 
 ---
 

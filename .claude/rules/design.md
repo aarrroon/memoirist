@@ -9,7 +9,7 @@ paths:
 One design system for the whole frontend: **one spacing scale, two typefaces at most, one accent colour.** Each numbered section fixes one of the ten problems that made the round 2 mockups look cheap; the evidence is in `docs/design/explorations/round-2/AUDIT.md`. `docs/design/DESIGN.md` holds the chosen look (D-41): the typefaces, the accent, the final values and every component, inside these limits. Build screens from it, never from the mockups' code. If a screen needs something these rules and DESIGN.md don't give, ask; don't invent it.
 
 ## Tokens (`frontend/src/index.css`)
-- Every colour, font, text size, weight, radius and shadow is a token. A component never holds a hex value, a font name or an arbitrary value (`p-[13px]`, `text-[15px]`, `rounded-[10px]`, `bg-[#fff]`).
+- Every colour, font, text size, weight, radius, shadow, duration and easing is a token. A component never holds a hex value, a font name, a number of milliseconds, a curve or an arbitrary value (`p-[13px]`, `text-[15px]`, `rounded-[10px]`, `bg-[#fff]`, `duration-300`).
 - Remove Tailwind's defaults for those namespaces, so `bg-red-500`, `text-3xl` or `rounded-xl` can't be written by accident:
 
 ```css
@@ -23,7 +23,11 @@ One design system for the whole frontend: **one spacing scale, two typefaces at 
 @theme {
   --color-*: initial; --font-*: initial; --text-*: initial; --font-weight-*: initial; --radius-*: initial; --shadow-*: initial;
   --leading-*: initial; --tracking-*: initial; --inset-shadow-*: initial; --drop-shadow-*: initial; --text-shadow-*: initial; --breakpoint-*: initial;
-  --animate-*: initial; --default-transition-duration: 200ms; --default-transition-timing-function: ease-out; /* DESIGN.md §7 */
+  --animate-*: initial; --ease-*: initial; /* motion: DESIGN.md §7, D-44 */
+  --duration-quick: 150ms; --duration-base: 200ms; --duration-panel: 250ms; --duration-moment: 700ms; /* no Tailwind namespace: duration-(--duration-base) */
+  --ease-out: cubic-bezier(0.22, 1, 0.36, 1); --ease-in: cubic-bezier(0.4, 0, 1, 1); --ease-in-out: cubic-bezier(0.65, 0, 0.35, 1);
+  --default-transition-duration: var(--duration-base); --default-transition-timing-function: var(--ease-out);
+  --animate-fade-in: …; --animate-fade-out: …; --animate-rise-in: …; --animate-menu-in: …; --animate-panel-in: …; --animate-panel-out: …; --animate-twinkle: …; /* each with its @keyframes */
   --font-text: …; --font-display: …; --default-font-family: var(--font-text); --default-mono-font-family: var(--font-text);
   --text-meta: 0.75rem;    --text-meta--line-height: 1.5;
   --text-small: 0.875rem;  --text-small--line-height: 1.5;
@@ -54,6 +58,7 @@ One design system for the whole frontend: **one spacing scale, two typefaces at 
 | Corners | Two radii, plus full | sm 8 px (controls, thumbnails), lg 16 px (cards, photos, sheets), full (pills, avatars) |
 | Shadow | One | Only on things that float: a menu, a dialog, a sheet |
 | Breakpoints | Two | Layout changes at `md` (48rem) and `lg` (64rem) only |
+| Motion | Four durations, three easings | quick 150 ms, base 200 ms, panel 250 ms, and moment 700 ms for the two signature moments only; ease-out, ease-in and ease-in-out. Nothing over 300 ms but those two, nothing that delays input, and reduced motion moves nothing (DESIGN.md §7, D-44) |
 
 ## 1. Spacing and alignment
 - Every padding, margin and gap is a step of the scale. No other step and no half step. Widths and heights are free.
@@ -85,7 +90,7 @@ One design system for the whole frontend: **one spacing scale, two typefaces at 
 - Fonts are served by the app as `woff2`: at most four files and 150 KB, with `font-display: swap` and the text typeface preloaded. No page load calls another company's server (Spotify's player loads only on a tap, D-35). A font package is a new dependency: ask first.
 - Every `<img>` has `width` and `height`, or sits in a box with a fixed `aspect-ratio`, and has `decoding="async"`. The first photo on a screen is eager with `fetchpriority="high"`; every other one has `loading="lazy"`. A list loads only the first photo of each entry until the user swipes.
 - Anything that arrives late (photos, the Opened strip, On this day) has its space reserved, so nothing jumps: layout shift stays at 0.1 or less.
-- The feed doesn't ship the editor: load capture (TipTap, dnd-kit, Vaul), the lightbox and the date picker with `React.lazy`. The feed's first JavaScript is 200 KB gzipped or less.
+- The feed doesn't ship the editor: load capture (TipTap, dnd-kit, Vaul), the lightbox and the date picker with `React.lazy`. The feed's first JavaScript is 200 KB gzipped or less, counting the chunks `index.html` preloads (D-44); `motion/react` never goes in a module the feed or the shell loads at start.
 - Target on the slow-phone profile: the largest thing on screen appears within 2.5 s. No image is both over 2x the width it is drawn at (times the screen's pixel density) and over 50 KB: a small file passes at any size, so a 480 px thumbnail may fill a 32 px tile (D-43). Lists and the feed use the photo's smaller copies (D-43, from task 4.18): the thumbnail for anything small, the screen copy for the swipe, the original only in the entry view. When a copy is missing, fall back to the next size up. A photo's shape is reserved from its stored `width` and `height` (D-17, from task 4.5), with a 4:5 frame when they are `null`.
 
 ## 7. Colour
@@ -117,7 +122,7 @@ One design system for the whole frontend: **one spacing scale, two typefaces at 
 ## After every fix
 Fix one problem at a time. After each one:
 1. With the dev server up, run the checker on the screen you changed: `node docs/design/explorations/tools/audit.mjs http://localhost:5173/<path>`. Add `--dark` for dark mode, `--slow` when the fix touches loading, and `--out <folder>` to keep both screenshots. It loads the page at 375×812 and at 1440×900 and prints PASS or FAIL against these limits.
-2. Look at the page at both widths, in light and dark: the two screenshots, or the browser pane at phone and desktop size.
+2. Look at the page at both widths, in light and dark: the two screenshots, or the browser pane at phone and desktop size. If the fix moves anything, try it with reduced motion too: nothing may move (DESIGN.md §7).
 3. Tell the user what you created, what you changed and why (which problem above), with the checker's lines before and after.
 
 Don't start the next fix while a check fails. If a limit can't be met, say why and ask.

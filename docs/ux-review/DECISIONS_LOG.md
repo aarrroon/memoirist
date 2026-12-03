@@ -36,3 +36,561 @@ The findings are in [REVIEW.md](REVIEW.md); the run's log is the *Sprint 4, part
 - Anything that would really want a library (for example a gesture library for swipe-to-dismiss) is built with what's there, or left as an idea.
 
 **To change it:** take `Bash(npm install*)` out of `ask` before the next run, and say which libraries are welcome.
+
+**Updated 2026-12-03, 11:50:** you came online and said new libraries may be installed now. From task 4.19 on, a builder may add one under the prompt's library rules: only for something Motion, the View Transitions API or what's installed can't do well; well maintained, with a licence such as MIT, at a release at least two weeks old; `npm install --save-exact`; its effect on the feed's first JavaScript measured; and D-13 and TECH_STACK §3 updated in the same commit. `npm install` is still under `ask`, so you'll see a prompt if one is needed. The review itself (decisions 3 to 35) was planned before this, so it assumes no new library. Decision 4's choice of CSS and the Web Animations API over Motion still stands for its own reason: the feed's first-JavaScript budget.
+
+---
+
+Decisions 3 to 35 were made by the synthesis step, after the five reviews. "#8" means item 8 of [REVIEW.md](REVIEW.md).
+
+---
+
+### 3. The motion tokens: their names and values
+**The question:** what are the motion tokens called, and what are their values?
+
+**What was chosen:** four durations, three easings and six keyframes, in `@theme` (DESIGN.md §7, D-44).
+- Durations: `--duration-quick` 150 ms, `--duration-base` 200 ms, `--duration-panel` 250 ms, and `--duration-moment` 700 ms for the signature moments only.
+- Easings, replacing Tailwind's: `--ease-out` `cubic-bezier(0.22, 1, 0.36, 1)`, `--ease-in` `cubic-bezier(0.4, 0, 1, 1)`, `--ease-in-out` `cubic-bezier(0.65, 0, 0.35, 1)`.
+- Keyframes: `fade-in`, `fade-out`, `rise-in`, `menu-in`, `panel-in`, `panel-out`, plus the twinkle.
+
+Tailwind 4 has no namespace for durations (checked with context7), so they are plain theme variables used as `duration-(--duration-base)`. `--ease-*` and `--animate-*` are Tailwind's own namespaces, so `ease-out` and `animate-rise-in` work as classes. The values sit in your 150 to 250 ms range. Menus keep DESIGN.md's earlier 200 ms, and leaving takes 150 ms, about three quarters of arriving.
+
+**Pros**
+- One place changes the feel of the whole app.
+- They are ordinary Tailwind classes, and a test keeps `motion.ts` in step with the CSS.
+
+**Cons**
+- `ease-out` now means a stronger curve than Tailwind's default, which can surprise someone copying a Tailwind example.
+- Four steps only: no 100 ms or 300 ms.
+
+**To change it:** "Set `--duration-<name>` to <n> ms" (task 4.19 keeps `MOTION` in `motion.ts` in step), or give a new curve for one of the three easings.
+
+---
+
+### 4. What the motion is built on: CSS and the Web Animations API
+**The question:** the prompt asks for one small module built on Motion or on the View Transitions API. Which one?
+
+**What was chosen:** neither as the base. Quiet moments are CSS. The two signature moments and `leave()` use the Web Animations API (`element.animate`), through `src/lib/motion.ts`. The motion review measured why:
+- Motion's smallest set is 15.5 KB gzip, and the feed had 3.19 KB of its 200 KB budget left.
+- A document view transition makes the whole page ignore input while it runs, and you asked for nothing that delays input.
+- React's `<ViewTransition>` animates only Transition updates, not data from the query cache.
+- Support beyond Chromium wasn't checked.
+
+Motion stays installed and listed in D-13, used nowhere for now.
+
+**Pros**
+- 0 KB, never blocks a tap, and works in every browser.
+- Reduced motion is one CSS rule plus one module.
+
+**Cons**
+- The old screen doesn't cross-fade out, and nothing can fly from one screen to the next (such as an Era cover).
+- The signature sequences are written by hand.
+
+**To change it:** "Use View Transitions for screen changes": task 4.27 wraps `<Outlet/>` in React's `<ViewTransition>`, and 4.19's reduced-motion rule already covers it. Or "Use Motion on the Loot Drop page": allowed in that lazily loaded chunk, under `<MotionConfig reducedMotion="user">`.
+
+---
+
+### 5. The signature moments
+**The question:** which one or two moments earn more motion: a Loot Drop opening, the first entry, or sealing a letter to future you?
+
+**What was chosen:** two. A Loot Drop opening (its light reaches *You*, *You* fills, the words fade up; 700 ms), and sealing (the new card's trail draws; 600 ms), which covers the first letter. The first entry rises in like any save. A Loot Drop is memoirist's own moment: neither benchmark has a sealed entry. The first entry happens once, and the first letter is sealed right after it, so a new user meets the sealing moment anyway.
+
+**Pros**
+- Motion goes to the emotional peak of the app.
+- Both reuse the approved star, with no new drawing (D-39), and nothing hints at a sealed entry (D-10).
+
+**Cons**
+- The first entry gets no welcome of its own.
+- The star, approved as a still drawing with a twinkle, now moves at two moments.
+
+**To change it:** "Make the first entry a signature moment too", or "Drop the sealing moment and keep only the opening".
+
+---
+
+### 6. Moving between screens: a CSS entrance, not a View Transition
+**The question:** the motion review drafted React's `<ViewTransition>` around `<Outlet/>` for screen changes. Use it?
+
+**What was chosen:** no. The new screen fades in and rises 8 px (200 ms). Back only fades (150 ms), because ScrollRestoration has already put the reader back. The old screen goes at once, and the bars and side nav don't move. A document view transition makes the page ignore taps while it runs, which breaks the budget.
+
+**Pros**
+- Never blocks a tap, costs 0 KB, and leaves the sticky bars alone.
+- Forward and Back feel different, so the direction is clear.
+
+**Cons**
+- No cross-fade, and no shared element such as the Era cover growing into its page.
+
+**To change it:** as decision 4: "Use View Transitions for screen changes".
+
+---
+
+### 7. What reduced motion does
+**The question:** you said "no movement; at most a quick fade". Which moments keep a fade?
+
+**What was chosen:** nothing moves, and most things switch at once, as the existing rule in `index.css` already does. Only the two signature moments keep a 150 ms opacity fade on their words. Reduced motion is handled in one place: that rule, extended to the `::view-transition-*` pseudo-elements, and `motion.ts`, the only code that starts motion from JavaScript.
+
+**Pros**
+- The simplest rule, already in place, and easy to test.
+- A later view transition can't escape it.
+
+**Cons**
+- With reduced motion, a save or a delete gets no fade at all, only the focus move and the announcement.
+
+**To change it:** "With reduced motion, keep a 150 ms fade on saves and deletes too": `play()` allows it, and the CSS rule would need an exception.
+
+---
+
+### 8. Library motion: retimed, not replaced
+**The question:** Vaul's sheet (500 ms), Sonner's toasts (400 ms) and Embla's arrow glide (about 810 ms) are over budget. Replace them, or retime them?
+
+**What was chosen:** retime them to the tokens, from `index.css` and Embla's `duration` option, and keep the libraries.
+
+**Pros**
+- No new code to own, and the libraries keep their accessibility.
+
+**Cons**
+- A CSS override of a library's own styles can break on an upgrade, and needs a selector strong enough to win.
+
+**To change it:** "Replace Vaul's animation with our own `panel-in`" (the keyframes exist after 4.19).
+
+---
+
+### 9. The feed's first JavaScript, counted properly
+**The question:** counting the five chunks `index.html` preloads, the feed's first JavaScript is 196.81 KB of its 200 KB. What rules keep it there?
+
+**What was chosen:**
+- Count the preloaded chunks from now on, with `npm run budget` in CI (task 4.19).
+- No `motion/react` in a module the feed or the shell loads at start.
+- Sonner stays out of the first chunk: 4.23 adds a lazy `notify()`.
+- 4.28 loads the signature sequences lazily if the room runs out.
+
+**Pros**
+- The budget can't creep up unseen again: task 4.12's figure missed 27 KB.
+
+**Cons**
+- Little room is left for anything else on the feed, and CI has one more step to keep.
+
+**To change it:** "Raise the budget to <n> KB" (design.md §6), or "Split the feed's entry chunk first".
+
+---
+
+### 10. Where the motion decision lives, and which docs changed
+**The question:** record the motion as a new D-entry, or as changes to D-13 and D-41?
+
+**What was chosen:** a new D-44, marked as chosen by this run for you to review, with DESIGN.md §7 holding every value. D-13 is not changed: Motion stays listed and installed. Updated to match:
+- DESIGN.md §5 and §7.
+- design.md: the tokens, the table, §6 and "After every fix".
+- `frontend.md`, TECH_STACK §3, and USER_FLOWS' reduced-motion row.
+- CLAUDE.md's design rules: one Motion line, reduced motion, and tokens for durations.
+
+Left as history: the overnight prompt's line that DESIGN.md "allows only the star's twinkle, menus and panels, and the swipe", and the run's report. The comment in `index.css` that says motion is only the twinkle is code, so task 4.19 changes it.
+
+**Pros**
+- One entry to review, and one place (DESIGN.md §7) for every value.
+
+**Cons**
+- D-13 still lists Motion, which nothing uses for now.
+
+**To change it:** "Accept D-44" (remove its status line), or "Take Motion out of D-13" with `/record-decision`.
+
+---
+
+### 11. Ten tasks: what went where, and in what order
+**The question:** how should the backlog become tasks 4.19 onwards?
+
+**What was chosen:** ten tasks of about a day each. The foundation comes first, then the most valuable fixes, and the signature moments last.
+
+| Task | What it holds | Findings |
+|---|---|---|
+| 4.19 Motion foundation | Tokens, `motion.ts`, reduced motion, menus and panels, library motion retimed, toasts' font, the budget check | #11, #12, #14, #37, #48 |
+| 4.20 Capture | The caret in the text, opening at once, the recording kept, focus, the saved entry in view, closing motion, words | #5, #6, #8, #9, #20, #25, #33, #42 |
+| 4.21 Edit and seal a saved entry | F-09, F-06 from the menu, the entry view's date and foot line, the date-unknown badge | #2, #3, #20, #27 |
+| 4.22 The feed | Links into an entry, the first letter, lighter photos, On this day on the client | #1, #10, #15, #26, #44 |
+| 4.23 Feedback | An app-wide toaster, delete with Undo, Era delete, focus, status lines, seal words, years in weeks | #5, #7, #8, #23, #24, #30 |
+| 4.24 Photos | Prepared when picked, a worker, progress, a quicker photo dump | #4, #22 |
+| 4.25 Lists and screens | One error block, outlines, the Timeline, You, Eras, the week | #32, #34, #38 to #41, #43, #47 |
+| 4.26 Backend | On this day pictures, Era counts, voice-note lengths | #29, #45, #46 |
+| 4.27 Moving between screens | Screen motion, the back link, the laptop's back link, the centred Loot Drop | #13, #16, #28, #31 |
+| 4.28 Signature moments | A Loot Drop opening, sealing | #19 |
+
+Left out: #17, #18, #21, #35 and #36 (decisions 24 to 27), Ctrl+Enter (28), three motion ideas (29) and the ideas outside Phase 1 (30).
+
+**Pros**
+- Every high finding is fixed in 4.20 to 4.24, straight after the foundation.
+- Small fixes are grouped by screen, and the backend work comes in one task.
+
+**Cons**
+- 4.20 and 4.21 are the largest; 4.21 (Edit) may run past a day.
+- 4.26 touches three screens because they share backend work.
+- Screen motion (4.27) comes late.
+
+**To change it:** "Split 4.21 into Edit and the entry view", or "Move 4.27 before 4.23".
+
+---
+
+### 12. No toast after every save
+**The question:** the daily writer and the UX designer suggest a "Saved" toast after every save. D-23 G-04 gives one only to a backdated save. Change G-04?
+
+**What was chosen:** no; G-04 stays. After a save in this week, the entry is brought into view, rises in once, takes focus, and a polite live region says "Saved". Backdated saves and seals keep their toasts.
+
+**Pros**
+- No toast on the most common action: the entry itself is the confirmation, as in Memorist.
+- Screen readers still hear "Saved".
+
+**Cons**
+- Someone who glances away during the 200 ms rise-in sees no lasting sign.
+
+**To change it:** "Toast every save": 4.20 adds "Saved to Thursday", and D-23 G-04 is updated with `/record-decision`.
+
+---
+
+### 13. Docs disagreed: where a saved entry appears (F-02 against D-25)
+**The question:** USER_FLOWS F-02 step 4 says the new entry shows "at the top". D-25 and API_CONTRACT say a week reads oldest first, so it goes to the foot of the week. Which wins?
+
+**What was chosen:** DECISIONS.md wins on how (D-27). The week stays oldest first, and F-02 step 4 now says the entry takes its place in the week and the feed brings it into view, with a rise-in, focus and an announcement (task 4.20). The README isn't touched.
+
+**Pros**
+- The week keeps reading as a story, and the docs agree again.
+
+**Cons**
+- On a busy week the page jumps a long way down after a save.
+
+**To change it:** "Show a week newest first": that changes D-25, API_CONTRACT and the backend's order.
+
+---
+
+### 14. Docs disagreed: the first letter after the first entry (F-01 against D-33)
+**The question:** the first-letter card disappears once the first entry is saved. F-01 step 3 offers the letter after the first entry; D-33 says the first-run screen ends with it. What should happen?
+
+**What was chosen:** the card stays, below the first entry, until the letter is written or skipped (task 4.22). That meets both docs, and adds no row above the first entry (design.md §3).
+
+**Pros**
+- Nobody loses the letter without choosing.
+
+**Cons**
+- A new user sees a card in the feed until they decide, and it is one more state to test.
+
+**To change it:** "Show the letter only on the empty screen", and reword F-01 step 3 to match.
+
+---
+
+### 15. Where focus goes when an action removes its button
+**The question:** the UX designer says focus the new screen's `h1`; the skeptic says the app focuses `#main`. Which?
+
+**What was chosen:** `#main` when the screen changes, and the status line (`tabIndex -1`) when it stays, as AppShell, DeleteEntryDialog and Recently deleted already do.
+
+**Pros**
+- One pattern across the app.
+
+**Cons**
+- Some screen readers announce less for `#main` than for a heading.
+
+**To change it:** "Focus the screen's heading instead", for every screen at once.
+
+---
+
+### 16. An untitled entry's page: the date once, as the heading
+**The question:** an untitled entry's page says its date twice. Use D-24's display title ("Photo", "2 photos") as the heading, or the date?
+
+**What was chosen:** the date is the heading, with no day line above it. The skeptic recommended it.
+
+**Pros**
+- "Photo" as a page title says less than the date does, and the date is no longer said twice.
+
+**Cons**
+- The lists name the entry by its display title, and its page by its date.
+
+**To change it:** "Use the display title as the heading, with the day line above it".
+
+---
+
+### 17. Smaller screen copies of photos (a change to D-43)
+**The question:** the 1600 px screen copy fails the design check at both widths. Keep it, add a middle copy, or shrink it?
+
+**What was chosen:** shrink it to fit inside 1000 × 1250 px. Task 4.22 makes the change and updates D-43 and API_CONTRACT.
+- On a laptop the feed draws a photo 504 px wide at 1x, so 1000 px is the widest copy that stays within 2x. The UX designer's 1080 px would still fail there, at 2.14x.
+- 1250 px is the 4:5 frame at that width.
+- Copies already stored stay. The server doesn't check copy sizes, so nothing changes in the backend.
+
+**Pros**
+- The check passes for real photos, and phones download less.
+
+**Cons**
+- On a 3x phone, 1125 device pixels wide, a photo is a little soft.
+- Copies made before the change still fail the check.
+
+**To change it:** "Add a middle copy and let the browser choose with `srcset`" (a migration and more storage), or "Keep 1600 px and relax the images check".
+
+---
+
+### 18. Photos prepared when picked, in a worker
+**The question:** tasks 4.13 and 4.18 prepared photos at Save, on the main thread: the purpose wasn't known until Save, and the library's worker loads from jsDelivr. Change that?
+
+**What was chosen:** prepare each photo when it is picked, and redo it only if it is marked as a diary page. Run the compression in the library's worker, with `libURL` pointing at the app's own copy of the library. If that can't load from the app's own origin, stay on the main thread and yield between photos (task 4.24). No new library.
+
+**Pros**
+- Save only uploads: about 10 s saved per photo on a mid-range phone.
+- Nothing loads from another server (design.md §6).
+
+**Cons**
+- Work is done for photos the user later removes.
+- Same-origin loading of the worker is unproven until 4.24 tries it.
+
+**To change it:** "Keep preparing at Save, but in the worker".
+
+---
+
+### 19. A toast with an action stays 10 seconds
+**The question:** Sonner's default of about 4 s is too short to reach *Go there* (WCAG 2.2.1). How long should it stay?
+
+**What was chosen:** 10 s, paused while hovered or focused, with a close button.
+
+**Pros**
+- Keyboard and screen-reader users can reach the action.
+
+**Cons**
+- A toast sits over the tab bar for longer, and the close button is one more control.
+
+**To change it:** "Keep toasts with an action until they are closed".
+
+---
+
+### 20. Delete offers Undo
+**The question:** deleting from the entry view returns to the Journal without a word. Add an Undo?
+
+**What was chosen:** yes. A toast says "Moved to Recently deleted" with *Undo*, which calls the existing `POST /entries/{id}/restore` (task 4.23). It adds no feature: Recently deleted is Phase 1 (D-30).
+
+**Pros**
+- A common pattern (Gmail, Google Photos), and cheap with the endpoint already there.
+
+**Cons**
+- Two ways back: Undo, and Recently deleted.
+
+**To change it:** "Delete without Undo; Recently deleted is enough".
+
+---
+
+### 21. Edit, and Seal from the menu, built in this pass
+**The question:** F-09 (edit an entry) and F-06's seal from the more-actions menu are Phase 1 flows that no task built. Build them now, or leave them for later?
+
+**What was chosen:** build both, in task 4.21. Three reviewers hit the missing Edit, and the photo dump promises "Add words to them later". `PUT /entries/{id}`, the media calls and the seal endpoint exist, so no backend change.
+
+**Pros**
+- Closes the biggest gap in Phase 1, and makes the photo dump's promise true.
+
+**Cons**
+- The largest task, and it changes capture straight after 4.20.
+
+**To change it:** "Build Edit in its own sprint".
+
+---
+
+### 22. The backend work in one task
+**The question:** three findings need the server: pictures in *On this day*, an Era's photo and voice-note counts, and a voice note's length. One task or three?
+
+**What was chosen:** one task, 4.26, after the client tasks. It goes contract first, with `/new-endpoint`, `/new-migration` (a nullable `media.duration_ms`) and `/sync-docs`, and runs `npm run gen:api` once. All three are things DESIGN.md already draws: a 40 px thumbnail, four stats, a length.
+
+**Pros**
+- One round of backend gates, and no client task waits for it.
+
+**Cons**
+- The task touches three screens, and adds a migration for a low-severity finding.
+
+**To change it:** "Drop the voice-note length" (no migration), or "Split 4.26".
+
+---
+
+### 23. Saving while recording keeps the recording
+**The question:** disable Save while the recorder runs, or have Save stop and keep the recording?
+
+**What was chosen:** Save and *Seal it* stop the recording, add it to the tray, then save, as Voice Memos and WhatsApp do.
+
+**Pros**
+- Nothing is lost, and no button is blocked.
+
+**Cons**
+- A recording the user meant to throw away gets saved; they can remove it with Edit (4.21).
+
+**To change it:** "Disable Save while recording, with 'Stop the recording to save'".
+
+---
+
+### 24. Not taken: hiding "Photo" under a photo-only entry (FT-09)
+**The question:** remove the grey "Photo" line under an entry with no title or text?
+
+**What was chosen:** keep it. DESIGN.md §4 asks for the display title there, and task 4.22 makes that line the link into the entry, which gives it a job.
+
+**Pros**
+- Every entry has a name to tap, and the design stays as drawn.
+
+**Cons**
+- A ten-day photo dump still says "Photo" ten times.
+
+**To change it:** "Hide the label under a visible photo", and change DESIGN.md §4 Feed.
+
+---
+
+### 25. Not taken: Write opening New entry directly (DW-02)
+**The question:** let a tap on Write open New entry at once, or flip the phone's menu so New entry sits next to the thumb?
+
+**What was chosen:** neither. DESIGN.md §4 Shell and CLAUDE.md's design rules, which you chose (D-41), say Write opens a menu of three. Flipping it on phones only would make the phone and the keyboard order disagree. The caret fix (4.20) removes the extra tap that hurt most.
+
+**Pros**
+- The approved design stays, and Photo dump and Diary page stay one tap away.
+
+**Cons**
+- A quick line is still three taps, where Memorist takes one.
+
+**To change it:** "Make Write open New entry, with Photo dump inside the sheet", and change DESIGN.md §4 and CLAUDE.md.
+
+---
+
+### 26. Not taken: Save and the add bar above the keyboard (DW-03)
+**The question:** dock the add bar, with Save at its end, above the phone's keyboard?
+
+**What was chosen:** not now. It redesigns DESIGN.md §4 Write, and the evidence is a keyboard drawn over a screenshot. Check on a real iPhone and Android phone first.
+
+**Pros**
+- No redesign built on a guess.
+
+**Cons**
+- Save stays in the corner hardest for a thumb to reach.
+
+**To change it:** "Try capture on my phone and dock the bar if it's covered".
+
+---
+
+### 27. Not taken: fewer controls in capture (FT-11) and a ring around the moon (FT-14)
+**The question:** show the tag row and soundtrack field only once used, and draw the moon so it can't look like a dark-mode switch?
+
+**What was chosen:** neither. Both change approved designs (DESIGN.md §4 Write; the moon, D-41), and each rests on one reviewer's impression.
+
+**Pros**
+- The approved look stays.
+
+**Cons**
+- A newcomer still sees 19 controls before typing, and may tap the moon.
+
+**To change it:** "Hide the empty tag row and soundtrack field in capture", or "Ring the moon's dark part".
+
+---
+
+### 28. Not taken: Ctrl or Cmd+Enter to save
+**The question:** let Ctrl+Enter (Cmd+Enter on a Mac) save on a laptop?
+
+**What was chosen:** no. TipTap's StarterKit already uses Mod+Enter for a line break, so the shortcut would change what the editor does.
+
+**Pros**
+- The editor behaves as TipTap documents it.
+
+**Cons**
+- A keyboard user still tabs to Save.
+
+**To change it:** "Make Ctrl+Enter save, and Shift+Enter the line break".
+
+---
+
+### 29. Not taken: three motion ideas
+**The question:** the motion draft also suggested an Era cover that grows into the Era page, pausing the twinkle off screen, and filed entries rising in one after another. Take them?
+
+**What was chosen:** no.
+- The growing cover needs a view transition (decision 6).
+- No cost of the twinkle was measured, and a hidden tab already stops it.
+- A stagger is a showy pattern the quiet budget doesn't need: filed entries rise together.
+
+**Pros**
+- Less to build and test, and quieter.
+
+**Cons**
+- The Era cover moment, which would have been lovely, is gone.
+
+**To change it:** "Add the Era cover transition" (after decision 4 changes), or "Pause the twinkle off screen".
+
+---
+
+### 30. Ideas outside Phase 1, listed and not built
+**The question:** the benchmarks suggested a daily *On this day* reminder, a home-screen *New entry* shortcut and share target, replying to a memory, a view of every photo, search as you type, and haptics. Build any?
+
+**What was chosen:** none. Each needs notifications, the installable app, search or a change to D-33, all outside Phase 1, and anything that changes the README is listed, never built. They are in REVIEW.md and the run's README suggestions.
+
+**Pros**
+- Phase 1 stays as the README promises it.
+
+**Cons**
+- Good ideas wait.
+
+**To change it:** "Add <idea> to the README in phase <n>", then `/sync-readme`.
+
+---
+
+### 31. Docs were silent: the back link on a laptop
+**The question:** DESIGN.md §4 puts the back link in the phone's top bar, which a laptop doesn't have. The round 3 mockup shows it at the top of the laptop's column. Which?
+
+**What was chosen:** follow the mockup. Task 4.27 adds the link and the screen's one quiet action at the top of the column, and writes it into DESIGN.md §4 Shell.
+
+**Pros**
+- The laptop matches the phone and the mockup.
+
+**Cons**
+- The laptop shows "Journal" twice: once in the side nav, once in the back link.
+
+**To change it:** "No back link on a laptop: the side nav is enough".
+
+---
+
+### 32. The back link goes back in history
+**The question:** "← Journal" reloads the feed at the top, while the browser's Back keeps the reader's place. Change the link?
+
+**What was chosen:** when the page before is the place the link names, it goes back in history, so ScrollRestoration keeps the place. Otherwise, for a deep link or a first visit, it links as now (task 4.27).
+
+**Pros**
+- Coming back from an entry keeps the place, which the installed app (Phase 2) will need, having no browser Back.
+
+**Cons**
+- The same link behaves two ways, depending on how the user arrived.
+
+**To change it:** "Always link to the top".
+
+---
+
+### 33. The iOS keyboard relay is optional
+**The question:** iOS raises the keyboard only for focus set inside the tap. Build the hidden-input relay the daily writer suggested?
+
+**What was chosen:** optional. Task 4.20 puts the caret in the editor and loads capture when the Write menu opens, then checks on a real iPhone if one is at hand. The skeptic noted the relay is extra work, not the core fix.
+
+**Pros**
+- The core fix ships without a trick that may be fragile.
+
+**Cons**
+- On an iPhone the keyboard may still need one more tap.
+
+**To change it:** "Build the keyboard relay for iOS".
+
+---
+
+### 34. The earlier motion screenshots aren't linked
+**The question:** `evidence/motion/` holds nine screenshots from an earlier, stopped run whose numbers don't match tonight's ids. Link them, or leave them?
+
+**What was chosen:** leave them in the folder, unlinked, and say so in REVIEW.md. Deleting files the run didn't make isn't this step's job.
+
+**Pros**
+- Nothing is lost, and no link points at the wrong finding.
+
+**Cons**
+- The folder holds screenshots nobody reads.
+
+**To change it:** "Delete the unlinked screenshots in `evidence/motion/`".
+
+---
+
+### 35. Merged findings take the highest severity left standing
+**The question:** the same defect, an untitled entry's date shown twice, was FT-04 (kept high by its skeptic) and UX-05 (lowered to medium by its skeptic). Which severity does the merged item take?
+
+**What was chosen:** the highest one a skeptic left standing, so #3 is high. Every severity a skeptic lowered stands as lowered for its own finding.
+
+**Pros**
+- A defect two people met isn't ranked down by the milder report.
+
+**Cons**
+- Two skeptics judged the same defect differently, and this picks one.
+
+**To change it:** "Rank merged items by their lowest severity".
