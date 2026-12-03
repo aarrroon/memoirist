@@ -729,3 +729,24 @@ Decisions 36 onwards were made while the tasks were built. Each one names its ta
 - One more command to run locally.
 
 **To change it:** remove `&& npm run budget` from CLAUDE.md's "Before saying a task is done" step 2.
+
+---
+
+### 44. Three libraries for breadth (decided by you, 2026-12-03)
+**The question:** you asked for libraries that widen what the project teaches. Which ones, and where?
+
+**What you chose** (from the run's suggestions, after checking each one's licence and release date):
+- `@axe-core/playwright@4.14.0` (dev only): automated accessibility checks in the Playwright specs, added by 4.20 and used again by 4.23 and 4.25. Pinned to 4.14.0 (2026-10-15) because 4.14.1 was under two weeks old.
+- `comlink@4.4.2`: our own Web Worker prepares photos in 4.24, called through comlink with the files transferred. It replaces the plan's earlier `libURL` approach to browser-image-compression's own worker.
+- Motion (`motion/react`, already installed): 4.28 builds the Loot Drop opening with it, on the lazily loaded Loot Drop page only. Sealing, on the feed's card, stays on `play()`, because the feed can't import Motion (decision 9).
+- Not taken: `web-vitals` (tests only); no new animation library (GSAP fails the licence rule, React Spring is built for bounce, AutoAnimate would duplicate `motion.ts`).
+
+**Pros**
+- Each one teaches a pattern you haven't met yet (accessibility testing in CI, workers and transferables, Motion's declarative animation), and each transfers to work at a bank.
+- Nothing grows the feed's first JavaScript: axe is test-only, and comlink and Motion stay in chunks that load later.
+
+**Cons**
+- axe-core is MPL-2.0, not MIT. That's fine for a test tool that is neither shipped nor modified, but it's outside "a licence such as MIT".
+- Two animation styles in one app: hand-written Web Animations (`motion.ts`) and Motion on one page.
+
+**To change it:** "Drop comlink and use browser-image-compression's own worker" (the earlier 4.24 plan), or "Keep 4.28 on `play()`", before those tasks start.

@@ -444,7 +444,9 @@ The overnight UX run on 2026-12-02 walked the whole Phase 1 app with five review
       - Discard asks "Discard this entry? It isn't saved yet, so the text, photos and voice notes here will be deleted." (FT-08).
       - A restored draft keeps its own time, and says "Draft from 11:40 pm yesterday" when it isn't today's (DW-06).
       - The laptop's add tile says "Add photos" (UX-21).
+    - **Accessibility checks in the smoke tests** (decision 44): install `@axe-core/playwright@4.14.0` as a dev dependency (`npm install --save-exact --save-dev`, from `frontend/`; MPL-2.0, test-only, never shipped). Add one helper in `e2e/` that runs axe with the WCAG 2.1 A and AA rules and fails on a serious or critical violation, and call it in the F-02 and F-03 specs on the feed and in open capture. Record it in D-13's helpers paragraph and TECH_STACK §3.
   - **Done when:**
+    - The axe helper passes on the feed and on open capture at both widths, and was seen to fail on a planted unlabelled button.
     - Component tests: the editor has focus when New entry opens; Save while recording keeps the voice note; focus after Cancel, Escape, *Keep editing* and Save; the live region says "Saved"; a restored draft keeps its time.
     - Playwright at 375 px (touch) and 1440 px, in the F-02 and F-03 specs:
       - a quick line takes three taps and typing (Write, New entry, Save);
@@ -505,17 +507,19 @@ The overnight UX run on 2026-12-02 walked the whole Phase 1 app with five review
       - Extending asks "Extend the seal?" with both dates: "It will open on Friday 3 December 2027 at 9:00 am instead of Sunday 3 January 2027, in 365 days." Then it says "Seal extended. Opens Fri 3 Dec 2027."
       - The seal confirmation drops the sentence the panel already said, keeping F-06's date in words and "You can still delete it."
     - **Weeks name their year:** "Filed 3 entries across 2 weeks, starting 10–16 June 2019". A week names its year whenever it isn't this year, in every toast and notice (`formatWeekRange` in `lib/time.ts`) (UX-13).
+    - **Accessibility:** run 4.20's axe helper in the new Playwright specs, on each screen this task changes (decision 44).
   - **Done when:**
+    - The axe helper passes on `/`, `/eras` and `/recently-deleted` at both widths.
     - Component tests: Undo restores; the Eras list's status line and focus after deleting an Era; each status line; the extend confirmation's two dates; a 2019 week's year in a toast; a toast with an action stays 10 s.
     - Playwright: delete, then Undo, on the feed (F-09); delete an Era (F-10).
     - Reduced motion: a deleted entry is removed at once. Clips of a delete with Undo, and of a restore.
     - `audit.mjs` on `/`, `/eras`, a week, `/recently-deleted`, `/templates` and a sealed Loot Drop page at both widths, in light and dark. The budget passes.
 
 - [ ] **4.24 Photos: ready while you type, and a quicker photo dump**
-  - **Read:** D-12, D-17, D-34, D-43, design.md §6, `lib/files.ts`, `saveEntry.ts` and `PhotoDump.tsx`, browser-image-compression's `useWebWorker` and `libURL` options (context7 or its own docs), REVIEW.md #4 and #22, decision 18.
+  - **Read:** D-12, D-17, D-34, D-43, design.md §6, `lib/files.ts`, `saveEntry.ts` and `PhotoDump.tsx`, comlink's `wrap`, `expose` and `transfer` and Vite's module workers (context7), browser-image-compression in a worker (OffscreenCanvas), REVIEW.md #4 and #22, decisions 18 and 44.
   - **Do:**
     - **Prepared when picked** (DW-05): shrink each photo and make its copies as soon as it joins capture's tray, keep the result on the tray item, and redo it only if it is marked as a diary page. Save then only uploads.
-    - **Off the main thread:** run the compression in browser-image-compression's own worker, with `libURL` pointing at the app's own copy of the library (a Vite `?url` import), so nothing loads from another server (design.md §6). If the worker can't load from the app's own origin, stay on the main thread and yield between photos (decision 18).
+    - **Off the main thread, with comlink** (decision 44): install `comlink@4.4.2` (`npm install --save-exact`, from `frontend/`; Apache-2.0). Our own module worker (`new Worker(new URL('./prepare.worker.ts', import.meta.url), { type: 'module' })`) runs the preparation (browser-image-compression and the copies), and capture calls it through comlink's `wrap`, sending the files with `transfer`. Vite bundles the worker, so it loads from the app's own origin and nothing loads from another server (design.md §6). Read each photo's EXIF date before it goes to the worker (D-34). If the worker can't start, stay on the main thread and yield between photos (decision 18). comlink and the worker live in the capture chunk only: the budget must not move. Record comlink in D-13's helpers paragraph and TECH_STACK §3.
     - **Progress** (BM-08, F-03 step 4.2): "Saving… 2 of 5 photos" in the header's polite line, and *Waiting*, *Uploading* or *Saved* under each tile.
     - **The photo dump:**
       - The picker opens straight from the Write menu's tap; *Choose photos* stays for when nothing was picked (DW-08).
@@ -525,6 +529,7 @@ The overnight UX run on 2026-12-02 walked the whole Phase 1 app with five review
   - **Done when:**
     - Component tests: a photo is prepared once, on pick; a diary-page mark prepares it again; the count; *Leave out*; two uploads at a time, with a retry reusing its client id (D-12).
     - With Chrome's 4x CPU slow-down at 375 px, before and after: Save for one 12 MP photo (was 11.1 to 17.3 s) and filing a six-photo dump (was 43.0 s). No long task over 200 ms after Save, and no request to another host (network log).
+    - The build's chunk list shows comlink and the worker outside the feed's first JavaScript, and a component test covers the main-thread fallback when the worker fails to start.
     - Playwright F-03 and F-19 pass. A clip of a dump filing. The budget passes.
 
 - [ ] **4.25 Lists and screens: the small fixes**
@@ -536,7 +541,9 @@ The overnight UX run on 2026-12-02 walked the whole Phase 1 app with five review
     - **You:** 32 px between sections (UX-16).
     - **Eras:** an Era's dates stay together, and so does its length (UX-17).
     - **Week:** the "In New job" line is a 44 px row (UX-18).
+    - **Accessibility:** a Playwright spec runs 4.20's axe helper on `/entries`, `/eras`, an Era, a week, `/settings` and the offline screen (decision 44).
   - **Done when:**
+    - The axe helper passes on every screen listed above at both widths.
     - Component tests: one *Try again* recovers the Timeline when both its queries failed; the fade shows only after the outline; the Timeline's foot row waits for the list.
     - `audit.mjs` on `/entries`, `/eras`, an Era, a week, `/settings` and an offline screen at both widths, in light and dark. The Timeline's layout shift is 0.01 or less (was 0.063), the week's Era link is 44 px tall, and the last chip ends 16 px from the edge when scrolled to the end.
     - Reduced motion: the outline swaps at once. A clip of an outline turning into the feed.
@@ -568,16 +575,16 @@ The overnight UX run on 2026-12-02 walked the whole Phase 1 app with five review
     - A clip of feed → entry → back.
 
 - [ ] **4.28 Signature moments: a Loot Drop opening, and sealing** (D-44)
-  - **Read:** D-10, D-33, D-39, D-41, D-44, DESIGN.md §5 and §7 (the signature moments), `lib/starPath.ts`, `TravellingStar.tsx`, `useUnlockWatch`, REVIEW.md #19, decision 5.
+  - **Read:** D-10, D-33, D-39, D-41, D-44, DESIGN.md §5 and §7 (the signature moments), `lib/starPath.ts`, `TravellingStar.tsx`, `useUnlockWatch`, Motion for React (`motion/react`: `MotionConfig`, `useAnimate`, `motion` components, `useReducedMotion`; context7), REVIEW.md #19, decisions 5 and 44.
   - **Do:**
-    - **A Loot Drop opening** (MO-06, BM-09): the first time an opened Loot Drop's page is seen (it is still in the Opened list), the light front travels the rest of the trail to *You*, *You* fills, then the words fade up, as DESIGN.md §7 says. Use `play()` from `lib/motion.ts`, placed along the curve by `lib/starPath.ts`. It starts only after the opened entry has arrived, plays once, and a tap or a key skips to the end.
+    - **A Loot Drop opening, built with Motion** (MO-06, BM-09, decision 44): the first time an opened Loot Drop's page is seen (it is still in the Opened list), the light front travels the rest of the trail to *You*, *You* fills, then the words fade up, as DESIGN.md §7 says. Build it with `motion/react` (installed; no new library) on the lazily loaded Loot Drop page only, under `<MotionConfig reducedMotion="user">`, with durations and easings from `MOTION` and `EASE` in `lib/motion.ts`, placed along the curve by `lib/starPath.ts`. It starts only after the opened entry has arrived, plays once, and a tap or a key skips to the end. Update D-44 and DESIGN.md §7, which say Motion is unused.
     - **On the feed,** when a Loot Drop opens while it shows: the sealed card fades out and the entry fades in where it was; the Opened row arrives with `rise-in`. Quiet, not a signature.
-    - **Sealing** (MO-14), the first letter to future you included: after *Seal it*, the new sealed card fades in and its trail draws from the star toward *You*, the light front settling at today's fraction (DESIGN.md §7).
+    - **Sealing** (MO-14), the first letter to future you included: after *Seal it*, the new sealed card fades in and its trail draws from the star toward *You*, the light front settling at today's fraction (DESIGN.md §7). The card is in the feed, which can't import Motion (decision 9), so this one uses `play()` from `lib/motion.ts`.
     - The drawing's geometry doesn't change (DESIGN.md §5), and nothing of a sealed entry moves or shows (D-10). If the feed's budget is tight, load the two sequences lazily.
   - **Done when:**
     - Component tests: the opening plays once, and not on a second visit; it doesn't start while the entry is still sealed; a tap skips to the end; under reduced motion no keyframe changes `transform` or a position, and the words fade in over 150 ms.
     - Playwright at 375 px, with an opening mocked by `page.route` (as the motion review did) and a real seal: the moments end within 700 ms and 600 ms; a tap during them acts at once; layout shift stays at 0.1 or less.
-    - Clips of both moments. `audit.mjs` on a sealed and an opened Loot Drop page and on `/` at both widths, in light and dark. The budget passes.
+    - Clips of both moments. `audit.mjs` on a sealed and an opened Loot Drop page and on `/` at both widths, in light and dark. The budget passes, and the build's chunk list shows `motion/react` only in the Loot Drop page's chunk.
 
 ---
 
