@@ -1,4 +1,4 @@
-import { useId, useRef, useState } from 'react';
+import { useEffect, useId, useRef, useState } from 'react';
 import { Drawer } from 'vaul';
 import { useMe } from '../../api/users';
 import { Button } from '../../components/ui/button';
@@ -13,33 +13,73 @@ import {
   DialogContent,
   DialogTitle,
 } from '../../components/ui/dialog';
-import { useUiStore, type CaptureKind } from '../../stores/ui';
+import { useUiStore, type CaptureKind, type CloseOptions } from '../../stores/ui';
 import { CaptureForm } from './CaptureForm';
 import { clearDraft } from './draft';
 import { PhotoDump } from './PhotoDump';
+import { returnFocus } from './returnFocus';
 
 // The frame around capture (DESIGN.md §4 Write, task 4.6): a full-screen Vaul sheet on a phone or tablet, and a dialog
 // up to 960 px wide on a laptop (from `lg`, 64rem). Both trap focus and close with Escape (DESIGN.md §8). Closing
 // with unsaved changes asks Keep editing or Discard (D-23, G-01). This module and everything it imports (TipTap,
 // dnd-kit, Vaul, the date picker) is loaded only when capture first opens (design.md §6), by CaptureHost.
+//
+// Task 4.20: CaptureHost keeps this frame in the page after capture closes and drives only `open`, so the sheet
+// slides down and the dialog fades out before they go (MO-02, DESIGN.md §7). Radix holds the content until its exit
+// animation ends; the content's unmount is therefore the moment capture has left the screen (`Gone`), which lets a
+// saved entry rise in only once nothing covers it.
 
 const LAPTOP = '(min-width: 64rem)';
+
+/** Drawn inside the content: Radix unmounts it when the exit animation has ended, so capture has gone. */
+function Gone() {
+  useEffect(() => () => useUiStore.getState().captureGone(), []);
+  return null;
+}
 
 export default function CaptureView({
   kind,
   replyTo = null,
+  open = true,
+  entered = false,
 }: {
   kind: CaptureKind;
   /** The opened Loot Drop a reply answers (task 4.16, D-33). */
   replyTo?: string | null;
+  /** False once capture is closing: the frame plays its exit, then Radix takes the content away (task 4.20). */
+  open?: boolean;
+  /** The empty frame already arrived while this module loaded (MO-03), so the sheet or dialog doesn't arrive again. */
+  entered?: boolean;
 }) {
   const close = useUiStore((s) => s.closeCapture);
+  // Task 4.20 review: a seal now keeps capture open until every list shows its sealed card, which can take seconds on
+  // a slow phone, and Cancel still works meanwhile. A save that ends after this capture has closed (discarded while
+  // it ran, or replaced by a newer opening, which unmounts this one) mustn't close the capture open now, or bring its
+  // entry into view out of the blue.
+  const mounted = useRef(true);
+  const stillOpen = useRef(open);
+  useEffect(() => {
+    mounted.current = true;
+    return () => {
+      mounted.current = false;
+    };
+  }, []);
+  useEffect(() => {
+    stillOpen.current = open;
+  }, [open]);
+  const done = (options?: CloseOptions) => {
+    if (mounted.current && stillOpen.current) close(options);
+  };
   const me = useMe();
   // Chosen once, when capture opens. Following the width live would swap the sheet for the dialog when a tablet turns
   // (1024 px is `lg`), which remounts the form and drops the photos picked so far: they can't be kept in the draft.
   const [isLaptop] = useState(() => window.matchMedia(LAPTOP).matches);
   const [asking, setAsking] = useState(false);
   const titleId = useId();
+  // Keep editing puts the caret back in the text (task 4.20, FT-02): the form says how. The photo dump has no text,
+  // so Radix's own return (to the control that asked) stands.
+  const focusWriting = useRef<(() => void) | null>(null);
+  const discarding = useRef(false);
 
   // The photo dump keeps no draft (task 4.13: picked files can't go into local storage), so closing it must leave a
   // New entry draft alone.
@@ -49,8 +89,10 @@ export default function CaptureView({
   };
 
   const requestClose = (dirty: boolean) => {
-    if (dirty) setAsking(true);
-    else {
+    if (dirty) {
+      discarding.current = false;
+      setAsking(true);
+    } else {
       // Nothing worth keeping: an empty draft shouldn't come back next time.
       discardDraft();
       close();
@@ -66,7 +108,7 @@ export default function CaptureView({
     titleId,
     layout: isLaptop ? ('dialog' as const) : ('sheet' as const),
     onRequestClose: requestClose,
-    onDone: close,
+    onDone: done,
     onDirtyChange: (value: boolean) => {
       dirty.current = value;
     },
@@ -83,32 +125,68 @@ export default function CaptureView({
       titleId={titleId}
       layout={isLaptop ? 'dialog' : 'sheet'}
       onRequestClose={requestClose}
-      onDone={close}
+      onDone={done}
       onDirtyChange={(value) => {
         dirty.current = value;
       }}
+      focusRef={focusWriting}
+      open={open}
     />
   );
-  const body = form ?? (
-    <p className="px-4 py-4 text-body text-ink-2" id={titleId}>
-      Opening…
-    </p>
+  const body = (
+    <>
+      <Gone />
+      {form ?? (
+        <p className="px-4 py-4 text-body text-ink-2" id={titleId}>
+          Opening…
+        </p>
+      )}
+    </>
   );
 
-  const onOpenChange = (open: boolean) => {
-    if (!open) requestClose(dirty.current);
+  const onOpenChange = (next: boolean) => {
+    if (!next && open) requestClose(dirty.current);
   };
+
+  // Radix would put focus back where it was when the frame opened: the Write menu's item, gone with its menu, so
+  // the browser's <body>. returnFocus decides instead. Radix calls this a moment after the content has gone; when the
+  // whole page has gone too (the app unmounted, as between two tests), there is nothing to return to (`mounted`).
+  const onCloseAutoFocus = (event: Event) => {
+    event.preventDefault();
+    if (mounted.current) returnFocus();
+  };
+  // Focus leaves as the frame starts to leave, not when it has gone: the sheet is no longer a place to type, and a
+  // focus left inside it would fall to <body> for the 200 ms of its exit. A save's entry takes focus after the exit.
+  const content = useRef<HTMLDivElement>(null);
+  const question = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (!open) returnFocus(content.current, question.current);
+  }, [open]);
 
   const confirm = (
     <AlertDialog open={asking} onOpenChange={setAsking}>
-      <AlertDialogContent>
+      <AlertDialogContent
+        ref={question}
+        onCloseAutoFocus={(event) => {
+          // Discard: the frame is leaving too, so focus goes where it goes when capture closes. Keep editing: back
+          // to the text.
+          if (discarding.current) {
+            event.preventDefault();
+            returnFocus();
+          } else if (focusWriting.current) {
+            event.preventDefault();
+            focusWriting.current();
+          }
+        }}
+      >
         <AlertDialogTitle className="font-display text-title">
           {dump ? 'Leave these photos out?' : 'Discard this entry?'}
         </AlertDialogTitle>
         <AlertDialogDescription className="text-body text-ink-2">
           {dump
             ? 'Photos not filed yet won’t be added. Any already filed stay in your journal.'
-            : 'What you’ve written since the last save will be lost.'}
+            : // FT-08: the bar says "Draft saved", so "since the last save" read as if nothing would be lost.
+              'It isn’t saved yet, so the text, photos and voice notes here will be deleted.'}
         </AlertDialogDescription>
         <div className="flex flex-wrap justify-end gap-2">
           <AlertDialogCancel asChild>
@@ -118,6 +196,7 @@ export default function CaptureView({
             <Button
               className="border-danger text-danger"
               onClick={() => {
+                discarding.current = true;
                 discardDraft();
                 close();
               }}
@@ -133,10 +212,13 @@ export default function CaptureView({
   if (isLaptop) {
     return (
       <>
-        <Dialog open onOpenChange={onOpenChange}>
+        <Dialog open={open} onOpenChange={onOpenChange}>
           <DialogContent
+            ref={content}
             aria-labelledby={titleId}
             aria-describedby={undefined}
+            arrived={entered}
+            onCloseAutoFocus={onCloseAutoFocus}
             className="h-[calc(100dvh-4rem)] max-h-180 w-[calc(100%-4rem)] max-w-240 overflow-hidden"
           >
             <DialogTitle className="sr-only">Write</DialogTitle>
@@ -150,15 +232,27 @@ export default function CaptureView({
 
   return (
     <>
-      {/* autoFocus: Vaul leaves focus where it was by default; a keyboard user must land inside the sheet.
+      {/* autoFocus: Vaul leaves focus where it was by default; a keyboard user must land inside the sheet (the form
+          puts the caret in the text first, task 4.20, and Radix leaves focus that is already inside).
           handleOnly: no drag handle is drawn, so a drag in the text or the photos never pulls the sheet away; Cancel
-          and Escape close it, through the same question as the dialog. */}
-      <Drawer.Root open onOpenChange={onOpenChange} handleOnly repositionInputs={false} autoFocus>
+          and Escape close it, through the same question as the dialog.
+          defaultOpen when the empty frame already slid up (MO-03): Vaul then skips its first slide, and still slides
+          down when `open` turns false. */}
+      <Drawer.Root
+        open={open}
+        defaultOpen={entered}
+        onOpenChange={onOpenChange}
+        handleOnly
+        repositionInputs={false}
+        autoFocus
+      >
         <Drawer.Portal>
           <Drawer.Overlay className="fixed inset-0 z-40 bg-scrim" />
           <Drawer.Content
+            ref={content}
             aria-labelledby={titleId}
             aria-describedby={undefined}
+            onCloseAutoFocus={onCloseAutoFocus}
             className="fixed inset-x-0 top-0 bottom-0 z-40 flex flex-col bg-page text-ink outline-none md:top-8 md:rounded-t-lg"
           >
             <Drawer.Title className="sr-only">Write</Drawer.Title>

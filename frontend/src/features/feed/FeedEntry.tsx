@@ -1,9 +1,13 @@
+import { useEffect, useRef, useState, type RefObject } from 'react';
 import { Link } from 'react-router';
 import type { Entry } from '../../api/feed';
 import { RichText } from '../../components/RichText';
 import { Swipe } from '../../components/Swipe';
 import { VoiceNote } from '../../components/VoiceNote';
+import { cn } from '../../lib/cn';
 import { isPicture as isImage } from '../../lib/media';
+import { useArriving } from '../../lib/motion';
+import { useUiStore } from '../../stores/ui';
 import { hasText } from '../../lib/tiptap';
 import { entryDisplayTitle } from '../../lib/displayTitle';
 import { dayLabel, dayParts, formatDay } from '../../lib/time';
@@ -25,6 +29,62 @@ function mediaLabel(entry: Entry): string | null {
   return isImage(first) ? 'Photo' : 'Voice note';
 }
 
+/**
+ * Brings a just-saved entry into view and gives it focus (task 4.20, DESIGN.md §7 "Save from capture"): the page
+ * jumps, with no smooth scroll, so the entry's top sits one gap below its week's sticky Era and week line. An entry
+ * already in view, in the upper half of the screen, stays where it is.
+ *
+ * `inPlace` (a photo dump, task 4.20 review): never jump. The first entry filed is the oldest day, usually far down
+ * the feed, and DESIGN.md §7 asks only for the filed entries on screen to rise in; the toast's Go there is the way to
+ * the rest. It takes focus only if its top is already on screen, and focus otherwise stays on Write.
+ */
+function land(article: HTMLElement, inPlace: boolean) {
+  const line = article.closest('section')?.firstElementChild;
+  const list = article.parentElement;
+  const under =
+    line instanceof HTMLElement
+      ? (Number.parseFloat(getComputedStyle(line).top) || 0) + line.offsetHeight
+      : 0;
+  const gap = list ? Number.parseFloat(getComputedStyle(list).rowGap) || 0 : 0;
+  const { top } = article.getBoundingClientRect();
+  if (inPlace) {
+    if (top >= under && top < window.innerHeight) article.focus({ preventScroll: true });
+    return;
+  }
+  if (top < under || top > window.innerHeight / 2) {
+    window.scrollTo({ top: window.scrollY + top - under - gap, behavior: 'instant' });
+  }
+  article.focus({ preventScroll: true });
+}
+
+/**
+ * An entry that was just saved, restored or filed (markArriving) rises in once, but not while capture still covers
+ * the feed: it waits, unseen, until the sheet or dialog has gone, so the rise is seen (DESIGN.md §7). The entry
+ * capture names (`landing`) is then brought into view and focused.
+ *
+ * Task 4.20 review (D-10, DESIGN.md §7 "Nothing hints at a sealed entry"):
+ * - A seal lands only on its sealed card. A feed can still hold the entry whole from before the seal (a save whose
+ *   photo failed, a restored draft): that copy is never jumped to or focused, and the landing waits for the card.
+ * - A sealed card moves only its star: it fades in at its fixed size, never rises (the sealing moment's first step,
+ *   task 4.28).
+ */
+function useArrival(entry: Entry, article: RefObject<HTMLElement | null>): string | undefined {
+  const arriving = useArriving(entry.id);
+  const covered = useUiStore((s) => s.captureShown);
+  const landing = useUiStore((s) => (s.landing?.id === entry.id ? s.landing : null));
+  const [waiting, setWaiting] = useState(arriving && covered);
+  if (waiting && !covered) setWaiting(false);
+  const ready = landing !== null && !covered && (!landing.sealed || entry.isLocked);
+  useEffect(() => {
+    if (!ready || !landing || !article.current) return;
+    useUiStore.getState().clearLanding();
+    land(article.current, landing.inPlace);
+  }, [ready, landing, article]);
+  if (!arriving) return undefined;
+  if (waiting) return 'opacity-0';
+  return entry.isLocked ? 'animate-fade-in' : 'animate-rise-in';
+}
+
 export function FeedEntry({
   entry,
   showDay,
@@ -42,11 +102,20 @@ export function FeedEntry({
 }) {
   const day = showDay ? dayLabel(entry.entryDate, zone, now) : null;
   const margin = showDay ? dayParts(entry.entryDate) : null;
+  const article = useRef<HTMLElement>(null);
+  const arrival = useArrival(entry, article);
+  // Task 4.20: focus lands here after a save, so the article is focusable from script (tabIndex -1, never by Tab)
+  // and named by its display title and day. A sealed card is named only as one: it has no title to give (D-10).
+  const title = entry.isLocked ? null : entryDisplayTitle(entry);
+  const named = formatDay(entry.entryDate);
 
   return (
     <article
-      aria-label={entry.isLocked ? 'Sealed Loot Drop' : undefined}
-      className="flex flex-col gap-3 lg:grid lg:feed-grid lg:gap-x-8 lg:gap-y-0"
+      ref={article}
+      tabIndex={-1}
+      data-entry-id={entry.id}
+      aria-label={entry.isLocked ? 'Sealed Loot Drop' : title ? `${title}, ${named}` : named}
+      className={cn('flex flex-col gap-3 lg:grid lg:feed-grid lg:gap-x-8 lg:gap-y-0', arrival)}
     >
       {/* The day: a line above the entry on a phone, the margin beside it on a laptop. One is always hidden. */}
       {day && <p className="text-small font-strong lg:hidden">{day}</p>}

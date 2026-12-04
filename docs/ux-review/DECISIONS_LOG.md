@@ -750,3 +750,224 @@ Decisions 36 onwards were made while the tasks were built. Each one names its ta
 - Two animation styles in one app: hand-written Web Animations (`motion.ts`) and Motion on one page.
 
 **To change it:** "Drop comlink and use browser-image-compression's own worker" (the earlier 4.24 plan), or "Keep 4.28 on `play()`", before those tasks start.
+
+---
+
+### 45. (task 4.20) Capture learns its sheet has gone from the content's unmount
+**The question:** how should capture know its sheet or dialog has finished leaving, so the saved entry rises only once nothing covers it?
+
+**What was chosen:** a small `Gone` component inside the content, whose unmount cleanup tells the store. Radix unmounts the content only when its exit animation ends ("suspend unmount while your animation plays out"), so the unmount is exactly the end, however long the exit, including 0.01 ms under reduced motion.
+
+**Pros**
+- Exactly the moment the exit ends, whatever its length.
+- No timers or event listeners to keep in step with the CSS.
+
+**Cons**
+- Depends on Radix keeping the content mounted during the exit (documented, and `motion.spec.ts` would catch a change).
+- jsdom resolves Vaul's stylesheet, so `test/setup.ts` must turn Vaul's animations off for component tests.
+
+**To change it:** use a timer of `MOTION.base` in `CaptureHost`, or listen for `animationend` on the content.
+
+---
+
+### 46. (task 4.20) Focus leaves the sheet as it starts to slide away
+**The question:** when should focus leave the closing sheet?
+
+**What was chosen:** as the sheet starts to leave (when `open` turns false), and again in Radix's `onCloseAutoFocus` after it has gone. Moving it only at the end left focus on `<body>` for 8 to 18 frames in F-02's per-frame watch.
+
+**Pros**
+- No frame with focus on `<body>`: F-02 samples every frame and finds none.
+- A screen reader hears where focus went at once.
+
+**Cons**
+- For about 200 ms focus sits on Write behind the scrim while the sheet slides away.
+
+**To change it:** remove the open-turned-false effect in `CaptureView.tsx` and keep only `onCloseAutoFocus`.
+
+---
+
+### 47. (task 4.20) Save says it is busy with aria-disabled, not disabled
+**The question:** *Save* turned `disabled` while saving, which dropped focus on `<body>`. How should it say it is busy?
+
+**What was chosen:** `aria-disabled` only while saving; the submit handler already ignores a second press. The primary button style gives `aria-disabled` the same look as `disabled`. The review applied the same to *Seal it* in the seal panel.
+
+**Pros**
+- Focus stays on *Save*.
+- Screen readers still hear that it is unavailable.
+
+**Cons**
+- A second tap during a save is silently ignored rather than blocked by the browser.
+
+**To change it:** put `disabled={!canSave || save.isPending}` back in `CaptureForm.tsx`.
+
+---
+
+### 48. (task 4.20) "Saved" is said by a plain polite live region
+**The question:** should the shell's "Saved" announcement use `role="status"`?
+
+**What was chosen:** no: a plain `aria-live="polite" aria-atomic` div (`components/shell/Announcer.tsx`), with the words keyed so a repeat is said again. A screen's own status line keeps `role="status"` (decision 15).
+
+**Pros**
+- Screen readers' "read status" still finds the screen's one status line.
+- No clash with the existing tests that look for the status role.
+
+**Cons**
+- Tests find it by `data-testid` rather than by role.
+
+**To change it:** add `role="status"` in `Announcer.tsx` and change the tests that look for the status role to scope it.
+
+---
+
+### 49. (task 4.20) The page jumps to a saved entry only when it is out of place
+**The question:** when the saved entry is already on screen, should the page still jump?
+
+**What was chosen:** jump only when the entry's top isn't already between its week's sticky line and the middle of the screen.
+
+**Pros**
+- A save at the top of a quiet week doesn't scroll On this day or the Era line away for nothing.
+
+**Cons**
+- An entry in the lower half of the screen still jumps up, which some may find abrupt.
+
+**To change it:** in `FeedEntry.tsx`'s `land()`, always scroll, or widen the "in view" band.
+
+---
+
+### 50. (task 4.20) axe's finding on the sealed card was fixed in this task
+**The question:** axe's first run found a serious WCAG 2.5.3 failure on the sealed card (its visible text read "…2027in 50 days"), which is on the feed but outside capture. Fix it here, or record it?
+
+**What was chosen:** fixed here: a space between the card's two lines, which changes nothing on screen. The Done-when needs axe to pass on the feed.
+
+**Pros**
+- The feed passes axe; voice-control users can say what they see.
+- No visual change and no change to the card's accessible name.
+
+**Cons**
+- A small change to a Loot Drop component in a capture task; two `SealedCard` tests had to change.
+
+**To change it:** revert the `{' '}` in `SealedCard.tsx` and exclude `label-content-name-mismatch` in `e2e/axe.ts` (not recommended).
+
+---
+
+### 51. (task 4.20) axe fails a flow test only on serious and critical findings
+**The question:** which axe findings should fail a flow test?
+
+**What was chosen:** serious and critical findings fail the test; minor and moderate ones are printed.
+
+**Pros**
+- A flow test stays about its flow, and real barriers still fail it.
+
+**Cons**
+- Moderate issues can pile up unseen unless someone reads the log.
+
+**To change it:** in `e2e/axe.ts`, fail on every violation.
+
+---
+
+### 52. (task 4.20) "Add photos" on both widths
+**The question:** should the add tile say "Add photos" on the laptop only, as the plan says, or on both widths?
+
+**What was chosen:** both widths: it is one component, and on the phone's 72 px tile the words fit on two lines.
+
+**Pros**
+- One label, and the button says what it does on every screen.
+
+**Cons**
+- The phone tile is a little busier.
+
+**To change it:** pass the layout to `MediaTray` and show "Add" below `lg`.
+
+---
+
+### 53. (task 4.20) A photo dump closes without waiting for the feed
+**The question:** should a photo dump still wait for the feed's refetches before closing?
+
+**What was chosen:** no, like a save (DW-12): it waits only for the weeks, which its toast's *Go there* opens. Its filed entries are marked to rise in together. Since the review, the first one filed takes focus only if it is already on screen, with no jump; otherwise focus stays on Write.
+
+**Pros**
+- The sheet leaves at once, as DESIGN.md §7's "Photo dump filed" describes.
+
+**Cons**
+- Filed entries appear a moment after the toast.
+
+**To change it:** await the four invalidations again in `PhotoDump.tsx`'s `onSuccess`.
+
+---
+
+### 54. (task 4.20) A restored draft is written again only when it changes
+**The question:** a restored draft was rewritten with a new time as soon as it opened (DW-06). How should that be stopped?
+
+**What was chosen:** compare the form, as JSON, with the last draft written (starting with the restored one), and write only on a change. Skipping the first effect run wouldn't work, because StrictMode runs effects twice in development.
+
+**Pros**
+- Works under React StrictMode's double effects.
+- Last night's draft says "Draft from 11:40 pm yesterday".
+
+**Cons**
+- The draft is serialized on each change (cheap; capped at 200 KB by the server rule).
+
+**To change it:** remove the `written` comparison in `CaptureForm.tsx`.
+
+---
+
+### 55. (task 4.20) Reply to past you hands its button to capture as the opener
+**The question:** capture now returns focus to its opener. What happens to task 4.16's own focus effect for *Reply to past you* on the Loot Drop page?
+
+**What was chosen:** the button is handed to `openCapture` as the opener, and the Loot Drop page's own effect was removed.
+
+**Pros**
+- One mechanism for every opener.
+- Focus returns after the exit, not while the sheet is still on screen.
+
+**Cons**
+- The Loot Drop page now relies on capture's code to return focus.
+
+**To change it:** restore the `useEffect` on `capture` in `EntryPage.tsx`.
+
+---
+
+### 56. (task 4.20) @axe-core/playwright 4.14.0 installed as a dev dependency
+**The question:** how is the library you chose on 2026-12-03 (decision 44) installed?
+
+**What was chosen:** exactly 4.14.0, as a dev dependency (`npm install --save-exact --save-dev`); it brings `axe-core` 4.14.1 (17 days old at install). Recorded in D-13's helpers paragraph and TECH_STACK §3. One helper, `e2e/axe.ts`, runs the WCAG 2.1 A and AA rules; F-02 and F-03 call it on the feed and in open capture.
+
+**Pros**
+- Accessibility checks on every Playwright run.
+- Test-only, so it adds 0 kB to the app's JavaScript.
+
+**Cons**
+- MPL-2.0 rather than MIT (fine for an unmodified, unshipped test tool).
+
+**To change it:** remove `e2e/axe.ts` and its calls in F-02 and F-03, then drop the package.
+
+---
+
+### 57. (task 4.20) Docker Desktop was started for the browser checks
+**The question:** at the close-out, Docker Desktop wasn't running (it had been off since at least 09:50), so the browser checks couldn't run on the final code. Start it, or leave the task needing attention?
+
+**What was chosen:** start it, after checking that your real journal's Compose project (`memoirist-journal`) has no restart policy, so it couldn't come up with Docker. Its containers stayed stopped; only the dev project (`docker compose up -d`) was started. Docker Desktop and the dev Postgres and SeaweedFS were left running, as the run expects for the next task.
+
+**Pros**
+- Every browser check ran on the committed code, and found one more focus bug (decision 58).
+- Your journal was never started or touched.
+
+**Cons**
+- Docker Desktop is running again although it had been stopped (perhaps by a restart, perhaps on purpose).
+
+**To change it:** quit Docker Desktop; your journal's `npm start` starts what it needs.
+
+---
+
+### 58. (task 4.20) The seal question hands focus back as it starts to leave
+**The question:** the close-out's per-frame check found focus on `<body>` for 1 or 2 frames after *Seal it* in the question *Seal this Loot Drop?*: Radix gives focus back only after the question has faded. How should that be fixed?
+
+**What was chosen:** as the question starts to leave, focus goes to the panel's *Seal it* at once (as capture's sheet does, decision 46), and the question's own `onCloseAutoFocus` acts only when focus was lost meanwhile, so it never pulls focus back into a capture that is already leaving.
+
+**Pros**
+- No frame on `<body>` in six runs on each width; a component test fails without it.
+- *Go back* hands focus back the same way, with no gap.
+
+**Cons**
+- One more place that moves focus by hand.
+
+**To change it:** remove the `open` effect in `SealConfirm` (`SealForm.tsx`).

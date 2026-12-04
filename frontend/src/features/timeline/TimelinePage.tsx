@@ -158,7 +158,10 @@ function TimelineList({ tagId, onClear }: { tagId: string | null; onClear: () =>
       <Empty
         line="Every entry you write is listed here, newest first."
         action={
-          <Button variant="primary" onClick={() => openCapture('entry')}>
+          <Button
+            variant="primary"
+            onClick={(event) => openCapture('entry', { opener: event.currentTarget })}
+          >
             <Plus size={20} aria-hidden />
             Write your first entry
           </Button>

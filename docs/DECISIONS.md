@@ -20,7 +20,7 @@ Settled choices for memoirist, and the questions still open.
 | D-10 | Loot Drops use a strict seal, and opening one is surfaced | 2026-10-25 | 2026-11-24 |
 | D-11 | Ownership checks and local-only dev user | 2026-10-25 | 2026-10-31 |
 | D-12 | Clients may generate entity UUIDs | 2026-10-25 | 2026-10-29 |
-| D-13 | Frontend library set | 2026-10-25 | 2026-10-28 |
+| D-13 | Frontend library set | 2026-10-25 | 2026-12-04 |
 | D-14 | Testing and CI approach | 2026-10-25 | 2026-10-30 |
 | D-15 | Backend code style | 2026-10-25 | |
 | D-16 | Flyway migration rules | 2026-10-25 | |
@@ -30,7 +30,7 @@ Settled choices for memoirist, and the questions still open.
 | D-20 | Paper diaries: pages are marked media; reading them is on tap | 2026-10-26 | 2026-10-28 |
 | D-21 | One AI layer: ask, generate and surface, never chat | 2026-10-27 | 2026-10-28 |
 | D-22 | Eras can overlap and are defined by their dates | 2026-10-27 | 2026-11-24 |
-| D-23 | Capture and sealing behaviour (drafts, empty entries, partial uploads, 9 am unlocks, stale edits) | 2026-10-27 | 2026-10-29 |
+| D-23 | Capture and sealing behaviour (drafts, empty entries, partial uploads, 9 am unlocks, stale edits, saving while recording, focus on close) | 2026-10-27 | 2026-12-04 |
 | D-24 | Entries have an optional title; how lists name an entry | 2026-10-27 | |
 | D-25 | Week summary view and an all-entries timeline | 2026-10-27 | 2026-10-28 |
 | D-26 | Manual tags in Phase 1; AI tag suggestions in Phase 4; `tagIds` required on `PUT` | 2026-10-27 | 2026-11-24 |
@@ -190,7 +190,7 @@ React 19, Vite, TypeScript, Tailwind CSS v4, Motion (`motion` package), TipTap, 
 
 **Not used:** all-in-one styled kits (MUI, Chakra, Mantine) fight Tailwind and make a distinctive look harder; Next.js adds server rendering a private, logged-in app doesn't need; Redux duplicates TanStack Query plus Zustand.
 
-**Helpers that come with these (approved 2026-11-24, installed before Sprint 4):** `radix-ui` (the one package behind every shadcn/ui primitive), `clsx`, `tailwind-merge` and `class-variance-authority` (the helpers shadcn/ui code imports), `@hookform/resolvers` (joins react-hook-form to zod), `@tiptap/pm` and `@tiptap/extension-link` (TipTap's own parts), `@dnd-kit/sortable` and `@dnd-kit/utilities`, and, for tests only, `@playwright/test` (end-to-end, task 4.17) and `@testing-library/user-event` (keyboard and pointer in component tests).
+**Helpers that come with these (approved 2026-11-24, installed before Sprint 4):** `radix-ui` (the one package behind every shadcn/ui primitive), `clsx`, `tailwind-merge` and `class-variance-authority` (the helpers shadcn/ui code imports), `@hookform/resolvers` (joins react-hook-form to zod), `@tiptap/pm` and `@tiptap/extension-link` (TipTap's own parts), `@dnd-kit/sortable` and `@dnd-kit/utilities`, and, for tests only, `@playwright/test` (end-to-end, task 4.17), `@testing-library/user-event` (keyboard and pointer in component tests) and `@axe-core/playwright` 4.14.0 (installed 2026-12-04 by task 4.20, chosen by the user on 2026-12-03, the UX run's decision 44): accessibility checks in the Playwright specs, through one helper, `e2e/axe.ts`, which runs axe-core's WCAG 2.0 and 2.1 A and AA rules and fails on a serious or critical finding. It is MPL-2.0, not MIT, which is fine for a test tool that is neither shipped nor changed; pinned to 4.14.0 because 4.14.1 was under two weeks old.
 
 These were chosen during setup as sensible defaults. Change them freely, but record the change here. Pin exact versions when scaffolding (task 4.1) and check current docs, since several have had recent major releases.
 
@@ -324,6 +324,10 @@ Answers to the gaps G-01 to G-07 found while drafting [USER_FLOWS.md](USER_FLOWS
 - **Unlock time (G-05):** the user picks a day; the entry unlocks at **09:00 in their timezone** on that day. The client turns that into the `unlockDate` instant; the API is unchanged.
 - **Two devices (G-06):** entries use optimistic locking. `entries.version` goes up on every change; `PUT /entries/{id}` sends the `version` it read, and a stale one returns `409 entry-stale` instead of overwriting. The editor keeps the user's unsaved text and offers to load the latest version; there's no merge screen. Silent overwrites lose writing, the worst failure for a journal. The check is one column and Hibernate's `@Version`, it's in V1 so no later migration is needed, and it also guards Phase 5 offline sync. Decided 2026-10-29 (the optimistic-locking part of Q21).
 - **Choosing a template after typing (G-07):** its headings are inserted above the existing text.
+- **Saving while recording:** *Save* and *Seal it* pressed while the recorder runs first stop it, add the voice note to the tray, then save, so nothing said is lost. A recording under way counts as something to save. Chosen by the overnight UX run (its decision 23), built in task 4.20.
+- **After a save (G-04 kept):** capture closes as soon as the save succeeds, without waiting for the feed to refetch; only a backdated save waits for the weeks, which its toast's *go there* opens. The saved entry is brought into view, rises in once and takes focus, and the shell's polite live region says "Saved". A backdated save and a seal keep their toasts instead (the UX run's decision 12, task 4.20). A seal is the exception to closing at once: capture waits until the feed, the weeks and the Timeline have read the entry again, because a list can still hold it whole from before the seal (a save whose photo failed, a restored draft), and nothing of a sealed entry may show once the sheet has gone (D-10). Its sealed card then fades in at its fixed size, never rising, and takes focus (DESIGN.md §7, task 4.20 review).
+- **Focus when capture closes:** after *Cancel*, *Discard* or Escape, focus goes back to the control that opened capture (Write, *Write your first entry*, *Write the letter*, *Reply to past you*), or to `#main` when that control has left the page; after *keep editing*, to the text; after a save, to the saved entry. When the saved entry isn't drawn (saved from another screen, such as a reply on a Loot Drop's page, or not drawn within 10 s), focus stays on the opener, or `#main`, and the entry is let go: it never jumps into view or rises in later. A photo dump focuses its first filed entry (the earliest day) only where it already is on screen, with no jump; otherwise focus stays on Write, and the toast's *go there* is the way to it. New entry, a reply and the first letter open with the caret in the text (task 4.20 and its review).
+- **The draft's time:** a restored draft keeps the time it was written, and says "Draft from 11:40 pm yesterday" when it isn't today's; opening it doesn't save it again (task 4.20).
 
 ## D-24 Entries have an optional title; how lists name an entry
 - `entries.title` is an optional short title (up to 150 characters).

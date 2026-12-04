@@ -1,3 +1,4 @@
+import { expectAccessible } from './axe';
 import {
   DEV_USER,
   DEV_USER_HEADER,
@@ -20,7 +21,15 @@ test('F-03: create an entry with a photo and see it in the feed', async ({
   const caption = uniqueCaption('F-03');
   const photo = await drawJpeg(page);
 
+  // Task 4.20 (decision 44): no serious or critical WCAG 2.1 AA finding on the feed, nor in open capture.
+  await page.goto('/');
+  await expect(page.getByRole('main')).toBeVisible();
+  await expect(page.locator('main article').first()).toBeVisible();
+  await expectAccessible(page, 'the feed');
+
   await openCapture(page);
+  await page.waitForTimeout(400);
+  await expectAccessible(page, 'open capture');
   // D-17: iOS converts a photo to JPEG only when the picker's accept list leaves HEIC out. This checks the half that
   // a desktop browser can see; the conversion itself needs a real iPhone (task 4.17's build journal).
   const accept = await page.getByLabel('Add photos').getAttribute('accept');
@@ -48,10 +57,15 @@ test('F-03: create an entry with a photo and see it in the feed', async ({
   await page.getByRole('button', { name: 'Save', exact: true }).click();
   expect((await upload).status()).toBe(201);
 
-  // Capture closes and the feed shows the entry, inside this week, with its photo loaded from storage.
+  // Capture closes and the feed shows the entry, inside this week, with its photo loaded from storage. Task 4.20:
+  // the entry is brought into view and takes focus, so focus is never left on <body>.
   await expect(page.getByRole('textbox', { name: 'Entry text' })).toBeHidden();
   const entry = page.locator('article', { hasText: caption });
   await expect(entry).toBeVisible();
+  await expect(entry).toBeFocused();
+  await expect(entry).toBeInViewport();
+  await page.waitForTimeout(500);
+  expect(await page.evaluate(() => document.activeElement !== document.body)).toBe(true);
   const image = entry.locator('img').first();
   await expect(image).toBeVisible();
   await expect

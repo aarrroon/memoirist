@@ -1,14 +1,24 @@
-import { screen, waitFor, within } from '@testing-library/react';
+import { fireEvent, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { http } from 'msw';
-import { afterEach, beforeAll, beforeEach, describe, expect, test, vi } from 'vitest';
+import { delay, http } from 'msw';
+import {
+  afterEach,
+  beforeAll,
+  beforeEach,
+  describe,
+  expect,
+  onTestFinished,
+  test,
+  vi,
+} from 'vitest';
 import { useUiStore } from '../../stores/ui';
+import { finishExits } from '../../test/exitAnimations';
 import { fakeBackend } from '../../test/msw/capture';
 import { entry, sealedEntry } from '../../test/msw/feed';
 import { server } from '../../test/msw/server';
 import { renderApp } from '../../test/render';
 import { datedPhoto } from '../../test/exif';
-import { readDraft, writeDraft, type Draft } from './draft';
+import { clearDraft, readDraft, writeDraft, type Draft } from './draft';
 
 // Capture (task 4.6) against a fake entry API (MSW), driven the way a user would: through the sheet, by keyboard and
 // pointer. Each test names the Done-when item of SPRINT_PLAN 4.6 it proves. jsdom has no layout, so capture is the
@@ -42,7 +52,13 @@ beforeEach(() => {
 
 afterEach(() => {
   vi.useRealTimers();
-  useUiStore.setState({ capture: null });
+  useUiStore.setState({
+    capture: null,
+    opener: null,
+    landing: null,
+    announcement: null,
+    captureShown: false,
+  });
   localStorage.clear();
 });
 
@@ -573,6 +589,133 @@ describe('sealing from capture', { timeout: 15_000 }, () => {
     expect(screen.queryByText('Typed before sealing')).not.toBeInTheDocument();
   });
 
+  // Task 4.20 review (D-10, the blocker): capture closes on the save, and the feed behind it may still hold the entry
+  // whole from before the seal (here a save whose photo failed, F-03's edge case). The moment capture has gone,
+  // nothing of the entry may be on the page, and focus must land on its sealed card, never on the whole copy.
+  test('sealing an entry the feed already shows whole: once capture has gone, only its sealed card is there, with focus', async () => {
+    backend.state.failUploads.add(1);
+    const { user, sheet } = await openCapture();
+    await user.type(
+      within(sheet).getByRole('textbox', { name: 'Title (optional)' }),
+      'Sealed after all',
+    );
+    await user.upload(within(sheet).getByLabelText('Add photos'), [photoFile('one.jpg')]);
+    await within(sheet).findByRole('button', { name: 'Photo 1 of 1. Options' });
+    await user.click(saveButton(sheet));
+    expect(await within(sheet).findByText(/Saved, but 1 photo didn’t upload/)).toBeVisible();
+    // The feed behind the sheet now draws the entry whole.
+    expect(await screen.findByText('Sealed after all', { selector: 'h3' })).toBeInTheDocument();
+
+    backend.state.failUploads.clear();
+    // A slow phone: the feed's refetch takes a while (REVIEW #33), and capture must not close before it has landed.
+    // Answering nothing passes the request on to the fake backend's own feed. 1.5 s: longer than the sheet takes to
+    // go in jsdom (Vaul's own close timer is 500 ms), so a capture that didn't wait would be seen gone too early.
+    server.use(
+      http.get('*/api/v1/feed', async () => {
+        await delay(1500);
+      }),
+    );
+    // Watched on every change to the page, not after a wait: the moment no dialog is left, the title must be gone.
+    const seenWhole: string[] = [];
+    const watch = new MutationObserver(() => {
+      if (document.querySelector('[role="dialog"]')) return;
+      if (document.body.textContent?.includes('Sealed after all')) seenWhole.push('title');
+      if (document.querySelector('article[aria-label^="Sealed after all"]')) seenWhole.push('name');
+    });
+    watch.observe(document.body, { childList: true, subtree: true, attributes: true });
+    onTestFinished(() => watch.disconnect());
+    await sealFor(sheet, user);
+    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument(), {
+      timeout: 5000,
+    });
+    expect(screen.queryByText('Sealed after all')).not.toBeInTheDocument();
+    expect(screen.queryByRole('article', { name: /^Sealed after all/ })).not.toBeInTheDocument();
+    const [id] = [...backend.state.entries.keys()];
+    await waitFor(() => expect(document.activeElement).toHaveAttribute('data-entry-id', id), {
+      timeout: 5000,
+    });
+    expect(document.activeElement).toHaveAccessibleName('Sealed Loot Drop');
+    expect(screen.queryByText('Sealed after all')).not.toBeInTheDocument();
+    // Checked last, so it covers the whole time from the sheet going to the card taking focus: a capture that closed
+    // before the refetch showed the whole copy for most of a second in between.
+    expect(seenWhole).toEqual([]);
+  });
+
+  // Task 4.20 review (REVIEW #5): the confirmation hands focus back to Seal it, which used to turn `disabled` while
+  // sealing and so dropped focus on <body>. It stays focusable and says it is busy, as Save does.
+  test('while it seals, Seal it keeps focus and says it is busy', async () => {
+    const { user, sheet } = await openCapture();
+    await user.type(within(sheet).getByRole('textbox', { name: 'Title (optional)' }), 'Busy');
+    server.use(
+      http.get('*/api/v1/feed', async () => {
+        await delay(1000);
+      }),
+    );
+    const panel = await sealFor(sheet, user);
+    const busy = await within(panel).findByRole('button', { name: 'Sealing…' });
+    await waitFor(() => expect(busy).toHaveFocus());
+    expect(busy).toHaveAttribute('aria-disabled', 'true');
+    expect(busy).toBeEnabled();
+    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument(), {
+      timeout: 5000,
+    });
+    expect(document.activeElement).not.toBe(document.body);
+  });
+
+  // Task 4.20 close-out: the browser check saw one frame on <body> as the question closed, because Radix gives focus
+  // back only after the question has gone. It must reach the panel's button in the same moment the question closes.
+  test('confirming the seal hands focus to the panel’s button at once, never to <body>', async () => {
+    const { user, sheet } = await openCapture();
+    await user.type(within(sheet).getByRole('textbox', { name: 'Title (optional)' }), 'Handover');
+    server.use(
+      http.get('*/api/v1/feed', async () => {
+        await delay(1000);
+      }),
+    );
+    await user.click(within(sheet).getByRole('button', { name: 'Seal' }));
+    const panel = await screen.findByRole('dialog', { name: 'Seal as Loot Drop' }, LAZY);
+    await user.click(within(panel).getByText('In a month'));
+    const sealIt = within(panel).getByRole('button', { name: 'Seal it' });
+    await user.click(sealIt);
+    const confirm = await screen.findByRole('alertdialog', { name: 'Seal this Loot Drop?' });
+    // fireEvent, not user-event: nothing may run between the click and the check (Radix's own return is a timer).
+    fireEvent.click(within(confirm).getByRole('button', { name: 'Seal it' }));
+    expect(document.activeElement).toBe(sealIt);
+    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument(), {
+      timeout: 5000,
+    });
+  });
+
+  // Task 4.20 review: since a seal waits for the feed's refetch, capture can be closed (Discard) and opened again
+  // while it runs. The seal ending later must leave the capture open now alone.
+  test('a seal that ends after its capture has closed leaves the capture open now alone', async () => {
+    const { user, sheet } = await openCapture();
+    await user.type(within(sheet).getByRole('textbox', { name: 'Title (optional)' }), 'Slow seal');
+    server.use(
+      http.get('*/api/v1/feed', async () => {
+        await delay(1500);
+      }),
+    );
+    await sealFor(sheet, user);
+    // Sealed on the server; capture is waiting for the feed.
+    await waitFor(() => expect(backend.state.calls.at(-1)?.path).toMatch(/\/seal$/));
+    // As Discard does: the draft goes and capture closes.
+    clearDraft();
+    useUiStore.getState().closeCapture();
+    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
+    useUiStore.getState().openCapture('entry');
+    const next = await screen.findByRole('dialog', { name: 'New entry' }, LAZY);
+    // Close-out: the new capture's draft must outlive the old seal ending (it once cleared the one draft there is).
+    await user.type(within(next).getByRole('textbox', { name: 'Title (optional)' }), 'Next line');
+    await waitFor(() => expect(readDraft()?.title).toBe('Next line'));
+    // The first seal's refetch answers within this wait.
+    await new Promise((resolve) => setTimeout(resolve, 2000));
+    expect(useUiStore.getState().capture).toBe('entry');
+    expect(next).toBeInTheDocument();
+    expect(useUiStore.getState().landing).toBeNull();
+    expect(readDraft()?.title).toBe('Next line');
+  });
+
   test('a seal that fails leaves the entry saved, says it isn’t sealed, and seals it on the next try', async () => {
     backend.state.failSeal = true;
     const { user, sheet } = await openCapture();
@@ -700,3 +843,159 @@ const baseDraft: Draft = {
   tagIds: [],
   savedAt: '2026-11-24T12:40:00.000Z',
 };
+
+// Task 4.20: focus, the caret and the words (REVIEW #5, #6, #8, #9, #20, #25; DESIGN.md §4 Write and §8). Capture
+// is opened from the Write menu here, as a user would, so the menu's button is the control focus must come back to.
+describe('focus and words in capture (task 4.20)', { timeout: 15_000 }, () => {
+  async function openFromWrite(choice = 'New entry') {
+    const user = userEvent.setup();
+    renderApp('/');
+    const write = (await screen.findAllByRole('button', { name: 'Write' }))[0] as HTMLElement;
+    await user.click(write);
+    await user.click(await screen.findByRole('menuitem', { name: choice }));
+    const sheet = await screen.findByRole('dialog', { name: choice }, { timeout: 10_000 });
+    await within(sheet).findByRole('button', { name: /Memory date/ });
+    return { user, write, sheet };
+  }
+
+  test('New entry opens with the caret in the text; Diary page keeps focus on its first control', async () => {
+    const entry = await openFromWrite();
+    // TipTap moves focus in the next frame.
+    await waitFor(() =>
+      expect(within(entry.sheet).getByRole('textbox', { name: 'Entry text' })).toHaveFocus(),
+    );
+    await entry.user.click(within(entry.sheet).getByRole('button', { name: 'Cancel' }));
+    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
+
+    useUiStore.getState().openCapture('page');
+    const page = await screen.findByRole('dialog', { name: 'Diary page' }, LAZY);
+    await within(page).findByRole('button', { name: /Memory date/ });
+    await waitFor(() => expect(within(page).getByRole('button', { name: 'Cancel' })).toHaveFocus());
+  });
+
+  test('Cancel and Escape give focus back to Write, never to the page’s body', async () => {
+    const { user, write, sheet } = await openFromWrite();
+    await user.click(within(sheet).getByRole('button', { name: 'Cancel' }));
+    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
+    await waitFor(() => expect(write).toHaveFocus());
+
+    await user.click(write);
+    await user.click(await screen.findByRole('menuitem', { name: 'New entry' }));
+    await screen.findByRole('dialog', { name: 'New entry' }, LAZY);
+    await user.keyboard('{Escape}');
+    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
+    await waitFor(() => expect(write).toHaveFocus());
+    expect(document.activeElement).not.toBe(document.body);
+  });
+
+  test('Keep editing puts the caret back in the text; Discard says what goes, and gives focus back to Write', async () => {
+    vi.useRealTimers();
+    const { user, write, sheet } = await openFromWrite();
+    const text = within(sheet).getByRole('textbox', { name: 'Entry text' });
+    await waitFor(() => expect(text).toHaveFocus());
+    // Typed in the title: jsdom can't measure the editor's text, which ProseMirror does as it types.
+    await user.type(within(sheet).getByRole('textbox', { name: 'Title (optional)' }), 'Maybe');
+
+    await user.click(within(sheet).getByRole('button', { name: 'Cancel' }));
+    let ask = await screen.findByRole('alertdialog', { name: 'Discard this entry?' });
+    // FT-08: the words no longer suggest that a saved draft keeps it.
+    expect(ask).toHaveAccessibleDescription(
+      'It isn’t saved yet, so the text, photos and voice notes here will be deleted.',
+    );
+    await user.click(within(ask).getByRole('button', { name: 'Keep editing' }));
+    await waitFor(() => expect(text).toHaveFocus());
+
+    await user.click(within(sheet).getByRole('button', { name: 'Cancel' }));
+    ask = await screen.findByRole('alertdialog', { name: 'Discard this entry?' });
+    await user.click(within(ask).getByRole('button', { name: 'Discard' }));
+    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
+    await waitFor(() => expect(write).toHaveFocus());
+  });
+
+  test('after Save the saved entry has focus, named by its title and day, and the shell says “Saved”', async () => {
+    const { user, sheet } = await openFromWrite();
+    await user.type(within(sheet).getByRole('textbox', { name: 'Title (optional)' }), 'Quick line');
+    await user.click(saveButton(sheet));
+    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
+
+    const saved = await screen.findByRole('article', { name: 'Quick line, Tuesday 24 November' });
+    await waitFor(() => expect(saved).toHaveFocus());
+    // Focusable from script only, never a Tab stop of its own.
+    expect(saved).toHaveAttribute('tabindex', '-1');
+    // A polite live region in the shell, not a toast (decision 12).
+    const announcer = screen.getByTestId('announcer');
+    expect(announcer).toHaveAttribute('aria-live', 'polite');
+    expect(announcer).toHaveTextContent('Saved');
+    // The feed around it is as it was: the sealed Loot Drop shows only its card (D-10).
+    expect(screen.getByRole('article', { name: 'Sealed Loot Drop' })).toBeVisible();
+  });
+
+  test('a restored draft from last night keeps its own time, and opening it doesn’t save it again (DW-06)', async () => {
+    vi.useRealTimers();
+    vi.useFakeTimers({ toFake: ['Date'], shouldAdvanceTime: true });
+    vi.setSystemTime(NOW);
+    // 11:40 pm on Monday 23 November in Melbourne; it is now 11:47 pm on Tuesday.
+    writeDraft({ ...baseDraft, title: 'Last night', savedAt: '2026-11-23T12:40:00.000Z' });
+    const { sheet } = await openCapture();
+    expect(within(sheet).getByRole('textbox', { name: 'Title (optional)' })).toHaveValue(
+      'Last night',
+    );
+    expect(within(sheet).getByText('Draft from 11:40 pm yesterday')).toBeVisible();
+    // The form writes the draft 400 ms after a change; opening it is no change.
+    await new Promise((resolve) => setTimeout(resolve, 700));
+    expect(readDraft()?.savedAt).toBe('2026-11-23T12:40:00.000Z');
+    expect(within(sheet).getByText('Draft from 11:40 pm yesterday')).toBeVisible();
+  });
+
+  test('the add tile says “Add photos” (UX-21)', async () => {
+    const { sheet } = await openCapture();
+    expect(within(sheet).getByRole('button', { name: 'Add photos' })).toBeVisible();
+  });
+
+  // Task 4.20 review (D-23, "nothing lost"): the form now stays in the page while the sheet slides away. A quick line
+  // saved within the draft's 400 ms used to be written back as a draft during that slide, and the next New entry
+  // restored it with the saved entry's id, whose save was then silently dropped.
+  test('a line saved at once leaves no draft behind, even while the sheet is still sliding away', async () => {
+    vi.useRealTimers();
+    holdSheetExit();
+    const { user, sheet } = await openCapture();
+    await user.type(within(sheet).getByRole('textbox', { name: 'Title (optional)' }), 'Quick');
+    // Saved before the draft's 400 ms are up: nothing is written yet.
+    await user.click(saveButton(sheet));
+    expect(readDraft()).toBeNull();
+    await waitFor(() => expect(sheet).toHaveAttribute('data-state', 'closed'));
+    // The sheet is still in the page, playing its exit, with the form in it.
+    expect(sheet).toBeInTheDocument();
+    await new Promise((resolve) => setTimeout(resolve, 600));
+    expect(readDraft()).toBeNull();
+    finishExits();
+    await waitFor(() => expect(sheet).not.toBeInTheDocument());
+    expect(readDraft()).toBeNull();
+  });
+
+  test('a discard leaves no draft behind, even while the sheet is still sliding away', async () => {
+    vi.useRealTimers();
+    holdSheetExit();
+    const { user, sheet } = await openCapture();
+    await user.type(within(sheet).getByRole('textbox', { name: 'Title (optional)' }), 'Never mind');
+    await user.keyboard('{Escape}');
+    const ask = await screen.findByRole('alertdialog', { name: 'Discard this entry?' });
+    await user.click(within(ask).getByRole('button', { name: 'Discard' }));
+    await waitFor(() => expect(sheet).toHaveAttribute('data-state', 'closed'));
+    await new Promise((resolve) => setTimeout(resolve, 600));
+    expect(readDraft()).toBeNull();
+    finishExits();
+  });
+});
+
+/**
+ * Holds capture's closing sheet in the page until finishExits(), as Vaul's slide does in a browser. test/setup.ts
+ * turns Vaul's slides off for every other test; this later, more specific rule turns the closing one back on.
+ */
+function holdSheetExit() {
+  const style = document.createElement('style');
+  style.textContent =
+    '[data-vaul-drawer][data-state="closed"] { animation-name: fade-out !important; }';
+  document.head.append(style);
+  onTestFinished(() => style.remove());
+}

@@ -17,6 +17,10 @@ interface Seen {
   end: number;
   /** What it animates. */
   properties: string[];
+  /** When it started, on the page's timeline in ms (task 4.20: the saved entry rises only after the sheet left). */
+  startedAt: number;
+  /** The element it runs on, when that is an entry in the feed (`data-entry-id`), else null. */
+  entryId: string | null;
 }
 
 interface MotionRecord {
@@ -59,6 +63,9 @@ function watchMotion() {
               ? `transition: ${animation.transitionProperty}`
               : 'script',
         end: Number(effect.getComputedTiming().endTime),
+        startedAt: Number(animation.startTime ?? document.timeline.currentTime ?? 0),
+        entryId:
+          effect.target instanceof Element ? effect.target.getAttribute('data-entry-id') : null,
         properties: [...properties],
       });
     }
@@ -148,6 +155,24 @@ async function sealForToast(page: Page, phone: boolean) {
   await expect(toast).toContainText('Sealed as a Loot Drop.');
   await page.waitForTimeout(400);
   return toast;
+}
+
+/**
+ * A quick line saved from the Write menu, as F-02 does (task 4.20): the sheet (or dialog) leaves, the page jumps to
+ * the entry, which rises in and takes focus. Waits until it has focus and every motion is over. Returns its caption.
+ */
+async function saveQuickLine(page: Page): Promise<string> {
+  await page.goto('/');
+  await page.getByRole('button', { name: 'Write' }).click();
+  await page.getByRole('menuitem', { name: 'New entry' }).click();
+  await expect(page.getByRole('textbox', { name: 'Entry text' })).toBeFocused();
+  await page.waitForTimeout(400);
+  const caption = uniqueCaption('Motion save');
+  await page.keyboard.type(caption);
+  await page.getByRole('button', { name: 'Save', exact: true }).click();
+  await expect(page.getByRole('article', { name: new RegExp(`^${caption},`) })).toBeFocused();
+  await page.waitForTimeout(600);
+  return caption;
 }
 
 /** Two photos added to capture, as the picker would hand them over; F-03 adds one the same way. */
@@ -316,6 +341,18 @@ test.describe('with reduced motion', () => {
     }
   });
 
+  // Task 4.20 (DESIGN.md §7, "Save from capture"): reduced motion keeps the jump and the focus, and nothing moves.
+  test('a save: capture goes, the page jumps and the entry takes focus, without moving', async ({
+    page,
+  }) => {
+    await saveQuickLine(page);
+    const { animations, transforms } = await motionSeen(page);
+    expect(animations.filter(moves).filter((seen) => seen.end > 1)).toEqual([]);
+    for (const [name, samples] of Object.entries(transforms)) {
+      expect(new Set(samples).size, `${name} stayed in one place`).toBe(1);
+    }
+  });
+
   test('a toast appears without moving, in Instrument Sans', async ({ page }, testInfo) => {
     const toast = await sealForToast(page, testInfo.project.name === 'phone');
     const { animations, transforms } = await motionSeen(page);
@@ -394,12 +431,33 @@ test.describe('without reduced motion', () => {
     // What DESIGN.md §7 asks for really ran: the menu's arrival, the question's rise, the fades out, and the sheet's
     // slide on a phone (Vaul's own keyframes, retimed) or the dialog's rise on a laptop; on a phone the seal panel too.
     for (const name of ['menu-in', 'rise-in', 'fade-in', 'fade-out']) expect(names).toContain(name);
+    // Task 4.20 (MO-02): capture closing slides the sheet down; before, it was taken away in the frame it closed.
     if (phone)
-      for (const name of ['slideFromBottom', 'panel-in', 'panel-out'])
+      for (const name of ['slideFromBottom', 'slideToBottom', 'panel-in', 'panel-out'])
         expect(names).toContain(name);
 
     const long = animations.filter((seen) => seen.name !== 'twinkle' && seen.end > 300);
     expect(long).toEqual([]);
+  });
+
+  // Task 4.20 (DESIGN.md §7, "Save from capture"): the sheet slides down (the dialog fades out on a laptop), and only
+  // then does the saved entry rise in, once, so the rise is seen rather than played under the sheet.
+  test('a save: capture leaves, then the entry rises in once, all within 300 ms', async ({
+    page,
+  }, testInfo) => {
+    const phone = testInfo.project.name === 'phone';
+    await saveQuickLine(page);
+    const { animations } = await motionSeen(page);
+    const leaving = animations.filter((seen) =>
+      phone ? seen.name === 'slideToBottom' : seen.name === 'fade-out',
+    );
+    const rising = animations.filter((seen) => seen.name === 'rise-in' && seen.entryId !== null);
+    expect(leaving).not.toEqual([]);
+    expect(rising).toHaveLength(1);
+    const exitEnds = Math.max(...leaving.map((seen) => seen.startedAt + seen.end));
+    // A frame's grace: both times are read once a frame.
+    expect(rising[0]?.startedAt).toBeGreaterThanOrEqual(exitEnds - 20);
+    expect(animations.filter((seen) => seen.name !== 'twinkle' && seen.end > 300)).toEqual([]);
   });
 
   test('a toast rises in Instrument Sans, and is done within 300 ms', async ({

@@ -134,6 +134,19 @@ export function formatClock(instant: string | Date, zone: string): string {
   return format(new TZDate(new Date(instant), zone), 'h:mm aaa');
 }
 
+/**
+ * Capture's draft line (task 4.20, DW-06): "Draft saved 7:41 pm" for a draft written today in the user's zone, and
+ * for an older one the time it was really written, "Draft from 11:40 pm yesterday" or "Draft from 11:40 pm on Mon
+ * 30 Nov", so last night's draft never reads as saved this morning.
+ */
+export function draftLabel(savedAt: string | Date, zone: string, now: Date = new Date()): string {
+  const clock = formatClock(savedAt, zone);
+  const ago = daysBetween(dayIn(savedAt, zone), todayIn(zone, now));
+  if (ago <= 0) return `Draft saved ${clock}`;
+  if (ago === 1) return `Draft from ${clock} yesterday`;
+  return `Draft from ${clock} on ${chipDay(dayIn(savedAt, zone), zone, now)}`;
+}
+
 /** The Monday-to-Sunday week holding a calendar day (D-08: every week starts on Monday, for every user). */
 export function weekOf(day: IsoDate): { start: IsoDate; end: IsoDate } {
   const date = calendarDay(day);

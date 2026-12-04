@@ -1,5 +1,5 @@
 import { CalendarDays } from 'lucide-react';
-import { useId, useRef, useState, type ReactNode, type RefObject } from 'react';
+import { useEffect, useId, useRef, useState, type ReactNode, type RefObject } from 'react';
 import { DayPicker } from 'react-day-picker';
 import { StarMark } from '../../components/TravellingStar';
 import { Button } from '../../components/ui/button';
@@ -155,11 +155,16 @@ export function SealForm({
         </p>
       )}
 
+      {/* While sealing, only aria-disabled (task 4.20 review, as capture's Save): the confirmation hands focus back
+          here, and a `disabled` button drops it on <body> for as long as the seal and its refetches take. */}
       <Button
         ref={sealButton}
         variant={primary ? 'primary' : 'secondary'}
-        disabled={day === null || busy || disabled}
-        onClick={() => setConfirming(true)}
+        disabled={day === null || disabled}
+        aria-disabled={busy || undefined}
+        onClick={() => {
+          if (!busy) setConfirming(true);
+        }}
       >
         <StarMark size={20} />
         {busy ? 'Sealing…' : action}
@@ -201,14 +206,29 @@ export function SealConfirm({
 }) {
   const instant = unlockInstant(day, zone);
   const { day: words, time } = openingParts(instant, zone);
+  const content = useRef<HTMLDivElement>(null);
+  // As the question starts to leave (task 4.20 close-out, as CaptureView does): focus is still on its own button,
+  // and Radix gives it back only after the fade, in a setTimeout, so the browser drew a frame with focus on <body>
+  // (the Seal it focus check: 1 or 2 frames). Hand it to the panel's button now; onCloseAutoFocus below agrees.
+  useEffect(() => {
+    if (open) return;
+    const target = returnFocus?.current;
+    if (target?.isConnected && content.current?.contains(document.activeElement)) {
+      target.focus({ preventScroll: true });
+    }
+  }, [open, returnFocus]);
   return (
     <AlertDialog open={open} onOpenChange={onOpenChange}>
       <AlertDialogContent
+        ref={content}
         onCloseAutoFocus={(event) => {
           // After a confirmed seal the panel closes too, and the panel's own returnFocus takes over.
           if (!returnFocus?.current?.isConnected) return;
           event.preventDefault();
-          returnFocus.current.focus();
+          // Only when focus was lost meanwhile: after a confirmed seal, capture may already have moved it on.
+          const active = document.activeElement;
+          if (!active || active === document.body || !active.isConnected)
+            returnFocus.current.focus();
         }}
       >
         <AlertDialogTitle className="font-display text-title">

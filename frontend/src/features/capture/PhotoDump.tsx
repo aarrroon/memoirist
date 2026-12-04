@@ -10,8 +10,10 @@ import MemoryDayPicker from '../../components/MemoryDayPicker';
 import { Button } from '../../components/ui/button';
 import { Popover, PopoverTrigger } from '../../components/ui/popover';
 import { fileProblem, isImageType } from '../../lib/files';
+import { markArriving } from '../../lib/motion';
 import { readPhotoDay, usableDay } from '../../lib/photoDate';
 import { formatDay, formatWeekRange, todayIn, weekOf, type IsoDate } from '../../lib/time';
+import type { CloseOptions } from '../../stores/ui';
 import { planDump, type DumpDay, type DumpPhoto, type PlannedEntry } from './dumpPlan';
 import { saveEntry, type TrayItem } from './saveEntry';
 
@@ -44,7 +46,8 @@ export interface PhotoDumpProps {
   titleId: string;
   layout: 'sheet' | 'dialog';
   onRequestClose: (dirty: boolean) => void;
-  onDone: () => void;
+  /** Closes for good once everything is filed, naming the entry to bring into view (task 4.20). */
+  onDone: (options?: CloseOptions) => void;
   onDirtyChange: (dirty: boolean) => void;
 }
 
@@ -186,15 +189,21 @@ export function PhotoDump({
       setStarted(true);
     },
     onSuccess: async (failed) => {
-      await Promise.all([
+      const entries = [...filed.current.values()];
+      // Task 4.20 (DESIGN.md §7, "Photo dump filed"): the filed entries on screen rise in together once the sheet
+      // has gone, and the first one filed takes focus where it is (FeedEntry, `inPlace`): the page never jumps to it,
+      // since it is the oldest day, usually far down (task 4.20 review). When it isn't on screen, focus stays on Write.
+      if (failed === 0) markArriving(...entries.map((entry) => entry.id));
+      // The sheet doesn't wait for the feed's refetches (DW-12), only for the weeks, which the toast's Go there opens.
+      void Promise.all([
         queryClient.invalidateQueries({ queryKey: queryKeys.feed() }),
         queryClient.invalidateQueries({ queryKey: queryKeys.onThisDay() }),
-        queryClient.invalidateQueries({ queryKey: queryKeys.weeks() }),
         queryClient.invalidateQueries({ queryKey: queryKeys.timelines() }),
       ]);
+      await queryClient.invalidateQueries({ queryKey: queryKeys.weeks() });
       if (failed === 0) {
-        announce([...filed.current.values()]);
-        onDone();
+        announce(entries);
+        onDone({ land: entries[0]?.id, inPlace: true });
         return;
       }
       setMessage(

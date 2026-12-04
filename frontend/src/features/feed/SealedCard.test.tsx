@@ -37,7 +37,8 @@ describe('the sealed card', () => {
     const link = screen.getByRole('link');
     expect(link).toHaveAccessibleName('Sealed Loot Drop. Opens Mon 25 Jan 2027, in 62 days.');
     expect(link).toHaveAttribute('href', '/entries/entry-leaky');
-    expect(link).toHaveTextContent(/^Opens Mon 25 Jan 2027in 62 days$/);
+    // Task 4.20: a space between the lines, so the card's own words are part of its name (WCAG 2.5.3, found by axe).
+    expect(link).toHaveTextContent(/^Opens Mon 25 Jan 2027 in 62 days$/);
     expect(screen.queryByText(/Thursday 19 November/)).not.toBeInTheDocument();
   });
 
@@ -47,7 +48,7 @@ describe('the sealed card', () => {
     expect(link).toHaveAccessibleName(
       'Sealed Loot Drop, Thursday 19 November. Opens Mon 25 Jan 2027, in 62 days.',
     );
-    expect(link).toHaveTextContent(/^Thursday 19 NovemberOpens Mon 25 Jan 2027in 62 days$/);
+    expect(link).toHaveTextContent(/^Thursday 19 November Opens Mon 25 Jan 2027 in 62 days$/);
   });
 
   test('a feed entry that is sealed shows no title, caption, tag, photo or song, even if they were sent', () => {

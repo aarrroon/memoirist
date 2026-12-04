@@ -17,6 +17,7 @@ import {
   todayIn,
   chipDay,
   formatClock,
+  draftLabel,
   fromPickerDate,
   toPickerDate,
   weekOf,
@@ -254,6 +255,20 @@ describe('capture (task 4.6)', () => {
     expect(formatClock('2026-10-03T15:30:00Z', MELBOURNE)).toBe('1:30 am');
     expect(formatClock('2026-10-03T16:30:00Z', MELBOURNE)).toBe('3:30 am');
     expect(formatClock('2026-11-24T08:41:00Z', KOLKATA)).toBe('2:11 pm');
+  });
+
+  test('a draft from an earlier day keeps its own time (task 4.20, DW-06)', () => {
+    // 7:30 am on Wednesday 25 November in Melbourne.
+    const now = utc('2026-11-24T20:30:00Z');
+    expect(draftLabel('2026-11-24T20:29:00Z', MELBOURNE, now)).toBe('Draft saved 7:29 am');
+    // 11:40 pm on Tuesday 24 November in Melbourne is still "today" in New York's Tuesday.
+    expect(draftLabel('2026-11-24T12:40:00Z', MELBOURNE, now)).toBe(
+      'Draft from 11:40 pm yesterday',
+    );
+    expect(draftLabel('2026-11-24T12:40:00Z', NEW_YORK, now)).toBe('Draft saved 7:40 am');
+    expect(draftLabel('2026-11-22T12:40:00Z', MELBOURNE, now)).toBe(
+      'Draft from 11:40 pm on Sun 22 Nov',
+    );
   });
 
   test('the picker’s Date round-trips to the same calendar day, back to 1900', () => {

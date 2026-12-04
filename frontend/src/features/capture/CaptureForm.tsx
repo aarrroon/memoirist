@@ -1,7 +1,7 @@
-import { useMutation, useQueryClient } from '@tanstack/react-query';
+import { notifyManager, useMutation, useQueryClient } from '@tanstack/react-query';
 import type { JSONContent } from '@tiptap/react';
 import { CornerUpLeft, Image, Mic, Music, Tag, X } from 'lucide-react';
-import { useEffect, useId, useRef, useState } from 'react';
+import { useEffect, useId, useMemo, useRef, useState, type RefObject } from 'react';
 import { useNavigate } from 'react-router';
 import { toast } from 'sonner';
 import { getEntry, type Entry } from '../../api/entries';
@@ -13,6 +13,7 @@ import { Button } from '../../components/ui/button';
 import { entryDisplayTitle } from '../../lib/displayTitle';
 import { fileProblem, isImageType, MAX_FILES } from '../../lib/files';
 import { pictureUrl } from '../../lib/media';
+import { markArriving } from '../../lib/motion';
 import { readPhotoDay, usableDay } from '../../lib/photoDate';
 import { canRecord } from '../../lib/recording';
 import { captionForSave, insertTemplateHeadings, isBlankDoc } from '../../lib/templateDoc';
@@ -20,7 +21,7 @@ import {
   addDays,
   addMonthsClamped,
   chipDay,
-  formatClock,
+  draftLabel,
   formatLongDay,
   formatWeekRange,
   isWithin,
@@ -30,7 +31,7 @@ import {
   weekOf,
   type IsoDate,
 } from '../../lib/time';
-import type { CaptureKind } from '../../stores/ui';
+import type { CaptureKind, CloseOptions } from '../../stores/ui';
 import SealPanel from '../lootdrop/SealPanel';
 import { SealConfirm, SealForm } from '../lootdrop/SealForm';
 import { sealProblem } from '../lootdrop/sealProblem';
@@ -76,13 +77,20 @@ export interface CaptureFormProps {
   replyTo?: string | null;
   /** The Cancel button, Escape and the scrim all ask the frame; the frame asks here whether to confirm first. */
   onRequestClose: (dirty: boolean) => void;
-  /** Closes for good, after a save or a discard. */
-  onDone: () => void;
+  /** Closes for good, after a save or a discard; a save names its entry, to bring it into view (task 4.20). */
+  onDone: (options?: CloseOptions) => void;
   /** Keeps the frame told whether closing now would lose something (D-23). */
   onDirtyChange: (dirty: boolean) => void;
   /** The frame's title id, so the sheet or dialog is named by the visible heading. */
   titleId: string;
   layout: 'sheet' | 'dialog';
+  /** Filled with a function that puts the caret back in the text, for the frame's Keep editing (task 4.20). */
+  focusRef?: RefObject<(() => void) | null>;
+  /**
+   * False once capture is closing (task 4.20): the form stays in the page while the sheet slides away, and writes no
+   * draft meanwhile, so a save or a discard is never undone by a write still waiting (D-23).
+   */
+  open?: boolean;
 }
 
 function freshDraft(kind: CaptureKind, zone: string): Draft {
@@ -127,6 +135,8 @@ export function CaptureForm({
   onDirtyChange,
   titleId,
   layout,
+  focusRef,
+  open = true,
 }: CaptureFormProps) {
   const queryClient = useQueryClient();
   const navigate = useNavigate();
@@ -184,6 +194,21 @@ export function CaptureForm({
 
   const editor = useEntryEditor(start.content, setContent);
 
+  // The caret in the text (task 4.20; DW-01, FT-10, BM-03): New entry, a reply and the letter are for writing, so
+  // they open ready to type, at the end of a restored draft. A Diary page starts from its photo, so it keeps focus on
+  // the first control, where Radix puts it. This runs before Radix's own autofocus (a child's effect runs before its
+  // parent's), which then finds focus already inside and leaves it. TipTap focuses in the next frame, except on iOS,
+  // where it focuses the page at once so the keyboard can rise (decision 33). No scrolling: the sheet is still
+  // sliding up.
+  const writes = kindOfDraft !== 'page';
+  useEffect(() => {
+    const focusText = () => {
+      editor.commands.focus('end', { scrollIntoView: false });
+    };
+    if (focusRef) focusRef.current = focusText;
+    if (writes) focusText();
+  }, [editor, focusRef, writes]);
+
   // A recording in progress is held by the recorder until Stop, so it is declared before `dirty`, which counts it.
   // The recorder calls back after Stop; the ref lets that call reach addRecording (declared further down, as it needs
   // the tray) as it is in the latest render.
@@ -192,7 +217,13 @@ export function CaptureForm({
   const recording = recorder.state.status === 'recording' || recorder.state.status === 'asking';
 
   const caption = captionForSave(content, prompts);
-  const hasContent = title.trim() !== '' || caption !== null || items.length > 0;
+  // A recording under way counts: Save stops it and keeps it (task 4.20, decision 23), so a voice-only entry can be
+  // saved straight from the recorder.
+  const hasContent =
+    title.trim() !== '' ||
+    caption !== null ||
+    items.length > 0 ||
+    recorder.state.status === 'recording';
   const dirty =
     recording ||
     title.trim() !== '' ||
@@ -261,43 +292,65 @@ export function CaptureForm({
   }, [restoredId, restoredSoundtrack, restoredReply, replyTo, queryClient]);
   const canSave = hasContent && restore === 'done';
 
-  // The draft follows the form, a moment after the typing stops (D-23).
+  // The draft follows the form, a moment after the typing stops (D-23). Only a change writes it: a restored draft
+  // that is opened and left alone keeps the time it was really written, instead of reading "saved" this morning
+  // (task 4.20, DW-06). `written` holds the last draft written, as text, starting with the one restored.
+  const draft = useMemo(
+    () => ({
+      kind: kindOfDraft,
+      clientId,
+      entryId: saved?.id ?? null,
+      entryVersion: saved?.version ?? null,
+      entryDate,
+      templateId,
+      prompts,
+      title,
+      content,
+      tagIds,
+      soundtrack,
+      replyToEntryId: kept.replyToEntryId,
+    }),
+    [
+      kindOfDraft,
+      clientId,
+      saved,
+      entryDate,
+      templateId,
+      prompts,
+      title,
+      content,
+      tagIds,
+      soundtrack,
+      kept.replyToEntryId,
+    ],
+  );
+  const draftText = useMemo(() => JSON.stringify(draft), [draft]);
+  const [written] = useState(() => ({ text: restored ? draftText : null }));
+  // Task 4.20 review (D-23, "nothing lost"): since 4.20 the form outlives a save by the sheet's exit, so a write still
+  // waiting from the last keystroke used to fire after clearDraft() and bring the saved entry back as a ghost draft,
+  // whose next save met its own id and was silently dropped (POST /entries answers 200 with the old entry). Once the
+  // draft has ended (saved, below) or capture is closing (`open`, which a discard also turns off), nothing is written:
+  // the effect stops scheduling, its cleanup clears the timer, and a timer that fires anyway checks first.
+  const draftEnded = useRef(false);
+  const endDraft = () => {
+    draftEnded.current = true;
+    // Only this form's own draft (task 4.20 close-out): a seal waits for its refetches, so it can end after the user
+    // discarded this capture and began another, whose draft is the one stored now and must stay.
+    const stored = readDraft();
+    if (!stored || stored.clientId === clientId) clearDraft();
+  };
   useEffect(() => {
-    if (!dirty && saved === null) return;
+    if (!open || draftEnded.current) return;
+    if ((!dirty && saved === null) || draftText === written.text) return;
     const id = setTimeout(() => {
+      if (draftEnded.current) return;
       const savedAt = new Date().toISOString();
-      writeDraft({
-        kind: kindOfDraft,
-        clientId,
-        entryId: saved?.id ?? null,
-        entryVersion: saved?.version ?? null,
-        entryDate,
-        templateId,
-        prompts,
-        title,
-        content,
-        tagIds,
-        soundtrack,
-        replyToEntryId: kept.replyToEntryId,
-        savedAt,
-      });
+      writeDraft({ ...draft, savedAt });
+      written.text = draftText;
       setDraftSavedAt(savedAt);
     }, 400);
     return () => clearTimeout(id);
-  }, [
-    dirty,
-    kindOfDraft,
-    clientId,
-    saved,
-    entryDate,
-    templateId,
-    prompts,
-    title,
-    content,
-    tagIds,
-    soundtrack,
-    kept.replyToEntryId,
-  ]);
+  }, [open, dirty, saved, draft, draftText, written]);
 
   // Object URLs hold the picked files in memory until they are revoked.
   const urls = useRef(new Set<string>());
@@ -355,34 +408,40 @@ export function CaptureForm({
     setSuggestedDay(days.size === 1 && only && only !== entryDate ? only : null);
   };
 
-  /** A finished recording joins the tray like a picked file, with its bars and length for its row. */
-  const addRecording = ({ file, seconds, levels }: Recording) => {
+  /**
+   * A finished recording as a tray item, with its bars and length for its row; null, with the reason shown, when it
+   * can't join (the tray is full, or the file is too big).
+   */
+  const voiceItem = ({ file, seconds, levels }: Recording): TrayItem | null => {
     const problem =
       items.length >= MAX_FILES
         ? 'An entry holds 20 photos and voice notes at most.'
         : fileProblem(file);
     if (problem) {
       setFileMessages([`Voice note: ${problem}`]);
-      return;
+      return null;
     }
     const previewUrl = URL.createObjectURL(file);
     urls.current.add(previewUrl);
-    setItems((list) => [
-      ...list,
-      {
-        key: nextKey(),
-        file,
-        previewUrl,
-        mediaType: file.type,
-        purpose: 'PHOTO',
-        status: 'waiting',
-        mediaId: null,
-        error: null,
-        levels,
-        seconds,
-      },
-    ]);
     setFileMessages([]);
+    return {
+      key: nextKey(),
+      file,
+      previewUrl,
+      mediaType: file.type,
+      purpose: 'PHOTO',
+      status: 'waiting',
+      mediaId: null,
+      error: null,
+      levels,
+      seconds,
+    };
+  };
+
+  /** A finished recording joins the tray like a picked file. */
+  const addRecording = (recording: Recording) => {
+    const item = voiceItem(recording);
+    if (item) setItems((list) => [...list, item]);
   };
 
   useEffect(() => {
@@ -414,8 +473,16 @@ export function CaptureForm({
   // Save, and Seal it (task 4.8): a seal is the last step of the same save (D-10, frontend.md: create → upload →
   // reorder → seal), and only when every file is on the server, so nothing is sealed half-finished. A seal that fails
   // leaves the entry saved and unsealed, and says so (F-06).
+  // The tray goes in with each call, rather than read from this render, because Save pressed while recording adds the
+  // voice note in the same press (saveNow, below), before React has drawn the tray again.
   const save = useMutation({
-    mutationFn: async (sealDay: IsoDate | null): Promise<SaveOutcome> => {
+    mutationFn: async ({
+      sealDay,
+      tray,
+    }: {
+      sealDay: IsoDate | null;
+      tray: TrayItem[];
+    }): Promise<SaveOutcome> => {
       const result = await saveEntry(
         {
           clientId,
@@ -429,7 +496,7 @@ export function CaptureForm({
             soundtrack,
             replyToEntryId: kept.replyToEntryId,
           },
-          items,
+          items: tray,
           removedMediaIds,
         },
         patchItem,
@@ -456,30 +523,49 @@ export function CaptureForm({
       setSealError(null);
       setStale(false);
     },
-    onSuccess: async ({ entry, savedEntry, failed, sealed, sealError }, sealDay) => {
+    onSuccess: async ({ entry, savedEntry, failed, sealed, sealError }, { sealDay }) => {
       setRemovedMediaIds([]);
-      // A seal goes through afterSeal, as useSeal's does: it overwrites any whole copy of this entry that capture
-      // read back when it restored the draft, so the Loot Drop page never shows a sealed entry's content (D-10).
-      // A save also refreshes the weeks: Go there opens the entry's week, which must show the new entry (task 4.10).
-      await (sealed && entry
-        ? afterSeal(queryClient, entry)
-        : Promise.all([
-            queryClient.invalidateQueries({ queryKey: queryKeys.feed() }),
-            queryClient.invalidateQueries({ queryKey: queryKeys.onThisDay() }),
-            queryClient.invalidateQueries({ queryKey: queryKeys.weeks() }),
-            // Task 4.11: the Timeline lists the entry, with its title and tags.
-            queryClient.invalidateQueries({ queryKey: queryKeys.timelines() }),
-          ]));
+      const done = (sealed !== null || failed === 0) && entry !== null;
+      // Marked before the cache can draw it, so the entry rises in once when the feed shows it (DESIGN.md §7).
+      if (done) markArriving(entry.id);
+      if (sealed && entry) {
+        // A seal goes through afterSeal, as useSeal's does: its first step, at once, overwrites any whole copy of this
+        // entry that capture read back when it restored the draft, so the Loot Drop page never shows a sealed entry's
+        // content (D-10). Its refetches replace the copy a feed, a week or the Timeline may still hold whole: a save
+        // whose photo failed is already in the feed (F-03), and so is a restored draft's entry. Capture waits for
+        // them, as it did before task 4.20, so the sheet covers the feed until every list shows only the sealed card,
+        // and nothing jumps to, focuses or names the entry whole after it has gone (task 4.20 review). Seals are rare
+        // and end in a toast, so the wait costs little.
+        await afterSeal(queryClient, entry);
+        // The cache holds the sealed answer now, but tells the screens reading it in its next batch (TanStack's
+        // notifyManager, a setTimeout), and closing first would draw one frame without the sheet and with the old,
+        // whole copy. Scheduled after that batch, this resolves once the feed has drawn the sealed card.
+        await new Promise<void>((resolve) => notifyManager.schedule(resolve));
+      } else {
+        // Task 4.20 (DW-12): a save no longer waits for the refetches (four took up to 2.5 s on a slow phone). Only a
+        // backdated save waits for the weeks, because its toast's Go there opens one, which must show the new entry
+        // (task 4.10); marking them stale is all that takes when no week page is open.
+        void Promise.all([
+          queryClient.invalidateQueries({ queryKey: queryKeys.feed() }),
+          queryClient.invalidateQueries({ queryKey: queryKeys.onThisDay() }),
+          // Task 4.11: the Timeline lists the entry, with its title and tags.
+          queryClient.invalidateQueries({ queryKey: queryKeys.timelines() }),
+        ]);
+        const weeks = queryClient.invalidateQueries({ queryKey: queryKeys.weeks() });
+        if (done && backdated(entry)) await weeks;
+      }
       void queryClient.invalidateQueries({ queryKey: queryKeys.tags() });
       // Task 4.16 (D-33): the Loot Drop lists its replies, so its page reads them again.
       if (kept.replyToEntryId) {
         void queryClient.invalidateQueries({ queryKey: queryKeys.entry(kept.replyToEntryId) });
       }
       if (sealed && entry) {
-        clearDraft();
+        endDraft();
         setSealOpen(false);
         announceSaved(entry, sealed);
-        onDone();
+        // The sealed card is brought into view like any saved entry (FT-06); its toast says when it opens. `sealed`:
+        // focus goes only to the card, never to a copy still drawn whole (D-10, task 4.20 review).
+        onDone({ land: entry.id, sealed: true });
         return;
       }
       if (sealError && savedEntry) {
@@ -490,9 +576,11 @@ export function CaptureForm({
         return;
       }
       if (failed === 0 && entry) {
-        clearDraft();
+        endDraft();
         announceSaved(entry);
-        onDone();
+        // The entry itself is the confirmation: it is brought into view, rises in and takes focus, and the shell's
+        // live region says "Saved" (decision 12). A backdated save says so in its toast instead.
+        onDone({ land: entry.id, say: backdated(entry) ? undefined : 'Saved' });
         return;
       }
       if (entry === null) {
@@ -538,10 +626,8 @@ export function CaptureForm({
    * always says when it opens (task 4.8), with the same Go there when it is backdated.
    */
   const announceSaved = (entry: Entry, sealed: IsoDate | null = null) => {
-    const thisWeek = weekOf(todayIn(zone));
-    const backdated = !isWithin(entry.entryDate, thisWeek.start, thisWeek.end);
     const week = weekOf(entry.entryDate);
-    const goThere = backdated
+    const goThere = backdated(entry)
       ? {
           action: {
             label: 'Go there',
@@ -553,8 +639,38 @@ export function CaptureForm({
       toast(`Sealed as a Loot Drop. Opens ${chipDay(sealed, zone)}.`, goThere);
       return;
     }
-    if (!backdated) return;
+    if (!backdated(entry)) return;
     toast(`Saved in the week of ${formatWeekRange(week.start, week.end)}`, goThere);
+  };
+
+  /**
+   * Save, Seal it and Try again (task 4.20, FT-01, decision 23): a recording still running is stopped first, its voice
+   * note joins the tray, and only then does the save start, so nothing said is lost. `finishing` keeps a second press
+   * from stopping it twice while the recorder builds its file.
+   */
+  const finishing = useRef(false);
+  const saveNow = async (sealDay: IsoDate | null) => {
+    if (finishing.current || save.isPending) return;
+    let tray = items;
+    if (recording) {
+      finishing.current = true;
+      const voice = await recorder.finish();
+      finishing.current = false;
+      const item = voice && voiceItem(voice);
+      if (item) {
+        tray = [...items, item];
+        setItems((list) => [...list, item]);
+      }
+    }
+    // A recording with no sound in it, and nothing else: there is nothing to save (D-23).
+    const empty = title.trim() === '' && caption === null && tray.length === 0;
+    if (!empty) save.mutate({ sealDay, tray });
+  };
+
+  /** Filed outside this week, in the user's zone: it lands out of sight, so a toast names its week (G-04). */
+  const backdated = (entry: Entry) => {
+    const thisWeek = weekOf(todayIn(zone));
+    return !isWithin(entry.entryDate, thisWeek.start, thisWeek.end);
   };
 
   const loadLatest = useMutation({
@@ -692,7 +808,7 @@ export function CaptureForm({
     busy: save.isPending,
     disabled: !canSave,
     error: sealError,
-    onSeal: (day: IsoDate) => save.mutate(day),
+    onSeal: (day: IsoDate) => void saveNow(day),
   };
 
   const extras = (
@@ -704,7 +820,7 @@ export function CaptureForm({
         onReorder={setItems}
         onRemove={removeItem}
         onTogglePage={togglePage}
-        onRetry={() => save.mutate(null)}
+        onRetry={() => void saveNow(null)}
       />
       {fileMessages.length > 0 && (
         <ul role="alert" className="flex flex-col gap-1 text-small text-danger">
@@ -772,7 +888,7 @@ export function CaptureForm({
         event.preventDefault();
         if (!canSave || save.isPending) return;
         if (letter) setConfirmingLetter(true);
-        else save.mutate(null);
+        else void saveNow(null);
       }}
     >
       {/* The 56 px bar: Cancel, the heading over "Draft saved 7:41 pm", and the one primary button, Save. */}
@@ -788,11 +904,12 @@ export function CaptureForm({
           <h2 id={titleId} className="text-body font-strong">
             {heading}
           </h2>
-          <p className="text-meta text-ink-2" aria-live="polite">
+          {/* A draft from an earlier day says when it was really written (task 4.20, DW-06). */}
+          <p className="text-center text-meta text-ink-2" aria-live="polite">
             {save.isPending
               ? 'Saving…'
               : draftSavedAt && dirty
-                ? `Draft saved ${formatClock(draftSavedAt, zone)}`
+                ? draftLabel(draftSavedAt, zone)
                 : ''}
           </p>
         </div>
@@ -801,7 +918,9 @@ export function CaptureForm({
           type="submit"
           variant="primary"
           className="justify-self-end"
-          disabled={!canSave || save.isPending}
+          // While saving it is only aria-disabled (the submit handler ignores a second press): a button that turns
+          // `disabled` under the finger that pressed it drops focus on <body> (task 4.20, found by F-02's watch).
+          disabled={!canSave}
           aria-disabled={!canSave || save.isPending}
         >
           {failedCount > 0 && saved ? 'Try again' : letter ? 'Seal it' : 'Save'}
@@ -923,7 +1042,7 @@ export function CaptureForm({
           zone={zone}
           day={letterDay}
           action="Seal it"
-          onConfirm={() => save.mutate(letterDay)}
+          onConfirm={() => void saveNow(letterDay)}
           returnFocus={submitButton}
         />
       )}

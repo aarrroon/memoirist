@@ -1,4 +1,5 @@
 import { Outlet, ScrollRestoration, useMatches } from 'react-router';
+import { Announcer } from './Announcer';
 import { SideNav } from './SideNav';
 import { TabBar } from './TabBar';
 import { TopBar } from './TopBar';
@@ -42,6 +43,7 @@ export function AppShell() {
       <TabBar tab={tabFor(shell.place)} />
       {/* Capture, opened by Write (task 4.6): a sheet on a phone, a dialog on a laptop, loaded on first use. */}
       <CaptureHost />
+      <Announcer />
       <ScrollRestoration />
     </div>
   );

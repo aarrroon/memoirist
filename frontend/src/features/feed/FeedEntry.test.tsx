@@ -1,8 +1,9 @@
-import { render, screen, within } from '@testing-library/react';
+import { act, render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { MemoryRouter } from 'react-router';
-import { describe, expect, test } from 'vitest';
+import { afterEach, describe, expect, test, vi } from 'vitest';
 import type { Entry } from '../../api/feed';
+import { useUiStore } from '../../stores/ui';
 import { doc, entry, photo, sealedEntry, voiceNote, withCopies } from '../../test/msw/feed';
 import { FeedEntry } from './FeedEntry';
 
@@ -360,3 +361,163 @@ describe('the soundtrack row (task 4.15, D-35)', () => {
     expect(screen.queryByText(/on Spotify/)).not.toBeInTheDocument();
   });
 });
+
+// Task 4.20 (DESIGN.md §7, "Save from capture"): the entry capture just saved waits, unseen, while capture still
+// covers the feed, then rises in once, is brought into view with a jump and takes focus. The browser half (the rise
+// really starts after the sheet's slide, and under reduced motion nothing moves) is e2e/motion.spec.ts.
+describe('an entry that was just saved (task 4.20)', () => {
+  const REDUCE = '(prefers-reduced-motion: reduce)';
+
+  afterEach(() => {
+    vi.restoreAllMocks();
+    useUiStore.setState({ arriving: [], landing: null, captureShown: false });
+  });
+
+  test('is named by its display title and day, and can take focus from script but is no Tab stop', () => {
+    show(entry('e', '2026-11-24', { title: 'Night drive' }));
+    const article = screen.getByRole('article', { name: 'Night drive, Tuesday 24 November' });
+    expect(article).toHaveAttribute('tabindex', '-1');
+  });
+
+  test('a sealed card is named only as a sealed Loot Drop: no title, nothing of what it holds (D-10)', () => {
+    show({ ...sealedEntry('s', '2026-11-24', '2027-11-24T22:00:00Z'), title: 'Leaked?' });
+    expect(screen.getByRole('article', { name: 'Sealed Loot Drop' })).toBeInTheDocument();
+    expect(screen.queryByText(/Leaked/)).not.toBeInTheDocument();
+  });
+
+  test('waits unseen while capture covers the feed, then rises in once and takes focus', () => {
+    useUiStore.setState({ arriving: ['e'], landing: landing('e'), captureShown: true });
+    show(entry('e', '2026-11-24', { title: 'Quick line' }));
+    const article = screen.getByRole('article', { name: /^Quick line,/ });
+    expect(article).toHaveClass('opacity-0');
+    expect(article).not.toHaveFocus();
+
+    // The sheet has slid away (CaptureView's Gone).
+    act(() => useUiStore.setState({ captureShown: false }));
+    expect(article).not.toHaveClass('opacity-0');
+    expect(article).toHaveClass('animate-rise-in');
+    expect(article).toHaveFocus();
+    expect(useUiStore.getState().landing).toBeNull();
+
+    // Capture opening again later doesn't hide it, or make it rise a second time.
+    act(() => useUiStore.setState({ captureShown: true }));
+    expect(article).not.toHaveClass('opacity-0');
+  });
+
+  test('under reduced motion it jumps into view, never a smooth scroll, and nothing is animated from script', () => {
+    vi.spyOn(window, 'matchMedia').mockImplementation(
+      (query) =>
+        ({
+          matches: query === REDUCE,
+          media: query,
+          addEventListener: () => undefined,
+          removeEventListener: () => undefined,
+        }) as unknown as MediaQueryList,
+    );
+    const scrollTo = vi.spyOn(window, 'scrollTo').mockImplementation(() => undefined);
+    const animate = vi.fn();
+    Object.defineProperty(Element.prototype, 'animate', { configurable: true, value: animate });
+    // Far down the page, below the fold, as at the foot of a ten-entry week.
+    vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockReturnValue({
+      top: 2400,
+    } as DOMRect);
+
+    useUiStore.setState({ arriving: ['e'], landing: landing('e'), captureShown: false });
+    show(entry('e', '2026-11-24', { title: 'Quick line' }));
+
+    expect(scrollTo).toHaveBeenCalledWith(expect.objectContaining({ behavior: 'instant' }));
+    expect(scrollTo).not.toHaveBeenCalledWith(expect.objectContaining({ behavior: 'smooth' }));
+    expect(animate).not.toHaveBeenCalled();
+    expect(screen.getByRole('article', { name: /^Quick line,/ })).toHaveFocus();
+    Reflect.deleteProperty(Element.prototype, 'animate');
+  });
+
+  // Task 4.20 review (DESIGN.md §7: "A sealed card moves only its star"; the sealing moment fades the card in at its
+  // fixed size, task 4.28).
+  test('a sealed card that was just sealed fades in at its size, and never rises', () => {
+    useUiStore.setState({
+      arriving: ['s'],
+      landing: landing('s', { sealed: true }),
+      captureShown: true,
+    });
+    show(sealedEntry('s', '2026-11-24', '2027-11-24T22:00:00Z'));
+    const card = screen.getByRole('article', { name: 'Sealed Loot Drop' });
+    expect(card).toHaveClass('opacity-0');
+
+    act(() => useUiStore.setState({ captureShown: false }));
+    expect(card).toHaveClass('animate-fade-in');
+    expect(card).not.toHaveClass('animate-rise-in');
+    expect(card).toHaveFocus();
+  });
+
+  // Task 4.20 review (D-10): a feed can still hold the entry whole from before the seal (a save whose photo failed,
+  // a restored draft) when capture closes. That copy is never jumped to or focused; the landing waits for the card.
+  test('a seal never lands on a copy of the entry still drawn whole, only on its sealed card', () => {
+    const scrollTo = vi.spyOn(window, 'scrollTo').mockImplementation(() => undefined);
+    vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockReturnValue({
+      top: 2400,
+    } as DOMRect);
+    useUiStore.setState({
+      arriving: [],
+      landing: landing('e', { sealed: true }),
+      captureShown: false,
+    });
+    const view = show(entry('e', '2026-11-24', { title: 'Sealed since' }));
+    expect(screen.getByRole('article', { name: /^Sealed since,/ })).not.toHaveFocus();
+    expect(scrollTo).not.toHaveBeenCalled();
+    expect(useUiStore.getState().landing).not.toBeNull();
+
+    // The feed's refetch draws it sealed.
+    view.rerender(
+      <MemoryRouter>
+        <FeedEntry
+          entry={sealedEntry('e', '2026-11-24', '2027-11-24T22:00:00Z')}
+          showDay
+          eagerPhotoId={null}
+          zone={ZONE}
+          now={NOW}
+        />
+      </MemoryRouter>,
+    );
+    expect(screen.getByRole('article', { name: 'Sealed Loot Drop' })).toHaveFocus();
+    expect(screen.queryByText('Sealed since')).not.toBeInTheDocument();
+    expect(useUiStore.getState().landing).toBeNull();
+  });
+
+  // Task 4.20 review (DESIGN.md §7, "Photo dump filed"): the first entry filed is the oldest day, usually far down the
+  // feed. The page never jumps to it; it takes focus only where it already is on screen.
+  test('a photo dump’s first filed entry takes focus where it is, and the page never jumps to it', () => {
+    const scrollTo = vi.spyOn(window, 'scrollTo').mockImplementation(() => undefined);
+    const box = vi
+      .spyOn(HTMLElement.prototype, 'getBoundingClientRect')
+      .mockReturnValue({ top: 2400 } as DOMRect);
+    useUiStore.setState({
+      arriving: ['far'],
+      landing: landing('far', { inPlace: true }),
+      captureShown: false,
+    });
+    const far = show(entry('far', '2026-11-03', { title: 'Far down' }));
+    expect(screen.getByRole('article', { name: /^Far down,/ })).not.toHaveFocus();
+    expect(scrollTo).not.toHaveBeenCalled();
+    expect(useUiStore.getState().landing).toBeNull();
+    far.unmount();
+
+    box.mockReturnValue({ top: 300 } as DOMRect);
+    useUiStore.setState({
+      arriving: ['near'],
+      landing: landing('near', { inPlace: true }),
+      captureShown: false,
+    });
+    show(entry('near', '2026-11-24', { title: 'On screen' }));
+    expect(screen.getByRole('article', { name: /^On screen,/ })).toHaveFocus();
+    expect(scrollTo).not.toHaveBeenCalled();
+  });
+});
+
+/** A landing as closeCapture leaves it (stores/ui.ts). */
+function landing(
+  id: string,
+  options: { sealed?: boolean; inPlace?: boolean } = {},
+): { id: string; sealed: boolean; inPlace: boolean } {
+  return { id, sealed: options.sealed ?? false, inPlace: options.inPlace ?? false };
+}

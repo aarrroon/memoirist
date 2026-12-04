@@ -25,6 +25,7 @@ Five reviewers (a senior UX designer, a first-time user, a daily writer on a pho
 | Task | Status | Commit | What it built | Journal |
 |---|---|---|---|---|
 | 4.19 Motion foundation | done | Sprint 4.19: Add the motion tokens, motion.ts and the JS budget check | Motion tokens in `index.css`, `lib/motion.ts` and `lib/dialog.ts`; menus, dialogs and the seal panel arrive and fade out on them; Vaul, Sonner, dnd-kit and the swipe's glide retimed (about 810 ms to 250 ms); toasts in Instrument Sans; `npm run budget` in CI (195.25 of 200 kB); `e2e/motion.spec.ts` proves reduced motion moves nothing and everything ends within 300 ms | [4.19](build-journal/sprint-4/4.19-motion-foundation.md) |
+| 4.20 Capture: a quick line, and nothing lost | done | Sprint 4.20: Open capture ready to type and keep focus and recordings | New entry opens with the caret in the text (the Write menu preloads capture; an empty frame shows if it hasn't arrived); Save or Seal it while recording keeps the voice note; a save closes at once (a seal waits for its refetches, D-10); the saved entry is brought into view, rises in once and takes focus, and "Saved" is announced; focus never falls to `<body>` after any close; the sheet slides and the dialog fades out; a restored draft keeps its time; `@axe-core/playwright` in F-02 (new) and F-03 | [4.20](build-journal/sprint-4/4.20-capture-quick-line.md) |
 
 ### UX Usage
 | Time (Melbourne) | 5-hour used | Weekly used | Decision |
@@ -44,6 +45,18 @@ Five reviewers (a senior UX designer, a first-time user, a daily writer on a pho
 | 2026-12-03 20:02 | 24% | 17% | Check-in: 4.19's fix pass is still running (the review found blockers; the fix agent was restarted twice, once after the limit, and carries on from the last one's work); nothing to do |
 | 2026-12-03 20:21 | 41% | 20% | Check-in: 4.19's fix pass is running its checks; nothing to do |
 | 2026-12-03 20:51 | 60% | 22% | Check-in: 4.19's fix pass is done and the second spec review is running; nothing to do |
+| 2026-12-03 21:19 | 73% | 24% | 4.19 done (`c170c9b`; 5 agents, 1.9 M subagent tokens, about 9 hours with one 5-hour pause and one stalled fix agent retried). The user's three libraries planned (`694ee55`). Start 4.20 (run `wf_37467901-506`) |
+| 2026-12-03 21:21 | 80% | 25% | Check-in: 4.20's builder is running; nothing to do |
+| 2026-12-03 23:51 | 7% | 28% | Check-in: the 5-hour window ran out during 4.20's build and reset at 23:50; the builder restarted by itself and carries on from its work in the tree. Nothing to resume |
+| 2026-12-04 00:23 | 36% | 32% | Check-in: 4.20's builder is running. The user's feedback (hover, delete colour, rich text templates, the Recently deleted row) is noted for the plan after 4.20 commits |
+| 2026-12-04 00:51 | 49% | 34% | Check-in: 4.20's builder is running; nothing to do |
+| 2026-12-04 01:21 | 66% | 36% | Check-in: 4.20's builder is running; nothing to do |
+| 2026-12-04 01:51 | 87% | 39% | Check-in: 4.20 is built and its spec review is running; nothing to do. The 5-hour window resets 04:50 |
+| 2026-12-04 09:07 | 0% | 41% | Check-in: the review asked for changes; the 5-hour window ran out during 4.20's fix pass, and the fix agent restarted at 09:07 and is running. Nothing to resume |
+| 2026-12-04 09:38 | 23% | 44% | The session restarted and stopped 4.20's run mid-fix. Resumed `wf_37467901-506` with the same arguments (the build and review replay from cache; the fix runs again on the work in the tree). Recreated the 30-minute check-in |
+| 2026-12-04 09:51 | 31% | 45% | Check-in: 4.20's resumed fix pass is running; nothing to do |
+| 2026-12-04 10:21 | 48% | 47% | Check-in: 4.20's fix pass is done and the second spec review is running; nothing to do |
+| 2026-12-04 10:51 | 62% | 49% | Check-in: 4.20's close-out is running; nothing to do |
 
 ### UX Assumptions
 | # | Task | From | Assumption |
@@ -54,6 +67,13 @@ Five reviewers (a senior UX designer, a first-time user, a daily writer on a pho
 | 4 | 4.19 | DESIGN.md §7 ("most things switch at once"), decision 7 | Under reduced motion `play()` plays nothing unless the caller passes `reduced: 'fade'` (for 4.28's signature moments) ([decision 39](ux-review/DECISIONS_LOG.md)) |
 | 5 | 4.19 | SPRINT_PLAN 4.19 Done when (clips with Playwright and sample content) | Most clips were recorded from the production build (`vite preview` on :4173, proxying to the dev backend) so the page load fits within 10 s; the motion is the same code as on the dev server |
 | 6 | 4.19 | CLAUDE.md "Before saying a task is done" step 3 | No list, count or filter of entries was touched (`markArriving`/`useArriving` aren't wired yet), so no new sealed, deleted or other-user test was needed |
+| 7 | 4.20 | CLAUDE.md "Before saying a task is done" step 3 | No list, count or filter of entries changed: the feed's query is the same; only how an entry already in it is named, focused and drawn. The new tests still hold a sealed entry with a planted title, which never appears |
+| 8 | 4.20 | SPRINT_PLAN 4.20 ("After a photo dump: its first filed entry, or Write when that isn't on screen") | "First filed" means first in filing order, the earliest day. It takes focus only if it is already on screen, with no jump; otherwise focus stays on Write ([decision 53](ux-review/DECISIONS_LOG.md)) |
+| 9 | 4.20 | DESIGN.md §7 (silent on a save whose entry is drawn late or never) | Focus waits on the opener (else `#main`) and the entry takes it once drawn; a landing that finds no entry is let go after 10 s or on a route change, so nothing jumps into view later |
+| 10 | 4.20 | Decision 33 (the iOS keyboard relay is optional) | Not built: no iPhone was available. TipTap focuses the editor inside React's flush of the tap, which may already raise the keyboard on iOS; this needs a device |
+| 11 | 4.20 | DESIGN.md (silent on the empty frame's look, MO-03) | The frame is the sheet's own frame and arrival (panel-in on a phone, rise-in on a laptop) with its 56 px bar saying "Opening…" |
+| 12 | 4.20 | SPRINT_PLAN 4.20 ("a seal … its sealed card is brought into view the same way"), DESIGN.md §7 ("a sealed card moves only its star") | Until 4.28's sealing moment, a just-sealed card fades in at its size and takes focus; it never rises (changed after the first review) |
+| 13 | 4.20 | 4.19's assumption 5 | The clips come from `vite preview` on :4173 (the production build, proxying to the dev backend) |
 
 ### UX Needs attention
 - Put back your settings after the run if you changed them: `git restore .claude/settings.json` (and `settings.local.json`).
@@ -62,6 +82,12 @@ Five reviewers (a senior UX designer, a first-time user, a daily writer on a pho
 - **4.19, the full Vitest suite is sensitive to CPU load:** two runs made while servers or audits ran beside them failed on timeouts (VoiceRecorder at 15 s, a Vitest worker that didn't start, an Eras test at 6 s). With everything stopped it passes; each file passes alone.
 - **4.19, `e2e/motion.spec.ts` runs locally only** (Compose and `bootRun`, like F-03 and F-06, not in CI). Each full run seals and erases test entries in the dev journal through the journal fixture.
 - **4.19, a follow-up from the second spec review:** the journal records a keyboard-only pass for the Write menu, capture, the seal panel, the discard question and Tags, but not screen by screen for You, Templates, Eras, the week summary, Recently deleted and the Loot Drop page, whose dialogs now stay mounted while they fade. At rest those screens are unchanged and the Playwright and component tests cover their closing; a keyboard pass on each is still worth a look.
+- **4.20, Docker Desktop was off at the close-out, and was started** so the browser checks could run on the final code. Your journal's project (`memoirist-journal`) has no restart policy and stayed stopped; only the dev Postgres and SeaweedFS were started, and they are still running ([decision 57](ux-review/DECISIONS_LOG.md)). Quit Docker Desktop if you had stopped it on purpose.
+- **4.20, iOS not checked:** no iPhone was available to see whether *New entry* raises the keyboard on the first tap (decision 33's relay wasn't built).
+- **4.20, follow-ups from the second spec review** (for 4.21 or 4.23): the empty capture frame (shown only while capture's code loads) has no *Cancel*, Escape or dialog role, and no committed test or `motion.spec.ts` check (it was checked by script: one arrival, still under reduced motion); and the discard question, if reached while a seal waits for its refetches, still says the entry "isn't saved yet".
+- **4.20, `motion.spec.ts` "a toast rises in Instrument Sans" (laptop) is load-sensitive:** it failed twice when the full suite ran beside the preview server, and passed alone and in every later run. The whole Playwright suite takes about 6 to 8 minutes; run `motion.spec.ts` on its own under a 10-minute shell limit.
+- **4.20, `npm audit` reports 1 critical (`cross-spawn` 7.0.x)**: it was there before this task and doesn't come from axe.
+- **4.20, `docs/LEARNING_LOG.md` has your own uncommitted changes** (a session about a deleted entry); they were left out of the 4.20 commit.
 
 ## Sprint 4: the React UI
 

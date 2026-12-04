@@ -55,11 +55,19 @@ export function FeedEmpty({ zone, now }: { zone: string; now: Date }) {
           itself.
         </p>
         <div className="flex flex-col items-start gap-4">
-          <Button ref={firstEntry} variant="primary" onClick={() => openCapture('entry')}>
+          {/* Each hands itself over as capture's opener, to get focus back when capture closes (task 4.20). */}
+          <Button
+            ref={firstEntry}
+            variant="primary"
+            onClick={(event) => openCapture('entry', { opener: event.currentTarget })}
+          >
             <Plus size={20} aria-hidden />
             Write your first entry
           </Button>
-          <Button variant="secondary" onClick={() => openCapture('dump')}>
+          <Button
+            variant="secondary"
+            onClick={(event) => openCapture('dump', { opener: event.currentTarget })}
+          >
             <Images size={20} aria-hidden />
             Photo dump
           </Button>
@@ -93,7 +101,10 @@ function FirstLetter({ zone, now, onSkip }: { zone: string; now: Date; onSkip: (
         Write to the person you will be on {opens}. It stays sealed until then, even from you.
       </p>
       <div className="flex flex-wrap items-center gap-4">
-        <Button variant="secondary" onClick={() => openCapture('letter')}>
+        <Button
+          variant="secondary"
+          onClick={(event) => openCapture('letter', { opener: event.currentTarget })}
+        >
           <StarMark size={20} />
           Write the letter
         </Button>

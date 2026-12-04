@@ -45,9 +45,11 @@ export function SealedCard({
       className="flex h-28 items-center gap-4 rounded-lg bg-surface px-4"
     >
       <TravellingStar fraction={fraction} className="w-32 shrink-0" />
+      {/* The spaces between the lines change nothing on screen (a flex column drops them), but they keep the words
+          apart in the card's text, which must be part of its name (WCAG 2.5.3, found by axe in task 4.20). */}
       <span className="flex min-w-0 flex-col" aria-hidden>
-        {showMemoryDate && <span className="text-small font-strong">{memory}</span>}
-        <span className="text-small text-ink-2">{opensOn}</span>
+        {showMemoryDate && <span className="text-small font-strong">{memory}</span>}{' '}
+        <span className="text-small text-ink-2">{opensOn}</span>{' '}
         <span className="font-display text-title text-accent">{left}</span>
       </span>
     </Link>

@@ -422,7 +422,7 @@ The overnight UX run on 2026-12-02 walked the whole Phase 1 app with five review
     - Clips of the Write menu, the capture sheet, a dialog and a toast.
     - `npm run budget` prints the total and passes; `audit.mjs` passes `/` and an entry page at both widths, in light and dark.
 
-- [ ] **4.20 Capture: a quick line, and nothing lost**
+- [x] **4.20 Capture: a quick line, and nothing lost**
   - **Read:** D-23, D-25, USER_FLOWS F-02 and F-03, DESIGN.md §4 Write and §7, REVIEW.md #5, #6, #8, #9, #20, #25, #33 and #42, decisions 12, 13, 15, 23 and 33.
   - **Do:**
     - **The caret in the text:** New entry, *Reply to past you* and the first letter open with the caret in the editor, at the end of a restored draft. Photo dump and Diary page keep focus on their first control (DW-01, FT-10, BM-03).

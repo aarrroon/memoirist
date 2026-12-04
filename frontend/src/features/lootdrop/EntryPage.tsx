@@ -82,16 +82,6 @@ function OpenEntry({ entry, zone, now }: { entry: Entry; zone: string; now: Date
   const openCapture = useUiStore((s) => s.openCapture);
   const [deleting, setDeleting] = useState(false);
   const deleteButton = useRef<HTMLButtonElement>(null);
-  // Capture opens from state, not from a Trigger, so when the reply sheet closes (saved, discarded or Escape) focus
-  // is handed back to Reply to past you by hand, as the Write menu gets it back (DESIGN.md §8, task 4.16).
-  const capture = useUiStore((s) => s.capture);
-  const replyButton = useRef<HTMLButtonElement>(null);
-  const replying = useRef(false);
-  useEffect(() => {
-    if (capture !== null || !replying.current) return;
-    replying.current = false;
-    replyButton.current?.focus();
-  }, [capture]);
   const markSeen = useMarkSeen();
   const marked = useRef<string | null>(null);
   const { mutate } = markSeen;
@@ -164,13 +154,13 @@ function OpenEntry({ entry, zone, now }: { entry: Entry; zone: string; now: Date
           Loot Drop): an opened Loot Drop leads with Reply to past you, the page's one primary button. */}
       <div className="flex flex-wrap items-center gap-4">
         {opened && (
+          // Capture opens from state, not from a Trigger, so the button is handed over as its opener: focus comes
+          // back to it when the reply sheet closes without a save (DESIGN.md §8; task 4.16, then 4.20's opener).
           <Button
             variant="primary"
-            ref={replyButton}
-            onClick={() => {
-              replying.current = true;
-              openCapture('entry', { replyTo: entry.id });
-            }}
+            onClick={(event) =>
+              openCapture('entry', { replyTo: entry.id, opener: event.currentTarget })
+            }
           >
             <PenLine size={20} aria-hidden />
             Reply to past you

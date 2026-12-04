@@ -81,6 +81,8 @@ interface Session {
   startedAt: number;
   samples: number[];
   keep: boolean;
+  /** Set by finish(): the recording goes to this caller instead of onRecorded (task 4.20, decision 23). */
+  settle?: (recording: Recording | null) => void;
 }
 
 export function useRecorder(onRecorded: (recording: Recording) => void) {
@@ -107,8 +109,28 @@ export function useRecorder(onRecorded: (recording: Recording) => void) {
     clearInterval(current.timer);
     // onstop (below) builds the file, then releases the microphone, so the browser's recording light goes off.
     if (current.recorder.state !== 'inactive') current.recorder.stop();
-    else release(current);
+    else {
+      release(current);
+      current.settle?.(null);
+    }
   }, []);
+
+  /**
+   * Stops the recording and hands it over, for Save and Seal it pressed while it runs (task 4.20, decision 23): the
+   * promise settles with the voice note once the recorder has built its file, or with null when there was nothing to
+   * keep (still asking for the microphone, or no sound recorded). onRecorded isn't called: the caller adds it.
+   */
+  const finish = useCallback((): Promise<Recording | null> => {
+    const current = session.current;
+    if (!current) {
+      end(false);
+      return Promise.resolve(null);
+    }
+    return new Promise((settle) => {
+      current.settle = settle;
+      end(true);
+    });
+  }, [end]);
 
   const start = useCallback(async () => {
     const type = pickRecordingType(
@@ -181,11 +203,16 @@ export function useRecorder(onRecorded: (recording: Recording) => void) {
     };
     recorder.onstop = () => {
       release(current);
-      if (!current.keep || chunks.length === 0) return;
+      if (!current.keep || chunks.length === 0) {
+        current.settle?.(null);
+        return;
+      }
       const seconds = (performance.now() - current.startedAt) / 1000;
       // The recorder's own type can name the codec the browser really chose; ours is the fallback.
       const file = recordingFile(chunks, recorder.mimeType || type, new Date());
-      recorded.current({ file, seconds, levels: foldLevels(current.samples) });
+      const recording = { file, seconds, levels: foldLevels(current.samples) };
+      if (current.settle) current.settle(recording);
+      else recorded.current(recording);
     };
     recorder.onerror = () => {
       current.keep = false;
@@ -209,6 +236,7 @@ export function useRecorder(onRecorded: (recording: Recording) => void) {
     start: () => void start(),
     stop: () => end(true),
     discard: () => end(false),
+    finish,
   };
 }
 

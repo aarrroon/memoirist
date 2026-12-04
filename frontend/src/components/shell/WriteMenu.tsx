@@ -1,4 +1,6 @@
 import { BookOpen, Images, Plus, Type } from 'lucide-react';
+import { useRef } from 'react';
+import { preloadCapture } from '../../features/capture/preload';
 import { useUiStore, type CaptureKind } from '../../stores/ui';
 import {
   DropdownMenu,
@@ -10,6 +12,10 @@ import {
 // The one Write button (CLAUDE.md, Design rules; DESIGN.md §4 Shell): a plus, never a pencil. It is a menu button
 // (DESIGN.md §8) that offers New entry, Photo dump and Diary page, and choosing one opens that capture view through
 // the UI store. features/capture/CaptureHost draws the capture sheet or dialog (task 4.6).
+//
+// Task 4.20: opening the menu starts fetching capture's code (MO-03), so it is usually in by the time a choice is
+// made and the sheet opens at once, with the caret in the text. The button is handed to capture as its opener, which
+// gets focus back when capture closes without a save (UX-01).
 
 const CHOICES: { kind: CaptureKind; label: string; Icon: typeof Plus }[] = [
   { kind: 'entry', label: 'New entry', Icon: Type },
@@ -23,12 +29,18 @@ const CHOICES: { kind: CaptureKind; label: string; Icon: typeof Plus }[] = [
  */
 export function WriteMenu({ variant }: { variant: 'tab' | 'side' }) {
   const openCapture = useUiStore((s) => s.openCapture);
+  const trigger = useRef<HTMLButtonElement>(null);
 
   return (
-    <DropdownMenu>
+    <DropdownMenu
+      onOpenChange={(open) => {
+        if (open) preloadCapture();
+      }}
+    >
       <DropdownMenuTrigger asChild>
         {variant === 'tab' ? (
           <button
+            ref={trigger}
             type="button"
             className="flex flex-col items-center justify-center gap-1 text-meta text-ink focus-visible:-outline-offset-2"
           >
@@ -39,6 +51,7 @@ export function WriteMenu({ variant }: { variant: 'tab' | 'side' }) {
           </button>
         ) : (
           <button
+            ref={trigger}
             type="button"
             className="flex h-11 w-full items-center justify-center gap-2 rounded-full bg-accent px-4 text-body font-strong text-on-accent"
           >
@@ -57,7 +70,10 @@ export function WriteMenu({ variant }: { variant: 'tab' | 'side' }) {
         align={variant === 'tab' ? 'center' : 'start'}
       >
         {CHOICES.map(({ kind, label, Icon }) => (
-          <DropdownMenuItem key={kind} onSelect={() => openCapture(kind)}>
+          <DropdownMenuItem
+            key={kind}
+            onSelect={() => openCapture(kind, { opener: trigger.current })}
+          >
             <Icon size={20} aria-hidden className="text-ink-2" />
             {label}
           </DropdownMenuItem>

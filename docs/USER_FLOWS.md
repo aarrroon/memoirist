@@ -113,6 +113,7 @@ flowchart TD
 | Storage is down | Same as above, with a *try again later* message | `503 storage-unavailable` |
 | Microphone permission denied | A message explaining how to allow it; photos still work | — |
 | Browser can't record a supported format | Voice note button hidden or explained | — |
+| *Save* or *Seal it* pressed while still recording | The recording stops, its voice note joins the strip, and the entry saves with it (D-23, task 4.20) | as above |
 | Photo only, no caption | Allowed: a photo-only post (D-05) | — |
 | The photo was taken on another day | Its own date is offered as the memory date, one tap to accept (D-34) | — |
 

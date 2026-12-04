@@ -90,7 +90,8 @@ export function MediaTray({
                   className="flex size-18 flex-col items-center justify-center gap-1 rounded-sm border border-dashed border-control text-meta text-ink-2"
                 >
                   <Plus size={20} aria-hidden className="text-ink" />
-                  Add
+                  {/* "Add photos", not "Add" (task 4.20, UX-21): it adds photos and recordings from the files. */}
+                  Add photos
                 </button>
               </li>
             )}

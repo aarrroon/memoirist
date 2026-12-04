@@ -12,17 +12,26 @@ export const Dialog = Primitive.Root;
 export const DialogTitle = Primitive.Title;
 export const DialogDescription = Primitive.Description;
 
-const overlay =
-  'fixed inset-0 z-40 bg-scrim data-[state=closed]:animate-fade-out data-[state=open]:animate-fade-in';
+const overlay = 'fixed inset-0 z-40 bg-scrim data-[state=closed]:animate-fade-out';
+const overlayIn = 'data-[state=open]:animate-fade-in';
 const panel =
-  'fixed top-1/2 left-1/2 z-40 flex -translate-x-1/2 -translate-y-1/2 flex-col rounded-lg bg-page text-ink shadow-float outline-none data-[state=closed]:animate-fade-out data-[state=open]:animate-rise-in';
+  'fixed top-1/2 left-1/2 z-40 flex -translate-x-1/2 -translate-y-1/2 flex-col rounded-lg bg-page text-ink shadow-float outline-none data-[state=closed]:animate-fade-out';
+const panelIn = 'data-[state=open]:animate-rise-in';
 
-/** The laptop capture dialog's frame; the caller sizes it. */
-export function DialogContent({ className, ...props }: ComponentProps<typeof Primitive.Content>) {
+/**
+ * The laptop capture dialog's frame; the caller sizes it. `arrived`: its empty frame has already risen in while
+ * capture's code loaded (task 4.20, MO-03), so the dialog takes its place without arriving a second time; it still
+ * fades out.
+ */
+export function DialogContent({
+  className,
+  arrived = false,
+  ...props
+}: ComponentProps<typeof Primitive.Content> & { arrived?: boolean }) {
   return (
     <Primitive.Portal>
-      <Primitive.Overlay className={overlay} />
-      <Primitive.Content className={cn(panel, className)} {...props} />
+      <Primitive.Overlay className={cn(overlay, !arrived && overlayIn)} />
+      <Primitive.Content className={cn(panel, !arrived && panelIn, className)} {...props} />
     </Primitive.Portal>
   );
 }
@@ -40,9 +49,9 @@ export function AlertDialogContent({
 }: ComponentProps<typeof AlertPrimitive.Content>) {
   return (
     <AlertPrimitive.Portal>
-      <AlertPrimitive.Overlay className={cn(overlay, 'z-50')} />
+      <AlertPrimitive.Overlay className={cn(overlay, overlayIn, 'z-50')} />
       <AlertPrimitive.Content
-        className={cn(panel, 'z-50 w-[calc(100%-2rem)] max-w-100 gap-4 p-6', className)}
+        className={cn(panel, panelIn, 'z-50 w-[calc(100%-2rem)] max-w-100 gap-4 p-6', className)}
         {...props}
       />
     </AlertPrimitive.Portal>
