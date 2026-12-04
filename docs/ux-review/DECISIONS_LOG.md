@@ -971,3 +971,86 @@ Decisions 36 onwards were made while the tasks were built. Each one names its ta
 - One more place that moves focus by hand.
 
 **To change it:** remove the `open` effect in `SealConfirm` (`SealForm.tsx`).
+
+---
+
+Decisions 59 to 63 come from your own feedback on 2026-12-04, after using the app. You answered the questions; the run placed the work.
+
+---
+
+### 59. Edit is the entry page's action, and Delete moves out of the way (your feedback)
+**The question:** you found no Edit button, and pressed Delete by accident: it was the only action under an entry. What changes?
+
+**What was chosen:** Edit, already planned in 4.21, becomes the entry view's one quiet action at the top right, and an item in the feed's ⋯ menu. Delete stops being the only action under the text. 4.23 makes it red (decision 61) and adds Undo.
+
+**Pros**
+- The thing you were looking for is where people look for it.
+- An accidental Delete is both less likely and undoable.
+
+**Cons**
+- One more control at the top of the entry page.
+
+**To change it:** "Put Delete in a ⋯ menu on the entry page too."
+
+---
+
+### 60. Hover highlights and the hand pointer, but no custom cursor (your answers)
+**The question:** you said "there's no highlights", and asked about a themed mouse pointer. Which highlights, and which pointer?
+
+**What you chose:** hover highlights on a laptop, and the hand pointer on everything tappable. No custom cursor. Task 4.22 adds one base rule for `cursor: pointer`, because Tailwind 4 dropped it from buttons, and quiet token hover states on the shared pieces (nav, rows, chips, buttons, menu items, title links).
+
+**Pros**
+- The laptop finally answers the mouse: you can see what you can click.
+- Hover needs a device that can hover, so a phone never keeps a stuck highlight.
+
+**Cons**
+- A themed cursor would have been more memorable; it was left out because custom cursors lag, hide where a click lands, and override people's own pointer settings.
+
+**To change it:** "Add a star cursor on the laptop" (a new drawing, so it needs your approval of it first, D-39).
+
+---
+
+### 61. Delete looks dangerous: red text and a filled red confirmation (your answer)
+**The question:** Delete had no warning colour, and you went through it by accident. How loud should it be?
+
+**What you chose:** every destructive trigger (Delete, *Erase now*, *Delete Era*, *Delete template*, *Delete tag*) is red text, and every destructive confirmation's button is filled red. Task 4.23 adds an `on-danger` text token and changes design.md §7, which until now kept red for confirmations and errors only; it records the change to D-40 and D-41. Undo stays.
+
+**Pros**
+- A destructive action reads as one before you press it, everywhere.
+- It matches what people expect from every other app.
+
+**Cons**
+- Red now appears on most screens, as a small label, beside the one gold accent.
+
+**To change it:** "Only the confirm button red; keep the triggers quiet."
+
+---
+
+### 62. The Recently deleted row: once on a laptop, last on a phone (the run's call on your nit)
+**The question:** you asked to move the Recently deleted row on the Timeline to the bottom. Where exactly?
+
+**What was chosen:** on a laptop the Timeline no longer shows it, because the side nav already lists Recently deleted as its bottom item (design.md §10: a rail never repeats the column). On a phone, where there is no side nav, it stays as the Timeline's very last row, shown only once the last page has loaded, a section's space below the list. Task 4.25.
+
+**Pros**
+- No duplicate on a laptop; on a phone it is still one scroll away and never in the middle of the list.
+
+**Cons**
+- On a laptop, the Timeline no longer hints that deleted entries live somewhere.
+
+**To change it:** "Keep the row on the laptop too, just at the bottom."
+
+---
+
+### 63. Templates become rich text: new task 4.29 (your answer)
+**The question:** custom templates were a list of plain-text prompts. Make them rich text?
+
+**What you chose:** yes. A template becomes a small TipTap document (headings, lists, bold, links), written in the same editor as entries and inserted as written. New task 4.29, built after 4.26: a migration turns each prompt into a heading, the API's Template shape trades `subheadings` for `contentJson`, the starter gallery is rewritten, and D-06 is updated. Empty template headings are still removed on save. It fits the README's Phase 1 promise of templates, so the README doesn't change.
+
+**Pros**
+- Templates can hold what entries hold: a checklist, a bold reminder, a list of prompts.
+- One editor to learn, for entries and templates alike.
+
+**Cons**
+- A migration and an API change late in Phase 1, and the plan grows to eleven tasks.
+
+**To change it:** "Move 4.29 to after Phase 1", before it starts.

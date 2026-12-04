@@ -458,7 +458,7 @@ The overnight UX run on 2026-12-02 walked the whole Phase 1 app with five review
 - [ ] **4.21 Edit an entry, and seal a saved one** (F-09, F-06)
   - **Read:** USER_FLOWS F-06, F-07, F-09 and F-19, D-10, D-23, D-24, D-34, DESIGN.md §6 Entry, API_CONTRACT (`PUT /entries/{id}`, media, seal), REVIEW.md #2, #3, #20 and #27, decisions 16 and 21.
   - **Do:**
-    - **Edit** is the entry view's one quiet action, top right, and an item above Delete in the feed's ⋯ menu.
+    - **Edit** is the entry view's one quiet action, top right, and an item above Delete in the feed's ⋯ menu. On the entry view, Delete moves out of the way: it is no longer the only action under the text, where you pressed it by accident while looking for Edit (decision 59).
       - It opens capture filled with the entry's title, text, date, template, tags, soundtrack and media. The bar says "Edit entry".
       - Save sends `PUT /entries/{id}` with `version` and every field (a full replace), then the media calls for added, removed and reordered items.
       - `409 entry-stale` keeps the text and offers the latest version (D-23).
@@ -489,7 +489,13 @@ The overnight UX run on 2026-12-02 walked the whole Phase 1 app with five review
       - The row stays open for the session (a flag in the UI store).
       - A memory opened from it says "1 year ago" (`meta`, `--ink-2`) under its date, and ends with a *Next from this day* row; the last one leads back to the Journal.
       - The list opens with grid rows and a fade (DESIGN.md §7).
+    - **Hover highlights and the hand pointer** (your feedback, decision 60):
+      - One base rule in `index.css` gives `cursor: pointer` to every enabled `button`, `a[href]`, `[role=button]`, `[role=menuitem]`, `[role=menuitemradio]`, `[role=tab]`, `summary` and the label of a radio or checkbox. Tailwind 4 dropped the hand from buttons, so it has to come back here.
+      - A quiet hover state, from tokens only, on the shared pieces: side-nav items, link rows (Timeline, Eras, week bars, the settings list, Recently deleted), chips, quiet and secondary buttons, menu items, and the feed's title links. A fill of `--surface` or `--raised`, or an underline for a text link; the selected item keeps its own look. Colours change over `--duration-quick`.
+      - Hover is never the only sign that something is tappable, and Tailwind's `hover:` already applies only on devices that can hover, so nothing sticks after a tap on a phone. No custom cursor.
+      - Write it into DESIGN.md §4 Controls and §7.
   - **Done when:**
+    - Playwright at 1440 px: every control in the list above has a computed `cursor` of `pointer`, and hovering a nav item, a Timeline row, a chip and a quiet button changes its computed background or text decoration. At 375 px with touch, a tap leaves no hover fill behind.
     - Component tests: the title and display-title links; a swipe that doesn't open the entry and a tap that does; the letter card after one entry, gone after Skip; On this day still open after Back, "1 year ago" and Next; `makeCopies` sizes for a landscape, a portrait and a small photo.
     - After uploading a 4000 × 3000 landscape photo, `audit.mjs` on `/` passes the images line at both widths, in light and dark (quote the failing line from before too).
     - The keyboard reaches every entry's link. Reduced motion: On this day opens at once. A clip of On this day opening. The budget passes.
@@ -508,7 +514,9 @@ The overnight UX run on 2026-12-02 walked the whole Phase 1 app with five review
       - The seal confirmation drops the sentence the panel already said, keeping F-06's date in words and "You can still delete it."
     - **Weeks name their year:** "Filed 3 entries across 2 weeks, starting 10–16 June 2019". A week names its year whenever it isn't this year, in every toast and notice (`formatWeekRange` in `lib/time.ts`) (UX-13).
     - **Accessibility:** run 4.20's axe helper in the new Playwright specs, on each screen this task changes (decision 44).
+    - **Delete looks dangerous** (your feedback, decision 61): every Delete, *Erase now*, *Delete Era*, *Delete template* and *Delete tag* that starts a destructive action is `--danger` text (in a menu too), and every destructive confirmation's button is filled `--danger` with a new `--on-danger` text token. Add the token pair to `tokens.test.ts` (4.5:1 in light and dark). Change design.md §7 ("`danger` is for an error message, a destructive action and its confirmation"), DESIGN.md §1 and §4, and record the change to D-40 and D-41 with `/record-decision`. The Undo above stays.
   - **Done when:**
+    - Every destructive trigger and confirmation listed above uses the danger styles (a component test per screen), and `tokens.test.ts` passes the `on-danger` pair in both modes.
     - The axe helper passes on `/`, `/eras` and `/recently-deleted` at both widths.
     - Component tests: Undo restores; the Eras list's status line and focus after deleting an Era; each status line; the extend confirmation's two dates; a 2019 week's year in a toast; a toast with an action stays 10 s.
     - Playwright: delete, then Undo, on the feed (F-09); delete an Era (F-10).
@@ -538,6 +546,7 @@ The overnight UX run on 2026-12-02 walked the whole Phase 1 app with five review
     - **One *Can't reach memoirist* block** on every screen: its title, line and *Try again* (DESIGN.md §6), with no heading such as "Week" while nothing is known. *Try again* refetches every failed query on the screen (UX-12, UX-15).
     - **Outlines** turn into content with a quick fade, only when the outline was shown (MO-11).
     - **Timeline:** the Recently deleted row shows only after the list (MO-08). The chip row ends with 16 px of space and `scroll-padding-inline-end`, so the last chip rests on the gutter (UX-20).
+    - **The Recently deleted row** (your nit, decision 62): on a laptop the Timeline no longer shows it, because the side nav already has Recently deleted as its bottom item (design.md §10: a rail never repeats the column). On a phone it stays as the Timeline's very last row, shown only once the last page has loaded, 32 px below the list.
     - **You:** 32 px between sections (UX-16).
     - **Eras:** an Era's dates stay together, and so does its length (UX-17).
     - **Week:** the "In New job" line is a 44 px row (UX-18).
@@ -545,6 +554,7 @@ The overnight UX run on 2026-12-02 walked the whole Phase 1 app with five review
   - **Done when:**
     - The axe helper passes on every screen listed above at both widths.
     - Component tests: one *Try again* recovers the Timeline when both its queries failed; the fade shows only after the outline; the Timeline's foot row waits for the list.
+    - Component tests: no Recently deleted row on the Timeline at laptop width; on a phone, the row is last and shows only after the last page.
     - `audit.mjs` on `/entries`, `/eras`, an Era, a week, `/settings` and an offline screen at both widths, in light and dark. The Timeline's layout shift is 0.01 or less (was 0.063), the week's Era link is 44 px tall, and the last chip ends 16 px from the edge when scrolled to the end.
     - Reduced motion: the outline swaps at once. A clip of an outline turning into the feed.
 
@@ -560,6 +570,21 @@ The overnight UX run on 2026-12-02 walked the whole Phase 1 app with five review
     - Component tests: the picture in the On this day tile, with the icon fallback; four stats on an Era page; "0:05" on a voice note.
     - `./gradlew build` ends in `BUILD SUCCESSFUL`, and `/sync-docs` finds no drift.
     - `audit.mjs` on `/` (with a memory on this day) and an Era page at both widths, in light and dark. The budget passes.
+
+- [ ] **4.29 Templates written as rich text** (backend; your feedback, decision 63. Built after 4.26 and before 4.27, so the two backend tasks sit together)
+  - **Read:** D-05, D-06, D-23, D-26, README Phase 1 (templates, with a starter gallery), API_CONTRACT (Templates), DATABASE_SCHEMA (`templates`), `TemplateForm.tsx`, `starters.ts` and capture's template insertion, the `/new-migration`, `/new-endpoint`, `/record-decision` and `/sync-docs` skills.
+  - **Do:** contract first, in API_CONTRACT and DATABASE_SCHEMA, then the code.
+    - **The data:** a new migration (the next free number after 4.26's) adds `templates.content_json` (JSONB, not null), fills it from each row's `subheadings` as one `heading` node per prompt in SQL, then drops `subheadings`. The content is validated exactly like an entry's (the TipTap allow-list of D-05, StarterKit and Link only, and its size limit).
+    - **The API:** the Template shape replaces `subheadings` with `contentJson`. `POST` and `PUT /templates` send it (a full replace); a malformed document is `400`, too large is `413`, another user's template is `404`.
+    - **The starter gallery** (`starters.ts`) becomes TipTap JSON with the same prompts.
+    - **Writing a template:** `TemplateForm` uses the same TipTap editor as capture (headings, lists, bold, italic, links), on the lazily loaded Templates route, so the feed's first JavaScript doesn't grow.
+    - **Using one:** choosing a template inserts its content above any text already written (D-23). On save, template headings left with nothing under them are still removed (D-06). An entry still records `templateId`, and editing a template never changes an entry (D-06).
+    - Update D-06 with `/record-decision`; then `./gradlew spotlessApply`, `./gradlew build`, `/sync-docs` and `npm run gen:api`.
+  - **Done when:**
+    - Integration tests: the migration turns a template with three prompts into three headings; create, read, update and delete with `contentJson`; `400` for a disallowed node, `413` for too large, `404` for another user's template.
+    - Component tests: the template editor saves bold, a list and a heading; choosing a template inserts that content above existing text; an empty template heading is removed on save; a starter adds an editable copy.
+    - `./gradlew build` ends in `BUILD SUCCESSFUL` and `/sync-docs` finds no drift.
+    - `audit.mjs` on `/templates` and an open template at both widths, in light and dark; the axe helper passes on `/templates`. The budget passes.
 
 - [ ] **4.27 Moving between screens**
   - **Read:** DESIGN.md §3, §4 Shell and §7, design.md §10, React Router's `useNavigationType` (context7), REVIEW.md #13, #16, #28 and #31, decisions 6, 31 and 32.
