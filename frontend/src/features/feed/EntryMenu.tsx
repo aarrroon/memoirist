@@ -1,29 +1,49 @@
-import { Ellipsis, Maximize2, Trash2 } from 'lucide-react';
+import { Ellipsis, Maximize2, SquarePen, Trash2 } from 'lucide-react';
 import { useRef, useState } from 'react';
 import { Link } from 'react-router';
+import { StarMark } from '../../components/TravellingStar';
 import {
   DropdownMenu,
   DropdownMenuContent,
   DropdownMenuItem,
   DropdownMenuTrigger,
 } from '../../components/ui/dropdown-menu';
+import { useUiStore } from '../../stores/ui';
+import { preloadCapture } from '../capture/preload';
 import { DeleteEntryDialog } from '../deleted/DeleteEntryDialog';
 
 /**
  * An entry's *more actions* menu in the feed (F-09 "Starts from: an entry's more actions menu", task 4.12): Open the
- * entry, and Delete, which asks first and moves it to Recently deleted (D-30). Edit joins it when a task builds the
- * edit view. A quiet 44 px icon button beside the entry's text, so it adds no row to the first screen (D-25).
+ * entry; Edit, which opens capture filled with it (task 4.21, F-09); Seal as Loot Drop (task 4.21, F-06); and Delete,
+ * last, which asks first and moves it to Recently deleted (D-30). A quiet 44 px icon button beside the entry's text,
+ * so it adds no row to the first screen (D-25). Only an entry that can be read has one: a sealed card shows its dates
+ * and countdown and nothing else (D-10), and its own page keeps *Extend the seal* and *Delete* (F-07).
  */
-export function EntryMenu({ entryId, name }: { entryId: string; name: string }) {
+export function EntryMenu({
+  entryId,
+  name,
+  onSeal,
+}: {
+  entryId: string;
+  name: string;
+  /** Seal as Loot Drop: the feed entry opens the seal panel, which outlives this menu once the entry is sealed. */
+  onSeal: () => void;
+}) {
   const [deleting, setDeleting] = useState(false);
   // The dialog (and its delete mutation) is mounted the first time Delete is chosen, not once per card in the feed,
   // and then stays, so closing it never unmounts it mid-close.
   const [asked, setAsked] = useState(false);
   const trigger = useRef<HTMLButtonElement>(null);
+  const openCapture = useUiStore((s) => s.openCapture);
 
   return (
     <>
-      <DropdownMenu>
+      <DropdownMenu
+        onOpenChange={(open) => {
+          // Edit opens capture: its code is fetched as the menu opens, like the Write menu's (task 4.20, MO-03).
+          if (open) preloadCapture();
+        }}
+      >
         <DropdownMenuTrigger asChild>
           <button
             ref={trigger}
@@ -34,12 +54,29 @@ export function EntryMenu({ entryId, name }: { entryId: string; name: string }) 
             <Ellipsis size={20} aria-hidden />
           </button>
         </DropdownMenuTrigger>
-        <DropdownMenuContent align="end">
+        <DropdownMenuContent
+          align="end"
+          // Edit opens capture, which takes focus; Radix would otherwise put it back on ⋯, behind the sheet. The
+          // button is still capture's opener, so Cancel returns focus to it (task 4.20).
+          onCloseAutoFocus={(event) => {
+            if (useUiStore.getState().capture !== null) event.preventDefault();
+          }}
+        >
           <DropdownMenuItem asChild>
             <Link to={`/entries/${entryId}`}>
               <Maximize2 size={20} aria-hidden />
               Open
             </Link>
+          </DropdownMenuItem>
+          <DropdownMenuItem
+            onSelect={() => openCapture('entry', { edit: entryId, opener: trigger.current })}
+          >
+            <SquarePen size={20} aria-hidden />
+            Edit
+          </DropdownMenuItem>
+          <DropdownMenuItem onSelect={onSeal}>
+            <StarMark size={20} />
+            Seal as Loot Drop
           </DropdownMenuItem>
           {/* The dialog opens once the menu has closed, so the menu's own focus return can't pull focus back. */}
           <DropdownMenuItem

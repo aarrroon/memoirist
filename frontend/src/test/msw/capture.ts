@@ -145,6 +145,9 @@ export function fakeBackend() {
     }),
     // Before entries/:id, which would otherwise take "opened" for an id (task 4.8).
     http.get('*/api/v1/entries/opened', () => HttpResponse.json([])),
+    // Task 4.21: On this day too. Taken for an entry id, it answered 404, and the feed's refetch after a save showed
+    // its loading state for a moment, which took the saved entry (and its focus) off the page.
+    http.get('*/api/v1/entries/on-this-day', () => HttpResponse.json([])),
     http.post('*/api/v1/entries/:id/seal', async ({ params, request }) => {
       const body = (await request.json()) as { unlockDate: string };
       state.calls.push({ method: 'POST', path: `/entries/${String(params.id)}/seal`, body });
@@ -172,9 +175,18 @@ export function fakeBackend() {
       if (!found) return problem(404, 'not-found');
       if (body.version !== found.version) return problem(409, 'entry-stale');
       const entryDate = body.entryDate as string;
+      const tagIds = (body.tagIds as string[] | undefined) ?? [];
+      // A full replace, as the API does it (D-26, task 4.21): every field the body leaves out is cleared.
       const updated = {
         ...found,
         title: (body.title as string | undefined) ?? null,
+        contentJson: (body.contentJson as Entry['contentJson'] | undefined) ?? null,
+        templateId: (body.templateId as string | undefined) ?? null,
+        soundtrack: (body.soundtrack as string | undefined) ?? null,
+        replyToEntryId: (body.replyToEntryId as string | undefined) ?? null,
+        tags: state.tags
+          .filter((t) => tagIds.includes(t.id))
+          .map((t) => ({ id: t.id, name: t.name, source: 'USER' })),
         entryDate,
         // As the server does (D-34): a new date clears date unknown and moves the entry to that date's week.
         dateUnknown: entryDate === found.entryDate ? found.dateUnknown : false,
@@ -183,6 +195,19 @@ export function fakeBackend() {
       };
       state.entries.set(found.id, updated);
       return HttpResponse.json(updated);
+    }),
+    // DELETE /media/{id} (task 4.21's edit removes a saved photo): the photo leaves its entry and the rest move up.
+    http.delete('*/api/v1/media/:id', ({ params }) => {
+      state.calls.push({ method: 'DELETE', path: `/media/${String(params.id)}`, body: null });
+      for (const held of state.entries.values()) {
+        if (!held.media.some((m) => m.id === params.id)) continue;
+        const media = held.media
+          .filter((m) => m.id !== params.id)
+          .map((m, displayOrder) => ({ ...m, displayOrder }));
+        state.entries.set(held.id, { ...held, media });
+        return new HttpResponse(null, { status: 204 });
+      }
+      return problem(404, 'not-found');
     }),
     http.delete('*/api/v1/entries/:id', ({ params }) => {
       state.calls.push({ method: 'DELETE', path: `/entries/${String(params.id)}`, body: null });

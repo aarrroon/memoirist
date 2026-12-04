@@ -455,7 +455,7 @@ The overnight UX run on 2026-12-02 walked the whole Phase 1 app with five review
     - Reduced motion: nothing moves. Clips of a save, and of capture closing.
     - `audit.mjs` on `/` and `/?write=entry` at both widths, in light and dark; the budget passes.
 
-- [ ] **4.21 Edit an entry, and seal a saved one** (F-09, F-06)
+- [x] **4.21 Edit an entry, and seal a saved one** (F-09, F-06)
   - **Read:** USER_FLOWS F-06, F-07, F-09 and F-19, D-10, D-23, D-24, D-34, DESIGN.md §6 Entry, API_CONTRACT (`PUT /entries/{id}`, media, seal), REVIEW.md #2, #3, #20 and #27, decisions 16 and 21.
   - **Do:**
     - **Edit** is the entry view's one quiet action, top right, and an item above Delete in the feed's ⋯ menu. On the entry view, Delete moves out of the way: it is no longer the only action under the text, where you pressed it by accident while looking for Edit (decision 59).

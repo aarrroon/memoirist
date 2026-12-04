@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type RefObject } from 'react';
+import { lazy, Suspense, useEffect, useRef, useState, type RefObject } from 'react';
 import { Link } from 'react-router';
 import type { Entry } from '../../api/feed';
 import { RichText } from '../../components/RichText';
@@ -15,6 +15,9 @@ import { DateUnknownBadge } from './DateUnknownBadge';
 import { SoundtrackPlayer } from '../music/SoundtrackPlayer';
 import { EntryMenu } from './EntryMenu';
 import { SealedCard } from './SealedCard';
+
+// Seal as Loot Drop from the menu (task 4.21): the panel and its date picker load on the first Seal (design.md §6).
+const SealFromMenu = lazy(() => import('./SealFromMenu'));
 
 // One entry in the feed (tasks 4.4 and 4.5, DESIGN.md §4 Feed, D-41): the day line, the swipe of its photos,
 // then 12 px below the title, the caption (three lines, drawn from its TipTap JSON), its voice notes, its soundtrack
@@ -108,6 +111,10 @@ export function FeedEntry({
   // and named by its display title and day. A sealed card is named only as one: it has no title to give (D-10).
   const title = entry.isLocked ? null : entryDisplayTitle(entry);
   const named = formatDay(entry.entryDate);
+  // Seal as Loot Drop (task 4.21): the panel belongs to the article, not to the menu, because sealing swaps the
+  // entry's body (and its menu) for the sealed card while the panel is still on its way out. Mounted on first use.
+  const [sealing, setSealing] = useState(false);
+  const [sealAsked, setSealAsked] = useState(false);
 
   return (
     <article
@@ -134,9 +141,27 @@ export function FeedEntry({
         {entry.isLocked ? (
           <SealedCard entry={entry} zone={zone} now={now} />
         ) : (
-          <EntryBody entry={entry} eagerPhotoId={eagerPhotoId} zone={zone} />
+          <EntryBody
+            entry={entry}
+            eagerPhotoId={eagerPhotoId}
+            zone={zone}
+            onSeal={() => {
+              setSealAsked(true);
+              setSealing(true);
+            }}
+          />
         )}
       </div>
+      {sealAsked && (
+        <Suspense fallback={null}>
+          <SealFromMenu
+            entryId={entry.id}
+            open={sealing}
+            onOpenChange={setSealing}
+            returnFocus={article}
+          />
+        </Suspense>
+      )}
     </article>
   );
 }
@@ -145,10 +170,12 @@ function EntryBody({
   entry,
   eagerPhotoId,
   zone,
+  onSeal,
 }: {
   entry: Entry;
   eagerPhotoId: string | null;
   zone: string;
+  onSeal: () => void;
 }) {
   const photos = entry.media.filter(isImage);
   const notes = entry.media.filter((media) => !isImage(media));
@@ -200,6 +227,7 @@ function EntryBody({
         <EntryMenu
           entryId={entry.id}
           name={entryDisplayTitle(entry) ?? formatDay(entry.entryDate, { year: true })}
+          onSeal={onSeal}
         />
       </div>
     </>

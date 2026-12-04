@@ -35,6 +35,8 @@ const LANDING_WAIT = 10_000;
 interface Shown {
   kind: CaptureKind;
   replyTo: string | null;
+  /** The saved entry Edit opened capture on (task 4.21), or null. */
+  editing: string | null;
   opening: number;
   /** Chosen once per opening: the loaded module itself when it is in, so a preloaded sheet never suspends. */
   Sheet: ComponentType<ComponentProps<CaptureModule['default']>>;
@@ -45,6 +47,7 @@ interface Shown {
 export function CaptureHost() {
   const capture = useUiStore((s) => s.capture);
   const replyTo = useUiStore((s) => s.replyTo);
+  const editing = useUiStore((s) => s.editing);
   const openCapture = useUiStore((s) => s.openCapture);
   const [params, setParams] = useSearchParams();
   // The toast after a save outlives the sheet, so its host stays mounted once capture has been used.
@@ -85,11 +88,15 @@ export function CaptureHost() {
   if (capture !== null && !used) setUsed(true);
   if (
     capture !== null &&
-    (shown?.opening !== opening || shown.kind !== capture || shown.replyTo !== replyTo)
+    (shown?.opening !== opening ||
+      shown.kind !== capture ||
+      shown.replyTo !== replyTo ||
+      shown.editing !== editing)
   ) {
     setShown({
       kind: capture,
       replyTo,
+      editing,
       opening,
       Sheet: loadedCapture()?.default ?? LazyView,
       framed: false,
@@ -114,6 +121,7 @@ export function CaptureHost() {
             key={shown.opening}
             kind={shown.kind}
             replyTo={shown.replyTo}
+            editing={shown.editing}
             open={capture !== null}
             entered={shown.framed}
           />

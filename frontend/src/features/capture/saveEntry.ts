@@ -18,6 +18,7 @@ import {
   shrinkPhoto,
   type PhotoCopies,
 } from '../../lib/files';
+import { updateBody } from './editEntry';
 
 // Capture's save, one flow of several requests (frontend.md, Capture and media; D-12, D-23):
 //   create the entry (with the client's own id) or replace it (with the version last read)
@@ -137,6 +138,8 @@ export type ItemUpdate = (key: string, patch: Partial<TrayItem>) => void;
 // If the entry holds no media and has no title, caption or tags, delete it and return entry: null. When an upload
 // failed, read the entry again: media changes never touch the version (API_CONTRACT §Media), so the version from the
 // create or PUT answer is still current, but the re-read gives the media list as it really is for the next save.
+// Since task 4.21, also read the entry again after a replace (PUT) whose media calls removed, added or reordered
+// anything: the PUT answered before those calls, so only the re-read shows the media as they are now.
 // Hint: the client id is what makes a retry safe (D-12): a POST whose answer was lost, sent again with the same id,
 // gets the same entry back (200) instead of a second one. That is the idempotency key of a bank payment API.
 // Let errors from the create or the replace escape (the form shows them); catch only upload errors, per item.
@@ -153,8 +156,9 @@ export async function saveEntry(input: SaveInput, onItem: ItemUpdate): Promise<S
     soundtrack: fields.soundtrack ?? undefined,
     replyToEntryId: fields.replyToEntryId ?? undefined,
   };
+  // A replace sends every field with the version last read (task 4.21: updateBody, shared with Edit).
   let entry = input.saved
-    ? await updateEntry(input.saved.id, { ...body, version: input.saved.version })
+    ? await updateEntry(input.saved.id, updateBody(input.saved.version, fields))
     : await createEntry({
         ...body,
         id: input.clientId,
@@ -214,7 +218,11 @@ export async function saveEntry(input: SaveInput, onItem: ItemUpdate): Promise<S
     await deleteEntry(entry.id);
     return { entry: null, failed };
   }
-  if (failed > 0) entry = await getEntry(entry.id);
+  // A replace's answer is shown at once on the entry's own page (task 4.21, Edit), but the PUT answered before the
+  // media calls, so it still lists the photos as they were. When those calls changed anything, read it again.
+  const mediaChanged =
+    input.removedMediaIds.length > 0 || order.some((id) => !onServer.has(id)) || order.length > 1;
+  if (failed > 0 || (input.saved && mediaChanged)) entry = await getEntry(entry.id);
   return { entry, failed };
 }
 // └── END ANSWER ▲ ──

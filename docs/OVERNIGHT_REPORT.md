@@ -26,6 +26,7 @@ Five reviewers (a senior UX designer, a first-time user, a daily writer on a pho
 |---|---|---|---|---|
 | 4.19 Motion foundation | done | Sprint 4.19: Add the motion tokens, motion.ts and the JS budget check | Motion tokens in `index.css`, `lib/motion.ts` and `lib/dialog.ts`; menus, dialogs and the seal panel arrive and fade out on them; Vaul, Sonner, dnd-kit and the swipe's glide retimed (about 810 ms to 250 ms); toasts in Instrument Sans; `npm run budget` in CI (195.25 of 200 kB); `e2e/motion.spec.ts` proves reduced motion moves nothing and everything ends within 300 ms | [4.19](build-journal/sprint-4/4.19-motion-foundation.md) |
 | 4.20 Capture: a quick line, and nothing lost | done | Sprint 4.20: Open capture ready to type and keep focus and recordings | New entry opens with the caret in the text (the Write menu preloads capture; an empty frame shows if it hasn't arrived); Save or Seal it while recording keeps the voice note; a save closes at once (a seal waits for its refetches, D-10); the saved entry is brought into view, rises in once and takes focus, and "Saved" is announced; focus never falls to `<body>` after any close; the sheet slides and the dialog fades out; a restored draft keeps its time; `@axe-core/playwright` in F-02 (new) and F-03 | [4.20](build-journal/sprint-4/4.20-capture-quick-line.md) |
+| 4.21 Edit an entry, and seal a saved one | done | Sprint 4.21: Edit entries and seal from the menu | *Edit* beside the entry view's heading and in the feed's ⋯ menu opens capture as "Edit entry" from a fresh read and saves a full-replace `PUT` (a 409 keeps the text); ⋯ also offers *Seal as Loot Drop*; the entry view says an untitled entry's date once, links its week, Eras and template, shows *Date unknown, fix it*, and puts *Delete entry* last; a real bug fixed (the page missed photos added in an edit); F-09 Playwright spec (budget 197.70 of 200 kB) | [4.21](build-journal/sprint-4/4.21-edit-entry.md) |
 
 ### UX Usage
 | Time (Melbourne) | 5-hour used | Weekly used | Decision |
@@ -57,6 +58,12 @@ Five reviewers (a senior UX designer, a first-time user, a daily writer on a pho
 | 2026-12-04 09:51 | 31% | 45% | Check-in: 4.20's resumed fix pass is running; nothing to do |
 | 2026-12-04 10:21 | 48% | 47% | Check-in: 4.20's fix pass is done and the second spec review is running; nothing to do |
 | 2026-12-04 10:51 | 62% | 49% | Check-in: 4.20's close-out is running; nothing to do |
+| 2026-12-04 11:10 | 62% | 49% | 4.20 done (`0ebed63`). The user's feedback planned (`ed24979`: decisions 59 to 63, new task 4.29). Start 4.21 (run `wf_45488218-6a0`) |
+| 2026-12-04 11:21 | 81% | 51% | Check-in: 4.21's builder is running; nothing to do. The 5-hour window resets 13:59 |
+| 2026-12-04 11:51 | 97% | 53% | Check-in: 4.21's builder is running, close to the 5-hour limit; it will wait for the 13:59 reset by itself |
+| 2026-12-04 19:29 | 0% | 54% | Check-in: the 5-hour window ran out during 4.21's build; the builder restarted by itself at 19:28 and carries on from its work in the tree. Nothing to resume |
+| 2026-12-04 19:51 | 18% | 56% | Check-in: 4.21's builder is running; nothing to do |
+| 2026-12-04 20:21 | 30% | 58% | Check-in: 4.21's builder is running; nothing to do |
 
 ### UX Assumptions
 | # | Task | From | Assumption |
@@ -74,6 +81,12 @@ Five reviewers (a senior UX designer, a first-time user, a daily writer on a pho
 | 11 | 4.20 | DESIGN.md (silent on the empty frame's look, MO-03) | The frame is the sheet's own frame and arrival (panel-in on a phone, rise-in on a laptop) with its 56 px bar saying "Opening…" |
 | 12 | 4.20 | SPRINT_PLAN 4.20 ("a seal … its sealed card is brought into view the same way"), DESIGN.md §7 ("a sealed card moves only its star") | Until 4.28's sealing moment, a just-sealed card fades in at its size and takes focus; it never rises (changed after the first review) |
 | 13 | 4.20 | 4.19's assumption 5 | The clips come from `vite preview` on :4173 (the production build, proxying to the dev backend) |
+| 14 | 4.21 | DESIGN.md §4 Shell vs SPRINT_PLAN 4.21 ("top right of the entry view") and 4.27 | *Edit* is a quiet button at the right of the entry view's heading row, top right in both readings; 4.27 can move it into the top bar. DESIGN.md §4 and §6 now say so ([decision 64](ux-review/DECISIONS_LOG.md)) |
+| 15 | 4.21 | DESIGN.md §7, the run's motion gate | No new motion: Edit reuses capture's sheet and dialog, Seal reuses the seal panel; an edited entry doesn't rise in again ([decision 73](ux-review/DECISIONS_LOG.md)) |
+| 16 | 4.21 | CLAUDE.md "Before saying a task is done" step 3 | No list, count or filter query changed; the new tests' fake feed holds the sealed Loot Drop (no menu, so no Edit). Deleted and other users' entries are the server's, which this task didn't touch |
+| 17 | 4.21 | CLAUDE.md step 6 (`audit.mjs` takes a URL) | Capture in edit mode has no URL, so it was checked with axe inside F-09 (phone and laptop) and by screenshot in light and dark; its look is New entry's, audited in 4.20 |
+| 18 | 4.21 | The run's sample-content rule | The date-unknown audit used dev entry `4140a000-0000-4000-8000-000000000003` ("Guessed date"), left by an earlier task; the after screenshots use sample content only, and every entry the checks made was erased |
+| 19 | 4.21 | 4.19's assumption 5 | The two clips come from `vite preview` on :4173 |
 
 ### UX Needs attention
 - Put back your settings after the run if you changed them: `git restore .claude/settings.json` (and `settings.local.json`).
@@ -88,6 +101,11 @@ Five reviewers (a senior UX designer, a first-time user, a daily writer on a pho
 - **4.20, `motion.spec.ts` "a toast rises in Instrument Sans" (laptop) is load-sensitive:** it failed twice when the full suite ran beside the preview server, and passed alone and in every later run. The whole Playwright suite takes about 6 to 8 minutes; run `motion.spec.ts` on its own under a 10-minute shell limit.
 - **4.20, `npm audit` reports 1 critical (`cross-spawn` 7.0.x)**: it was there before this task and doesn't come from axe.
 - **4.20, `docs/LEARNING_LOG.md` has your own uncommitted changes** (a session about a deleted entry); they were left out of the 4.20 commit.
+- **4.21, the first-JavaScript budget:** 197.70 of 200 kB (2.30 kB left, +1.04 kB). Tasks 4.22, 4.23, 4.27 and 4.28 must keep new feed code in lazy chunks.
+- **4.21, follow-ups from the spec review** (minor, not fixed in the close-out because each changes behaviour): `useChangeEntryDate` should build its `PUT` from `updateBody` and invalidate the entry query too after a 409; an Edit sheet left open over an hour shows broken tray thumbnails (the form doesn't refetch on focus); a seal from the ⋯ menu shows the sealed card at once while a seal from capture fades it in (for 4.28).
+- **4.21, pre-existing:** while a failed On this day query refetches after a save, the feed shows its loading state (TanStack v5 puts an errored query with no data back to pending). Worth a fix in 4.23 or 4.25.
+- **4.21, no smoke test for the menu's seal:** it has component tests, the motion spec and a clip; one could be added to `f06-seal-entry.spec.ts`.
+- **4.21, the build stopped at the usage limit** at 11:58 and resumed at 19:29; the journal records both sittings.
 
 ## Sprint 4: the React UI
 

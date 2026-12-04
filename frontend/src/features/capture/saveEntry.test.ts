@@ -158,6 +158,21 @@ describe('saveEntry', () => {
     expect(backend.state.entries.get('client-1')?.media).toHaveLength(3);
   });
 
+  test('a replace that adds or removes photos answers with the media as they are now (task 4.21, Edit)', async () => {
+    const first = await saveEntry(input({ items: [photo('a')] }), noop);
+    expect(first.entry?.media.map((m) => m.id)).toEqual([]);
+    const second = await saveEntry(
+      input({
+        saved: { id: 'client-1', version: first.entry?.version ?? -1 },
+        items: [photo('b')],
+        removedMediaIds: ['media-new-1'],
+      }),
+      noop,
+    );
+    // The PUT answered with media-new-1 still on the entry; the answer shown is read after the media calls.
+    expect(second.entry?.media.map((m) => m.id)).toEqual(['media-new-2']);
+  });
+
   test('an entry that still holds photos is not erased when only the new uploads fail', async () => {
     const first = await saveEntry(
       input({ fields: fields({ title: null, tagIds: [] }), items: [photo('a')] }),

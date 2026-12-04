@@ -1,5 +1,9 @@
+import { useQueryClient } from '@tanstack/react-query';
 import { useEffect, useId, useRef, useState } from 'react';
 import { Drawer } from 'vaul';
+import { useEntryToEdit, type Entry } from '../../api/entries';
+import { ApiProblem, problemMessage } from '../../api/problem';
+import { queryKeys } from '../../api/queryKeys';
 import { useMe } from '../../api/users';
 import { Button } from '../../components/ui/button';
 import {
@@ -40,12 +44,15 @@ function Gone() {
 export default function CaptureView({
   kind,
   replyTo = null,
+  editing = null,
   open = true,
   entered = false,
 }: {
   kind: CaptureKind;
   /** The opened Loot Drop a reply answers (task 4.16, D-33). */
   replyTo?: string | null;
+  /** The saved entry Edit opened capture on (task 4.21, F-09), or null for a new one. */
+  editing?: string | null;
   /** False once capture is closing: the frame plays its exit, then Radix takes the content away (task 4.20). */
   open?: boolean;
   /** The empty frame already arrived while this module loaded (MO-03), so the sheet or dialog doesn't arrive again. */
@@ -71,6 +78,23 @@ export default function CaptureView({
     if (mounted.current && stillOpen.current) close(options);
   };
   const me = useMe();
+  // Edit (task 4.21): the form starts from the entry as the server has it now, so it waits for that read.
+  const toEdit = useEntryToEdit(editing);
+  // The first answer is kept: the form is built from it once, and a later read of the same entry (a refetch, the
+  // save's own answer) must never take the form away and rebuild it mid-edit.
+  const [edited, setEdited] = useState<{ entry: Entry | null } | null>(null);
+  if (editing && toEdit.ready && edited === null) {
+    setEdited({ entry: toEdit.isError ? null : (toEdit.data ?? null) });
+  }
+  // F-09: an entry deleted on another device says so, and the lists that still show it are read again.
+  const gone = toEdit.error instanceof ApiProblem && toEdit.error.kind === 'not-found';
+  const queryClient = useQueryClient();
+  useEffect(() => {
+    if (!gone) return;
+    void queryClient.invalidateQueries({ queryKey: queryKeys.feed() });
+    void queryClient.invalidateQueries({ queryKey: queryKeys.timelines() });
+    void queryClient.invalidateQueries({ queryKey: queryKeys.weeks() });
+  }, [gone, queryClient]);
   // Chosen once, when capture opens. Following the width live would swap the sheet for the dialog when a tablet turns
   // (1024 px is `lg`), which remounts the form and drops the photos picked so far: they can't be kept in the draft.
   const [isLaptop] = useState(() => window.matchMedia(LAPTOP).matches);
@@ -84,8 +108,10 @@ export default function CaptureView({
   // The photo dump keeps no draft (task 4.13: picked files can't go into local storage), so closing it must leave a
   // New entry draft alone.
   const dump = kind === 'dump';
+  // Edit keeps no draft either (task 4.21): the one draft belongs to a new entry, and discarding an edit must not
+  // take away the New entry draft waiting for the user.
   const discardDraft = () => {
-    if (!dump) clearDraft();
+    if (!dump && !editing) clearDraft();
   };
 
   const requestClose = (dirty: boolean) => {
@@ -114,7 +140,13 @@ export default function CaptureView({
     },
   };
 
-  const form = !me.data ? null : dump ? (
+  const form = !me.data ? null : editing && !edited ? null : editing && !edited?.entry ? (
+    <EditUnavailable
+      titleId={titleId}
+      message={gone ? 'This memory was deleted.' : problemMessage(toEdit.error)}
+      onClose={() => close()}
+    />
+  ) : dump ? (
     <PhotoDump {...frameProps} />
   ) : (
     <CaptureForm
@@ -122,6 +154,7 @@ export default function CaptureView({
       zone={me.data.timezone}
       birthday={me.data.birthday}
       replyTo={replyTo}
+      editing={edited?.entry ?? null}
       titleId={titleId}
       layout={isLaptop ? 'dialog' : 'sheet'}
       onRequestClose={requestClose}
@@ -180,13 +213,20 @@ export default function CaptureView({
         }}
       >
         <AlertDialogTitle className="font-display text-title">
-          {dump ? 'Leave these photos out?' : 'Discard this entry?'}
+          {dump
+            ? 'Leave these photos out?'
+            : editing
+              ? 'Discard your changes?'
+              : 'Discard this entry?'}
         </AlertDialogTitle>
         <AlertDialogDescription className="text-body text-ink-2">
           {dump
             ? 'Photos not filed yet won’t be added. Any already filed stay in your journal.'
-            : // FT-08: the bar says "Draft saved", so "since the last save" read as if nothing would be lost.
-              'It isn’t saved yet, so the text, photos and voice notes here will be deleted.'}
+            : editing
+              ? // REVIEW #20 (task 4.21): the entry itself stays as it was saved; only the edit goes.
+                'Your changes since you opened it will be lost.'
+              : // FT-08: the bar says "Draft saved", so "since the last save" read as if nothing would be lost.
+                'It isn’t saved yet, so the text, photos and voice notes here will be deleted.'}
         </AlertDialogDescription>
         <div className="flex flex-wrap justify-end gap-2">
           <AlertDialogCancel asChild>
@@ -262,5 +302,36 @@ export default function CaptureView({
       </Drawer.Root>
       {confirm}
     </>
+  );
+}
+
+/**
+ * Edit could not read the entry (task 4.21, F-09 edge cases): it was deleted elsewhere ("This memory was deleted"
+ * comes from problemMessage for a 404) or the server can't be reached. The bar keeps Cancel, so the sheet closes the
+ * usual way; there is nothing to save.
+ */
+function EditUnavailable({
+  titleId,
+  message,
+  onClose,
+}: {
+  titleId: string;
+  message: string;
+  onClose: () => void;
+}) {
+  return (
+    <div className="flex min-h-0 flex-1 flex-col">
+      <div className="grid min-h-14 shrink-0 grid-cols-[1fr_auto_1fr] items-center gap-2 border-b border-line px-4">
+        <Button variant="quiet" className="justify-self-start" onClick={onClose}>
+          Cancel
+        </Button>
+        <h2 id={titleId} className="text-body font-strong">
+          Edit entry
+        </h2>
+      </div>
+      <p role="alert" className="px-4 py-4 text-body lg:px-8">
+        {message}
+      </p>
+    </div>
   );
 }

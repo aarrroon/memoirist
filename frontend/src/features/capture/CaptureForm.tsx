@@ -2,7 +2,7 @@ import { notifyManager, useMutation, useQueryClient } from '@tanstack/react-quer
 import type { JSONContent } from '@tiptap/react';
 import { CornerUpLeft, Image, Mic, Music, Tag, X } from 'lucide-react';
 import { useEffect, useId, useMemo, useRef, useState, type RefObject } from 'react';
-import { useNavigate } from 'react-router';
+import { useLocation, useNavigate } from 'react-router';
 import { toast } from 'sonner';
 import { getEntry, type Entry } from '../../api/entries';
 import { afterSeal, sealEntry, useEntry } from '../../api/lootDrops';
@@ -35,9 +35,11 @@ import type { CaptureKind, CloseOptions } from '../../stores/ui';
 import SealPanel from '../lootdrop/SealPanel';
 import { SealConfirm, SealForm } from '../lootdrop/SealForm';
 import { sealProblem } from '../lootdrop/sealProblem';
+import { DeleteEntryDialog } from '../deleted/DeleteEntryDialog';
 import { DateChip } from './DateChip';
 import { DateSuggestion } from './DateSuggestion';
 import { clearDraft, readDraft, writeDraft, type Draft } from './draft';
+import { editValues } from './editEntry';
 import { EntryEditor } from './Editor';
 import { useEntryEditor } from './editorSetup';
 import { MediaTray } from './MediaTray';
@@ -75,6 +77,12 @@ export interface CaptureFormProps {
   birthday: IsoDate | null;
   /** The opened Loot Drop that *Reply to past you* answers (task 4.16, D-33), or null. */
   replyTo?: string | null;
+  /**
+   * The saved entry Edit opened capture on (task 4.21, F-09), as just read from the server, or null for a new entry.
+   * The form starts from its values and media, Save replaces it with a full PUT and the media calls, and no draft is
+   * read or written (the one draft is a new entry's, D-23).
+   */
+  editing?: Entry | null;
   /** The Cancel button, Escape and the scrim all ask the frame; the frame asks here whether to confirm first. */
   onRequestClose: (dirty: boolean) => void;
   /** Closes for good, after a save or a discard; a save names its entry, to bring it into view (task 4.20). */
@@ -91,6 +99,27 @@ export interface CaptureFormProps {
    * draft meanwhile, so a save or a discard is never undone by a write still waiting (D-23).
    */
   open?: boolean;
+}
+
+/** The form's starting values for an entry Edit opened (task 4.21): its fields, and the version it was read at. */
+function editDraft(entry: Entry): Draft {
+  const values = editValues(entry);
+  return {
+    kind: 'entry',
+    clientId: entry.id,
+    entryId: entry.id,
+    entryVersion: entry.version,
+    entryDate: values.entryDate,
+    templateId: values.templateId,
+    // A template's prompts are tidied away when an entry is first saved (D-06), so an edit starts with none.
+    prompts: [],
+    title: values.title,
+    content: values.content,
+    tagIds: values.tagIds,
+    soundtrack: values.soundtrack,
+    replyToEntryId: values.replyToEntryId,
+    savedAt: entry.updatedAt,
+  };
 }
 
 function freshDraft(kind: CaptureKind, zone: string): Draft {
@@ -130,6 +159,7 @@ export function CaptureForm({
   zone,
   birthday,
   replyTo = null,
+  editing = null,
   onRequestClose,
   onDone,
   onDirtyChange,
@@ -142,8 +172,11 @@ export function CaptureForm({
   const navigate = useNavigate();
 
   // One draft at a time (D-23): a reload brings it back, whichever Write choice opened capture.
-  const [restored] = useState(() => readDraft());
-  const [start] = useState(() => restored ?? freshDraft(kind, zone));
+  // Edit (task 4.21) starts from the entry and leaves the draft alone.
+  const [restored] = useState(() => (editing ? null : readDraft()));
+  const [start] = useState(() =>
+    editing ? editDraft(editing) : (restored ?? freshDraft(kind, zone)),
+  );
   const [draftSavedAt, setDraftSavedAt] = useState<string | null>(restored?.savedAt ?? null);
 
   const [clientId, setClientId] = useState(start.clientId);
@@ -158,7 +191,9 @@ export function CaptureForm({
   const [title, setTitle] = useState(start.title);
   const [content, setContent] = useState<JSONContent | null>(start.content);
   const [tagIds, setTagIds] = useState(start.tagIds);
-  const [items, setItems] = useState<TrayItem[]>([]);
+  // Edit: the entry's photos and voice notes, in their order, already on the server (task 4.21).
+  const [items, setItems] = useState<TrayItem[]>(() => editing?.media.map(uploadedItem) ?? []);
+  const [startOrder] = useState(() => items.map((i) => i.mediaId).join());
   const [removedMediaIds, setRemovedMediaIds] = useState<string[]>([]);
   // The soundtrack (D-35, task 4.15): a Spotify URI or null, sent on every save, since a PUT without it clears it.
   const [soundtrack, setSoundtrack] = useState<string | null>(start.soundtrack ?? null);
@@ -170,7 +205,10 @@ export function CaptureForm({
   });
 
   const [fieldErrors, setFieldErrors] = useState<FieldMessages>({});
-  const [message, setMessage] = useState<string | null>(null);
+  // A Loot Drop can't be edited (D-10): Edit isn't offered on one, but it may have been sealed elsewhere since.
+  const [message, setMessage] = useState<string | null>(
+    editing?.isLocked ? 'This entry is now a sealed Loot Drop, so it can’t be changed.' : null,
+  );
   const [fileMessages, setFileMessages] = useState<string[]>([]);
   // Task 4.13 (D-34): the day the photos just picked were taken, offered as the memory date until used or dismissed.
   const [suggestedDay, setSuggestedDay] = useState<IsoDate | null>(null);
@@ -193,6 +231,8 @@ export function CaptureForm({
   const kindOfDraft = restored?.kind ?? kind;
 
   const editor = useEntryEditor(start.content, setContent);
+  // Edit: the text as the editor first holds it, so a change and its undo compare equal (task 4.21).
+  const [startText] = useState(() => (editing ? JSON.stringify(editor.getJSON()) : null));
 
   // The caret in the text (task 4.20; DW-01, FT-10, BM-03): New entry, a reply and the letter are for writing, so
   // they open ready to type, at the end of a restored draft. A Diary page starts from its photo, so it keeps focus on
@@ -224,16 +264,30 @@ export function CaptureForm({
     caption !== null ||
     items.length > 0 ||
     recorder.state.status === 'recording';
-  const dirty =
-    recording ||
-    title.trim() !== '' ||
-    !isBlankDoc(content) ||
+  // A new entry is dirty once it holds anything; an edit, once it differs from the entry it opened (task 4.21), so
+  // Cancel asks first only when something would be lost (D-23).
+  const changedMedia =
     items.some((i) => i.status !== 'uploaded') ||
     removedMediaIds.length > 0 ||
-    tagIds.length > 0 ||
-    soundtrack !== null ||
-    templateId !== null ||
-    entryDate !== todayIn(zone);
+    items.map((i) => i.mediaId).join() !== startOrder;
+  const dirty = editing
+    ? recording ||
+      changedMedia ||
+      title !== start.title ||
+      (content !== start.content && JSON.stringify(content) !== startText) ||
+      tagIds.join() !== start.tagIds.join() ||
+      soundtrack !== (start.soundtrack ?? null) ||
+      templateId !== start.templateId ||
+      entryDate !== start.entryDate ||
+      kept.replyToEntryId !== (start.replyToEntryId ?? null)
+    : recording ||
+      title.trim() !== '' ||
+      !isBlankDoc(content) ||
+      changedMedia ||
+      tagIds.length > 0 ||
+      soundtrack !== null ||
+      templateId !== null ||
+      entryDate !== todayIn(zone);
 
   useEffect(() => onDirtyChange(dirty), [dirty, onDirtyChange]);
 
@@ -247,7 +301,7 @@ export function CaptureForm({
   // Save waits for this read: until it answers, `kept` is empty, and a PUT would clear the soundtrack and the reply
   // (D-26). A sealed entry keeps Save off for good (D-10). Review 2 fix, task 4.6.
   const [restore, setRestore] = useState<'reading' | 'done' | 'sealed'>(
-    restoredId === null ? 'done' : 'reading',
+    editing?.isLocked ? 'sealed' : restoredId === null ? 'done' : 'reading',
   );
   useEffect(() => {
     if (restoredId === null || restoring.current) return;
@@ -334,13 +388,15 @@ export function CaptureForm({
   const draftEnded = useRef(false);
   const endDraft = () => {
     draftEnded.current = true;
+    // Edit never wrote one, and the one stored is a new entry's (task 4.21).
+    if (editing) return;
     // Only this form's own draft (task 4.20 close-out): a seal waits for its refetches, so it can end after the user
     // discarded this capture and began another, whose draft is the one stored now and must stay.
     const stored = readDraft();
     if (!stored || stored.clientId === clientId) clearDraft();
   };
   useEffect(() => {
-    if (!open || draftEnded.current) return;
+    if (!open || draftEnded.current || editing) return;
     if ((!dirty && saved === null) || draftText === written.text) return;
     const id = setTimeout(() => {
       if (draftEnded.current) return;
@@ -350,7 +406,7 @@ export function CaptureForm({
       setDraftSavedAt(savedAt);
     }, 400);
     return () => clearTimeout(id);
-  }, [open, dirty, saved, draft, draftText, written]);
+  }, [open, dirty, saved, draft, draftText, written, editing]);
 
   // Object URLs hold the picked files in memory until they are revoked.
   const urls = useRef(new Set<string>());
@@ -527,7 +583,8 @@ export function CaptureForm({
       setRemovedMediaIds([]);
       const done = (sealed !== null || failed === 0) && entry !== null;
       // Marked before the cache can draw it, so the entry rises in once when the feed shows it (DESIGN.md §7).
-      if (done) markArriving(entry.id);
+      // An edited entry is already in its list: it doesn't rise in again (task 4.21).
+      if (done && !editing) markArriving(entry.id);
       if (sealed && entry) {
         // A seal goes through afterSeal, as useSeal's does: its first step, at once, overwrites any whole copy of this
         // entry that capture read back when it restored the draft, so the Loot Drop page never shows a sealed entry's
@@ -542,6 +599,10 @@ export function CaptureForm({
         // whole copy. Scheduled after that batch, this resolves once the feed has drawn the sealed card.
         await new Promise<void>((resolve) => notifyManager.schedule(resolve));
       } else {
+        // Task 4.21: the entry's page shows the server's answer at once; the lists read it again on their own.
+        if (editing && entry) queryClient.setQueryData(queryKeys.entry(entry.id), entry);
+        // A new date can move it into another week, and so into or out of an Era.
+        if (editing) void queryClient.invalidateQueries({ queryKey: queryKeys.eras() });
         // Task 4.20 (DW-12): a save no longer waits for the refetches (four took up to 2.5 s on a slow phone). Only a
         // backdated save waits for the weeks, because its toast's Go there opens one, which must show the new entry
         // (task 4.10); marking them stale is all that takes when no week page is open.
@@ -552,7 +613,7 @@ export function CaptureForm({
           queryClient.invalidateQueries({ queryKey: queryKeys.timelines() }),
         ]);
         const weeks = queryClient.invalidateQueries({ queryKey: queryKeys.weeks() });
-        if (done && backdated(entry)) await weeks;
+        if (done && toasted(entry)) await weeks;
       }
       void queryClient.invalidateQueries({ queryKey: queryKeys.tags() });
       // Task 4.16 (D-33): the Loot Drop lists its replies, so its page reads them again.
@@ -580,7 +641,7 @@ export function CaptureForm({
         announceSaved(entry);
         // The entry itself is the confirmation: it is brought into view, rises in and takes focus, and the shell's
         // live region says "Saved" (decision 12). A backdated save says so in its toast instead.
-        onDone({ land: entry.id, say: backdated(entry) ? undefined : 'Saved' });
+        onDone({ land: entry.id, say: toasted(entry) ? undefined : 'Saved' });
         return;
       }
       if (entry === null) {
@@ -627,7 +688,7 @@ export function CaptureForm({
    */
   const announceSaved = (entry: Entry, sealed: IsoDate | null = null) => {
     const week = weekOf(entry.entryDate);
-    const goThere = backdated(entry)
+    const goThere = toasted(entry)
       ? {
           action: {
             label: 'Go there',
@@ -639,7 +700,7 @@ export function CaptureForm({
       toast(`Sealed as a Loot Drop. Opens ${chipDay(sealed, zone)}.`, goThere);
       return;
     }
-    if (!backdated(entry)) return;
+    if (!toasted(entry)) return;
     toast(`Saved in the week of ${formatWeekRange(week.start, week.end)}`, goThere);
   };
 
@@ -651,6 +712,11 @@ export function CaptureForm({
   const finishing = useRef(false);
   const saveNow = async (sealDay: IsoDate | null) => {
     if (finishing.current || save.isPending) return;
+    // Edit with nothing changed: no PUT (it would only raise the version), just back to the entry (task 4.21).
+    if (editing && !dirty && !sealDay) {
+      onDone({ land: editing.id });
+      return;
+    }
     let tray = items;
     if (recording) {
       finishing.current = true;
@@ -672,6 +738,12 @@ export function CaptureForm({
     const thisWeek = weekOf(todayIn(zone));
     return !isWithin(entry.entryDate, thisWeek.start, thisWeek.end);
   };
+  /**
+   * Whether the save's toast names the entry's week. An edit says so only when a new date moved the entry to another
+   * week outside this one; editing last month's entry in place lands on it, like any save (task 4.21).
+   */
+  const toasted = (entry: Entry) =>
+    backdated(entry) && (!editing || entry.weeklyLogId !== editing.weeklyLogId);
 
   const loadLatest = useMutation({
     mutationFn: () =>
@@ -723,13 +795,15 @@ export function CaptureForm({
   const [confirmingLetter, setConfirmingLetter] = useState(false);
   const submitButton = useRef<HTMLButtonElement>(null);
 
-  const heading = letter
-    ? 'Letter to future you'
-    : kept.replyToEntryId
-      ? 'Reply to past you'
-      : kindOfDraft === 'page'
-        ? 'Diary page'
-        : 'New entry';
+  const heading = editing
+    ? 'Edit entry'
+    : letter
+      ? 'Letter to future you'
+      : kept.replyToEntryId
+        ? 'Reply to past you'
+        : kindOfDraft === 'page'
+          ? 'Diary page'
+          : 'New entry';
   const failedCount = items.filter((i) => i.status === 'failed').length;
 
   const writing = (
@@ -908,7 +982,7 @@ export function CaptureForm({
           <p className="text-center text-meta text-ink-2" aria-live="polite">
             {save.isPending
               ? 'Saving…'
-              : draftSavedAt && dirty
+              : draftSavedAt && dirty && !editing
                 ? draftLabel(draftSavedAt, zone)
                 : ''}
           </p>
@@ -947,6 +1021,9 @@ export function CaptureForm({
           <p role="alert" className="text-body">
             {message}
           </p>
+        )}
+        {editing && !editing.isLocked && !hasContent && (
+          <EmptiedEntry entryId={editing.id} onDeleted={() => onDone()} />
         )}
         {layout === 'dialog' ? (
           <div className="grid grid-cols-[1fr_20rem] gap-8">
@@ -1109,4 +1186,35 @@ function sentence(field: 'title' | 'entryDate', serverText: string): string {
   if (serverText.includes('after today')) return 'The memory date can’t be after today.';
   if (serverText.includes('1900')) return 'The memory date can’t be before 1900.';
   return 'Check the memory date.';
+}
+
+/**
+ * An edit that took out everything (D-23, F-09): no title, no text, no photo and no voice note. Save stays off, since
+ * an empty entry can't be saved, and the entry can be deleted instead, through the same question as everywhere
+ * (task 4.12). From the entry's own page, the Journal opens once it has gone.
+ */
+function EmptiedEntry({ entryId, onDeleted }: { entryId: string; onDeleted: () => void }) {
+  const [asking, setAsking] = useState(false);
+  const button = useRef<HTMLButtonElement>(null);
+  const navigate = useNavigate();
+  const { pathname } = useLocation();
+  return (
+    <div className="flex flex-col items-start gap-2">
+      <p className="text-body">Nothing is left in this entry. Delete it instead?</p>
+      <Button ref={button} onClick={() => setAsking(true)}>
+        Delete the entry
+      </Button>
+      <DeleteEntryDialog
+        entryId={entryId}
+        sealed={false}
+        open={asking}
+        onOpenChange={setAsking}
+        returnFocus={button}
+        onDeleted={() => {
+          onDeleted();
+          if (pathname === `/entries/${entryId}`) void navigate('/', { replace: true });
+        }}
+      />
+    </div>
+  );
 }

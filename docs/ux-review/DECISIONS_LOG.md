@@ -1054,3 +1054,160 @@ Decisions 59 to 63 come from your own feedback on 2026-12-04, after using the ap
 - A migration and an API change late in Phase 1, and the plan grows to eleven tasks.
 
 **To change it:** "Move 4.29 to after Phase 1", before it starts.
+
+---
+
+### 64. (task 4.21) Edit sits beside the entry view's heading
+**The question:** where does *Edit* go on the entry view? DESIGN.md §4 puts an inner screen's one quiet action in the phone's top bar; the task and the mockup say top right; task 4.27 builds the shell's top bar later.
+
+**What was chosen:** a quiet *Edit* button at the right of the heading row, in the page's column, as the page's one action (decision 59, the mockup). It preloads capture on pointer-enter or focus. DESIGN.md §4 and §6 now say it sits there until 4.27.
+
+**Pros**
+- It is where people look for it, at the top right.
+- It works at both widths without waiting for 4.27's shell work.
+
+**Cons**
+- On a phone it is about 140 px down, not in the 56 px top bar.
+
+**To change it:** "Put Edit in the phone's top bar" (can be folded into 4.27, which builds the back-link row).
+
+---
+
+### 65. (task 4.21) Delete entry goes last on the entry view
+**The question:** where does Delete go on the entry view, now that it must not be the only action under the text?
+
+**What was chosen:** last on the page, after the "where it lives" line and a hairline, as *Delete entry* with a bin icon. Still quiet, because the red styling and Undo are 4.23's (decision 61).
+
+**Pros**
+- It is no longer the lone action under the text, which is how it was pressed by accident.
+- It stays one tap away and is clearly named.
+
+**Cons**
+- It is not red until 4.23.
+
+**To change it:** "Put Delete in a ⋯ menu on the entry page."
+
+---
+
+### 66. (task 4.21) Edit starts from a fresh read of the entry
+**The question:** what does the Edit form start from: the cached entry, or a new read?
+
+**What was chosen:** a fresh read every time Edit opens (`refetchOnMount: 'always'`, no refetch on window focus). The form is built once from the first answer, so a later refetch never rebuilds it mid-edit.
+
+**Pros**
+- The `PUT` sends a current version, so *409 entry-stale* appears only when someone really saved elsewhere.
+- A later refetch never rebuilds the form mid-edit.
+
+**Cons**
+- One GET on every Edit, with an "Opening…" frame for a moment.
+- An Edit left open for over an hour shows broken tray thumbnails (presigned URLs last 60 minutes); noted as a follow-up.
+
+**To change it:** "Edit from the cached copy" (useQuery's default refetchOnMount).
+
+---
+
+### 67. (task 4.21) Save with nothing changed sends nothing
+**The question:** what does Save do in Edit when nothing changed?
+
+**What was chosen:** it sends no request, closes and puts focus on the entry.
+
+**Pros**
+- The version isn't raised for nothing, so no needless 409 elsewhere.
+
+**Cons**
+- None found.
+
+**To change it:** "Always send the PUT."
+
+---
+
+### 68. (task 4.21) An edit keeps no draft
+**The question:** should an edit keep a draft in local storage, like a new entry?
+
+**What was chosen:** no. An edit never writes a draft, and closing an edit never clears the New entry draft (D-23 has one draft, a new entry's).
+
+**Pros**
+- A half-written new entry survives an edit in between.
+
+**Cons**
+- Unsaved edits are lost if the tab crashes (the saved entry itself is safe).
+
+**To change it:** "Keep a draft for edits too" (needs a second draft slot).
+
+---
+
+### 69. (task 4.21) The "Saved in the week of …" toast only when an edit moves the entry
+**The question:** when does an edit show the backdated-save toast?
+
+**What was chosen:** only when a new date moved the entry to another week outside this one. Otherwise focus lands on the entry and the shell says "Saved".
+
+**Pros**
+- Editing an old entry in place doesn't raise a toast for nothing.
+- A moved entry gets *Go there*.
+
+**Cons**
+- None found.
+
+**To change it:** "Toast every edit of a past entry."
+
+---
+
+### 70. (task 4.21) Save reads the entry again after its photos change
+**The question:** the `PUT` answers before the media calls, so after an edit that added or removed photos the page showed the old ones. How should the page get the photos as they are now?
+
+**What was chosen:** `saveEntry` reads the entry again after a replace whose media calls changed anything, and that answer goes into the cache. A unit test covers it and was seen failing without the fix.
+
+**Pros**
+- The page shows the photos as they are now.
+- `saveEntry`'s result is true for every caller.
+
+**Cons**
+- One more GET on edits that touch media.
+
+**To change it:** have `saveEntry` return the `PUT` answer only, and let `CaptureForm` invalidate the entry query instead.
+
+---
+
+### 71. (task 4.21) Seal as Loot Drop from the ⋯ menu
+**The question:** how does sealing a saved entry from the feed's ⋯ menu work?
+
+**What was chosen:** the seal panel with its quick dates and the question that repeats the date, in its own lazy chunk owned by the feed entry (`SealFromMenu`). It closes only once the feed has drawn the sealed card; then focus goes to the card and the shell says "Sealed as a Loot Drop. Opens …". No toast. Unlike a seal from capture, the sealed card appears at once rather than fading in (a follow-up for 4.28).
+
+**Pros**
+- Nothing of the entry shows whole after the panel goes (D-10).
+- It stays out of the feed's first JavaScript (0.49 kB lazy chunk).
+
+**Cons**
+- No toast with *Go there*, unlike a seal from capture.
+
+**To change it:** "Add the seal toast to the menu's seal too."
+
+---
+
+### 72. (task 4.21) An edit that empties the entry offers Delete
+**The question:** what happens when an edit takes everything out of an entry?
+
+**What was chosen:** Save stays off, and the form says "Nothing is left in this entry. Delete it instead?" with *Delete the entry*, using the shared delete question. From the entry's own page, the Journal opens once the entry is gone.
+
+**Pros**
+- It follows F-09 and D-23: no empty entries.
+
+**Cons**
+- One more message inside the form.
+
+**To change it:** "Just keep Save off, no offer."
+
+---
+
+### 73. (task 4.21) An edited entry doesn't rise in again
+**The question:** after Save in Edit, does the entry play the rise-in a new entry gets?
+
+**What was chosen:** no. It takes focus where it is; only a new entry arrives (DESIGN.md §7). A component test was seen failing with the rule removed.
+
+**Pros**
+- Nothing moves for an entry that was there all along.
+
+**Cons**
+- None found.
+
+**To change it:** "Let an edited entry rise in like a new one."

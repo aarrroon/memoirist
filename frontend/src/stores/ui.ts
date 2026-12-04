@@ -12,6 +12,8 @@ export type CaptureKind = 'entry' | 'dump' | 'page' | 'letter';
 export interface OpenOptions {
   /** The opened Loot Drop a reply answers (task 4.16). */
   replyTo?: string;
+  /** The saved entry Edit opens capture on (task 4.21, F-09): capture reads it fresh and saves with a full PUT. */
+  edit?: string;
   /** The control that opened capture, which gets focus back when it closes without a save (task 4.20, UX-01). */
   opener?: HTMLElement | null;
 }
@@ -51,6 +53,11 @@ interface UiState {
    * open sheet is about is UI state, while the Loot Drop itself stays in the query cache.
    */
   replyTo: string | null;
+  /**
+   * The saved entry capture is editing (task 4.21, F-09), or null for a new one. Only its id, like `replyTo`: the
+   * entry itself is read into the query cache, and its values into the form's own state, never into this store.
+   */
+  editing: string | null;
   /** The button that opened capture (Write, *Write your first entry*, *Write the letter*, *Reply to past you*). */
   opener: HTMLElement | null;
   /**
@@ -90,6 +97,7 @@ interface UiState {
 export const useUiStore = create<UiState>()((set) => ({
   capture: null,
   replyTo: null,
+  editing: null,
   opener: null,
   captureShown: false,
   landing: null,
@@ -98,6 +106,7 @@ export const useUiStore = create<UiState>()((set) => ({
     set({
       capture: kind,
       replyTo: options?.replyTo ?? null,
+      editing: options?.edit ?? null,
       opener: options?.opener ?? null,
       captureShown: true,
       // A new capture outranks a landing still waiting for its entry.
@@ -107,6 +116,7 @@ export const useUiStore = create<UiState>()((set) => ({
     set((s) => ({
       capture: null,
       replyTo: null,
+      editing: null,
       landing: options?.land
         ? {
             id: options.land,

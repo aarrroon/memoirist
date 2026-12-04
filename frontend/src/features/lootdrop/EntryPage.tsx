@@ -1,10 +1,13 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
-import { ChevronRight, CornerUpLeft, PenLine } from 'lucide-react';
+import { Fragment, useEffect, useMemo, useRef, useState } from 'react';
+import { useQuery } from '@tanstack/react-query';
+import { ChevronRight, CornerUpLeft, PenLine, Trash2 } from 'lucide-react';
 import { Link, useNavigate, useParams } from 'react-router';
 import type { Entry } from '../../api/entries';
 import { useEntry, useMarkSeen, useReplies } from '../../api/lootDrops';
 import { ApiProblem, problemMessage } from '../../api/problem';
+import { templatesQuery } from '../../api/templates';
 import { useMe } from '../../api/users';
+import { useWeek } from '../../api/weeks';
 import { Page } from '../../components/Page';
 import { RichText } from '../../components/RichText';
 import { Swipe } from '../../components/Swipe';
@@ -14,19 +17,23 @@ import { VoiceNote } from '../../components/VoiceNote';
 import { entryDisplayTitle } from '../../lib/displayTitle';
 import { isPicture } from '../../lib/media';
 import { hasText } from '../../lib/tiptap';
-import { formatDay, formatShortDay, openedLabel } from '../../lib/time';
+import { formatDay, formatShortDay, formatWeekRange, openedLabel } from '../../lib/time';
 import { useNow } from '../../lib/useNow';
 import { useUiStore } from '../../stores/ui';
+import { preloadCapture } from '../capture/preload';
 import { DeleteEntryDialog } from '../deleted/DeleteEntryDialog';
+import { DateUnknownBadge } from '../feed/DateUnknownBadge';
 import { SoundtrackPlayer } from '../music/SoundtrackPlayer';
 import { LootDropPage } from './LootDropPage';
 import { useUnlockWatch } from './useUnlockWatch';
 
 // /entries/:entryId (task 4.8, DESIGN.md §6). While the entry is a sealed Loot Drop this is the Loot Drop page; once
 // it has opened it is the opened Loot Drop (DESIGN.md §4), and opening it here marks it seen, which takes it out of
-// the feed's Opened row (D-10). An entry that was never sealed is shown plainly with the same parts; the full entry
-// view (photos shown whole, Edit) is not a Sprint 4 task yet. Task 4.16 (D-33): an opened Loot Drop offers *Reply to
-// past you* as the page's one primary button and lists its replies; a reply says which Loot Drop it answers.
+// the feed's Opened row (D-10). An entry that was never sealed is shown plainly with the same parts. Task 4.21 (F-09,
+// decision 59): *Edit* is the page's one quiet action at the top right, beside the heading; the foot says where the
+// entry lives; and Delete waits at the very end, below a hairline, no longer the only action under the text.
+// Task 4.16 (D-33): an opened Loot Drop offers *Reply to past you* as the page's one primary button and lists its
+// replies; a reply says which Loot Drop it answers.
 export function EntryPage() {
   const { entryId = '' } = useParams();
   const entry = useEntry(entryId);
@@ -72,7 +79,7 @@ export function EntryPage() {
   if (entry.data.isLocked) {
     return <LootDropPage entry={entry.data} zone={zone} birthday={me.data.birthday} now={now} />;
   }
-  return <OpenEntry entry={entry.data} zone={zone} now={now} />;
+  return <OpenEntry key={entry.data.id} entry={entry.data} zone={zone} now={now} />;
 }
 
 /** An entry that can be read: an opened Loot Drop with its whole trail lit, or an ordinary entry. */
@@ -92,12 +99,39 @@ function OpenEntry({ entry, zone, now }: { entry: Entry; zone: string; now: Date
     mutate(entry.id);
   }, [opened, entry.id, mutate]);
 
+  // After Edit's Save (task 4.21): capture names this entry to land on, as the feed's card does after a save. Here it
+  // is already on screen, so once the sheet has gone the heading takes focus, with no jump (DESIGN.md §7).
+  const heading = useRef<HTMLHeadingElement>(null);
+  const landing = useUiStore((s) => s.landing?.id === entry.id && !s.captureShown);
+  useEffect(() => {
+    if (!landing) return;
+    useUiStore.getState().clearLanding();
+    heading.current?.focus({ preventScroll: true });
+  }, [landing]);
+
   const photos = entry.media.filter(isPicture);
   const notes = entry.media.filter((media) => !isPicture(media));
+  // Decision 16 (REVIEW #3): an untitled entry is named by its date, said once, as the heading.
   const title = entry.title ?? formatDay(entry.entryDate, { year: true });
 
   return (
-    <Page title={title}>
+    <Page
+      title={title}
+      headingRef={heading}
+      action={
+        // Capture opens from state, so the button is handed over as its opener: Cancel brings focus back here
+        // (task 4.20). Its code starts loading as a pointer or the keyboard reaches the button (MO-03).
+        <Button
+          variant="quiet"
+          className="-mr-3 shrink-0 self-start"
+          onPointerEnter={preloadCapture}
+          onFocus={preloadCapture}
+          onClick={(event) => openCapture('entry', { edit: entry.id, opener: event.currentTarget })}
+        >
+          Edit
+        </Button>
+      }
+    >
       <div className="order-first flex flex-col gap-2">
         {opened && entry.unlockDate && (
           <>
@@ -114,11 +148,13 @@ function OpenEntry({ entry, zone, now }: { entry: Entry; zone: string; now: Date
             </p>
           </>
         )}
-        {!opened && (
+        {!opened && entry.title && (
           <p className="text-small font-strong">{formatDay(entry.entryDate, { year: true })}</p>
         )}
         {entry.replyToEntryId && <AnswersLink entryId={entry.replyToEntryId} />}
       </div>
+      {/* A photo dump's undated photos (D-34, UX-11): the same badge and date picker as on the feed's card. */}
+      {entry.dateUnknown && <DateUnknownBadge entry={entry} zone={zone} />}
       {photos.length > 0 && (
         <Swipe photos={photos} eagerPhotoId={photos[0]?.id ?? null} size="original" />
       )}
@@ -148,31 +184,36 @@ function OpenEntry({ entry, zone, now }: { entry: Entry; zone: string; now: Date
           ))}
         </ul>
       )}
+      <WhereItLives entry={entry} />
       {opened && entry.replyIds.length > 0 && <Replies ids={entry.replyIds} />}
-      {/* Task 4.12 (F-09): Delete asks first, then the entry waits in Recently deleted for 30 days (D-30). Quiet, as
-          on the Loot Drop page; Edit joins it when a task builds the edit view. Task 4.16 (D-33, DESIGN.md §4 Opened
-          Loot Drop): an opened Loot Drop leads with Reply to past you, the page's one primary button. */}
-      <div className="flex flex-wrap items-center gap-4">
-        {opened && (
-          // Capture opens from state, not from a Trigger, so the button is handed over as its opener: focus comes
-          // back to it when the reply sheet closes without a save (DESIGN.md §8; task 4.16, then 4.20's opener).
-          <Button
-            variant="primary"
-            onClick={(event) =>
-              openCapture('entry', { replyTo: entry.id, opener: event.currentTarget })
-            }
-          >
-            <PenLine size={20} aria-hidden />
-            Reply to past you
-          </Button>
-        )}
+      {/* Task 4.16 (D-33, DESIGN.md §4 Opened Loot Drop): an opened Loot Drop leads with Reply to past you, the page's
+          one primary button. Capture opens from state, not from a Trigger, so the button is handed over as its opener:
+          focus comes back to it when the reply sheet closes without a save (DESIGN.md §8; task 4.16, then 4.20). */}
+      {opened && (
+        <Button
+          variant="primary"
+          className="self-start"
+          onClick={(event) =>
+            openCapture('entry', { replyTo: entry.id, opener: event.currentTarget })
+          }
+        >
+          <PenLine size={20} aria-hidden />
+          Reply to past you
+        </Button>
+      )}
+      {/* Task 4.12 (F-09): Delete asks first, then the entry waits in Recently deleted for 30 days (D-30). Task 4.21
+          (decision 59): it was the only action under the text, and was pressed by mistake while looking for Edit.
+          Now Edit is at the top, and Delete is last on the page, after a hairline. Its danger colour and Undo are
+          task 4.23's. */}
+      <div className="border-t border-line pt-4">
         <Button
           ref={deleteButton}
           variant="quiet"
-          className={opened ? undefined : '-ml-3'}
+          className="-ml-3"
           onClick={() => setDeleting(true)}
         >
-          Delete
+          <Trash2 size={20} aria-hidden />
+          Delete entry
         </Button>
       </div>
       <DeleteEntryDialog
@@ -184,6 +225,53 @@ function OpenEntry({ entry, zone, now }: { entry: Entry; zone: string; now: Date
         onDeleted={() => void navigate('/', { replace: true })}
       />
     </Page>
+  );
+}
+
+/**
+ * Where the entry lives (DESIGN.md §6 Entry, REVIEW #3, task 4.21): "In the week of 16–22 November, part of New job
+ * and Uni Days. Written from the Trip day template.", each name a link. The week comes from the entry's weeklyLogId,
+ * its Eras from GET /weekly-logs/{id}, and the template from the user's templates. The line keeps its space while
+ * they load, and says nothing it can't read (a template deleted since is left out, D-06).
+ */
+function WhereItLives({ entry }: { entry: Entry }) {
+  const week = useWeek(entry.weeklyLogId);
+  const templates = useQuery({ ...templatesQuery(), enabled: entry.templateId !== null });
+  const template = templates.data?.find((t) => t.id === entry.templateId) ?? null;
+  const link = 'font-strong text-accent';
+  if (week.isError) return null;
+  return (
+    <p className="min-h-6 text-small text-ink-2">
+      {week.data && (
+        <>
+          In{' '}
+          <Link to={`/weeks/${week.data.id}`} className={link}>
+            {week.data.title ??
+              `the week of ${formatWeekRange(week.data.startDate, week.data.endDate)}`}
+          </Link>
+          {week.data.eras.length > 0 && ', part of '}
+          {week.data.eras.map((era, index) => (
+            <Fragment key={era.id}>
+              {index > 0 && (index === week.data.eras.length - 1 ? ' and ' : ', ')}
+              <Link to={`/eras/${era.id}`} className={link}>
+                {era.title}
+              </Link>
+            </Fragment>
+          ))}
+          .
+        </>
+      )}
+      {week.data && template && (
+        <>
+          {' '}
+          Written from the{' '}
+          <Link to="/templates" className={link}>
+            {template.name}
+          </Link>{' '}
+          template.
+        </>
+      )}
+    </p>
   );
 }
 

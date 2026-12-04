@@ -1,5 +1,14 @@
-import type { Page } from '@playwright/test';
-import { drawJpeg, expect, openCapture, test, uniqueCaption, type Journal } from './fixtures';
+import type { APIRequestContext, Page } from '@playwright/test';
+import {
+  DEV_USER,
+  DEV_USER_HEADER,
+  drawJpeg,
+  expect,
+  openCapture,
+  test,
+  uniqueCaption,
+  type Journal,
+} from './fixtures';
 
 // Motion (task 4.19, D-44, DESIGN.md §7), in a real browser: jsdom has no CSS animations to watch. Every frame, a
 // script in the page writes down each animation it meets (CSS animations, CSS transitions and element.animate alike)
@@ -316,6 +325,50 @@ async function openAndClosePageDialogs(page: Page) {
   return seen;
 }
 
+/**
+ * Task 4.21: a feed entry's more-actions menu, Edit's capture (the same sheet, or dialog on a laptop, now opened on a
+ * saved entry) closed unchanged, and the menu's seal panel closed with Escape. The entry is made through the API for
+ * the journal fixture to erase; nothing is saved or sealed.
+ */
+async function editAndSealFromMenu(page: Page, request: APIRequestContext, journal: Journal) {
+  const id = crypto.randomUUID();
+  const text = uniqueCaption('Motion edit');
+  const made = await request.post('/api/v1/entries', {
+    headers: { [DEV_USER_HEADER]: DEV_USER },
+    data: {
+      id,
+      contentJson: {
+        type: 'doc',
+        content: [{ type: 'paragraph', content: [{ type: 'text', text }] }],
+      },
+    },
+  });
+  expect(made.status()).toBe(201);
+  journal.created.push(id);
+
+  await page.goto('/');
+  const more = page.getByRole('button', { name: `More actions for ${text}` });
+  await more.click();
+  await expect(page.getByRole('menu')).toBeVisible();
+  await page.waitForTimeout(400);
+  await page.getByRole('menuitem', { name: 'Edit' }).click();
+  const sheet = page.getByRole('dialog', { name: 'Edit entry' });
+  await expect(sheet.getByRole('textbox', { name: 'Entry text' })).toBeFocused();
+  await page.waitForTimeout(400);
+  await page.keyboard.press('Escape');
+  await expect(sheet).toBeHidden();
+  await page.waitForTimeout(400);
+
+  await more.click();
+  await page.getByRole('menuitem', { name: 'Seal as Loot Drop' }).click();
+  const panel = page.getByRole('dialog', { name: 'Seal as Loot Drop' });
+  await expect(panel).toBeVisible();
+  await page.waitForTimeout(400);
+  await page.keyboard.press('Escape');
+  await expect(panel).toBeHidden();
+  await page.waitForTimeout(400);
+}
+
 test.beforeEach(async ({ page }) => {
   await page.addInitScript(watchMotion);
 });
@@ -338,6 +391,21 @@ test.describe('with reduced motion', () => {
         new Set(samples).size,
         `${name} stayed in one place: ${[...new Set(samples)].join(' ; ')}`,
       ).toBe(1);
+    }
+  });
+
+  // Task 4.21: the same menus, sheet and panel, opened from an entry's ⋯ on a saved entry.
+  test('the entry menu, Edit’s capture and the menu’s seal panel appear and go without moving', async ({
+    page,
+    request,
+    journal,
+  }) => {
+    await editAndSealFromMenu(page, request, journal);
+    const { animations, transforms } = await motionSeen(page);
+    expect(animations.filter(moves).filter((seen) => seen.end > 1)).toEqual([]);
+    expect(Object.keys(transforms).length).toBeGreaterThanOrEqual(3);
+    for (const [name, samples] of Object.entries(transforms)) {
+      expect(new Set(samples).size, `${name} stayed in one place`).toBe(1);
     }
   });
 
@@ -438,6 +506,22 @@ test.describe('without reduced motion', () => {
 
     const long = animations.filter((seen) => seen.name !== 'twinkle' && seen.end > 300);
     expect(long).toEqual([]);
+  });
+
+  test('the entry menu, Edit’s capture and the menu’s seal panel move on the tokens, within 300 ms', async ({
+    page,
+    request,
+    journal,
+  }, testInfo) => {
+    await editAndSealFromMenu(page, request, journal);
+    const { animations } = await motionSeen(page);
+    const names = new Set(animations.map((seen) => seen.name));
+    for (const name of ['menu-in', 'fade-in', 'fade-out']) expect(names).toContain(name);
+    // The seal panel slides on a phone and rises on a laptop (design.md §10), as from capture (task 4.19).
+    const phone = testInfo.project.name === 'phone';
+    for (const name of phone ? ['panel-in', 'panel-out'] : ['rise-in'])
+      expect(names).toContain(name);
+    expect(animations.filter((seen) => seen.name !== 'twinkle' && seen.end > 300)).toEqual([]);
   });
 
   // Task 4.20 (DESIGN.md §7, "Save from capture"): the sheet slides down (the dialog fades out on a laptop), and only

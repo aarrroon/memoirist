@@ -1,4 +1,4 @@
-import { useMutation, useQueryClient } from '@tanstack/react-query';
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { api } from './client';
 import { unwrap } from './problem';
 import { queryKeys } from './queryKeys';
@@ -32,6 +32,23 @@ export async function getEntry(id: string, signal?: AbortSignal): Promise<Entry>
   return unwrap(
     await api.GET('/api/v1/entries/{entryId}', { params: { path: { entryId: id } }, signal }),
   );
+}
+
+/**
+ * The entry Edit opens (task 4.21, F-09), read again from the server however fresh the cache looks: the form starts
+ * from it and its PUT sends this `version`, so a copy from half an hour ago would only meet 409 entry-stale (D-23).
+ * `ready` is true once that read has answered, with the entry or with an error. It shares the entry's cache key, so
+ * the entry's page shows the same answer. A window coming back into focus doesn't read it again under the form.
+ */
+export function useEntryToEdit(entryId: string | null) {
+  const query = useQuery({
+    queryKey: queryKeys.entry(entryId ?? ''),
+    queryFn: ({ signal }) => getEntry(entryId ?? '', signal),
+    enabled: entryId !== null,
+    refetchOnMount: 'always',
+    refetchOnWindowFocus: false,
+  });
+  return { ...query, ready: query.isFetchedAfterMount && !query.isFetching };
 }
 
 /** DELETE /entries/{id}. An entry with no title, caption or media is erased at once (D-23, D-30). */
