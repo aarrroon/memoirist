@@ -1,4 +1,10 @@
-import { expect, test as base, type Page, type Response } from '@playwright/test';
+import {
+  expect,
+  test as base,
+  type APIRequestContext,
+  type Page,
+  type Response,
+} from '@playwright/test';
 
 // Shared pieces of the smoke tests (task 4.17).
 //
@@ -100,4 +106,40 @@ export async function drawJpeg(page: Page): Promise<Buffer> {
     return canvas.toDataURL('image/jpeg', 0.9);
   });
   return Buffer.from(dataUrl.slice(dataUrl.indexOf(',') + 1), 'base64');
+}
+
+/** Today's date in the dev user's zone (Australia/Melbourne, users.timezone), as the server counts "today". */
+export function todayInMelbourne(): string {
+  return new Intl.DateTimeFormat('en-CA', { timeZone: 'Australia/Melbourne' }).format(new Date());
+}
+
+/**
+ * Makes two memories for *On this day* (task 4.22): entries on today's day and month, one and four years back, made
+ * through the API and handed to the journal fixture to erase. The dev journal's sample content rarely has one on the
+ * day the tests run. Returns them newest first, as GET /entries/on-this-day lists them.
+ */
+export async function makeMemories(
+  request: APIRequestContext,
+  journal: Journal,
+): Promise<{ id: string; title: string; years: number }[]> {
+  const [year, month, day] = todayInMelbourne().split('-').map(Number) as [number, number, number];
+  const pad = (n: number) => String(n).padStart(2, '0');
+  const memories = [
+    { title: uniqueCaption('Memory one year'), years: 1 },
+    { title: uniqueCaption('Memory four years'), years: 4 },
+  ];
+  const made: { id: string; title: string; years: number }[] = [];
+  for (const memory of memories) {
+    const id = crypto.randomUUID();
+    // 29 February has no anniversary in most years: the test then runs on 28 February's memories.
+    const date = `${year - memory.years}-${pad(month)}-${pad(month === 2 && day === 29 ? 28 : day)}`;
+    const response = await request.post('/api/v1/entries', {
+      headers: { [DEV_USER_HEADER]: DEV_USER },
+      data: { id, entryDate: date, title: memory.title },
+    });
+    expect(response.status(), `POST a memory dated ${date}`).toBe(201);
+    journal.created.push(id);
+    made.push({ id, ...memory });
+  }
+  return made;
 }

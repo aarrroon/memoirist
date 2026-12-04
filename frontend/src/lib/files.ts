@@ -70,22 +70,56 @@ export async function shrinkPhoto(file: File, purpose: PicturePurpose = 'PHOTO')
 // screen copy and sends them in the same request; the server keeps them on the photo's own row. Making them here
 // needs no image library on the server (the JDK can't read WebP) and keeps the work off Phase 2's small host.
 
-/** The longest side of each copy, in pixels (D-43). */
-export const COPY_SIZES = { thumbnail: 480, screen: 1600 } as const;
-export type CopySize = keyof typeof COPY_SIZES;
+/**
+ * The box each copy fits inside, in pixels (D-43). The thumbnail is 480 px on its longest side, whatever its shape.
+ * The screen copy fits inside 1000 × 1250 (task 4.22, decision 17): the feed draws a photo 504 px wide on a laptop at
+ * 1x, so 1000 px is the widest copy that stays within 2x of it, and 1250 px is the 4:5 frame (the tallest the swipe
+ * draws, DESIGN.md §4 Swipe) at that width. Copies stored before stay as they are.
+ */
+export const COPY_BOXES = {
+  thumbnail: { width: 480, height: 480 },
+  screen: { width: 1000, height: 1250 },
+} as const;
+export type CopySize = keyof typeof COPY_BOXES;
 
 /** The copies that travel with one upload; a size the photo already fits in is left out. */
 export type PhotoCopies = Partial<Record<CopySize, File>>;
 
+// TODO(human) PRACTICE: Write fitInside(width, height, box): the longest side, in whole pixels, of the copy that keeps
+//   the photo's shape and fits inside `box` (both sides at most the box's), or null when no copy is needed: the photo
+//   already fits, or its size can't be read (0, a negative number, NaN or Infinity from a broken file).
+//   browser-image-compression takes only `maxWidthOrHeight`, so the answer is what makeCopies passes to it.
+// Hint: one scale for both sides, the smaller of box.width / width and box.height / height, never above 1 (a copy
+//   never grows). Check: 4000 × 3000 in 1000 × 1250 is 1000 (1000 × 750); 3000 × 4000 is 1250 (937 × 1250); 800 ×
+//   600 is null. The side that holds the box lands on it exactly; scale the other one and round it down, multiplying
+//   before dividing, so floating point can't turn 1250 into 1249.9999 (or a side one pixel past the box).
+// ┌── ANSWER ▼ (delete or fold this block, write your own, then compare) ──
+export function fitInside(
+  width: number,
+  height: number,
+  box: { width: number; height: number },
+): number | null {
+  if (![width, height].every((side) => Number.isFinite(side) && side > 0)) return null;
+  const byWidth = box.width / width;
+  const byHeight = box.height / height;
+  if (byWidth >= 1 && byHeight >= 1) return null;
+  const [copyWidth, copyHeight] =
+    byWidth <= byHeight
+      ? [box.width, Math.floor((height * box.width) / width)]
+      : [Math.floor((width * box.height) / height), box.height];
+  return Math.max(copyWidth, copyHeight);
+}
+// └── END ANSWER ▲ ──
+
 /**
- * The copies a picture of this size needs: one for each size its longest side is bigger than. A photo no bigger than a
- * copy gets no copy of that size (D-43), and a size that can't be read (0, NaN, from a broken file) gets none, so the
- * screens fall back to the original.
+ * The copies a picture of this size needs: one for each box it doesn't already fit inside. A photo that fits gets no
+ * copy of that size (D-43), and a size that can't be read (0, NaN, from a broken file) gets none, so the screens fall
+ * back to the original.
  */
 export function copiesNeeded(width: number, height: number): CopySize[] {
-  const longest = Math.max(width, height);
-  if (!Number.isFinite(longest) || longest <= 0) return [];
-  return (Object.keys(COPY_SIZES) as CopySize[]).filter((size) => longest > COPY_SIZES[size]);
+  return (Object.keys(COPY_BOXES) as CopySize[]).filter(
+    (size) => fitInside(width, height, COPY_BOXES[size]) !== null,
+  );
 }
 
 /** A WebP stays WebP; anything else becomes JPEG (D-43): a PNG photo's copy would be several times bigger as PNG. */
@@ -116,9 +150,11 @@ export async function makeCopies(file: File): Promise<PhotoCopies> {
   const base = file.name.replace(/\.[^.]*$/, '');
   const copies: PhotoCopies = {};
   for (const name of copiesNeeded(size.width, size.height)) {
+    const longest = fitInside(size.width, size.height, COPY_BOXES[name]);
+    if (longest === null) continue;
     try {
       const copy = await imageCompression(file, {
-        maxWidthOrHeight: COPY_SIZES[name],
+        maxWidthOrHeight: longest,
         initialQuality: 0.82,
         fileType: type,
         // On the page's own thread: the library's worker loads its script from cdn.jsdelivr.net, and the app calls

@@ -55,7 +55,7 @@ export function TimelinePage() {
       {/* Task 4.12 (F-18): Recently deleted is reached from You and from here, a row with a chevron at the foot. */}
       <Link
         to="/recently-deleted"
-        className="flex min-h-14 items-center gap-4 border-b border-line text-body"
+        className="hover-row flex min-h-14 items-center gap-4 border-b border-line text-body"
       >
         <Trash2 size={20} aria-hidden className="shrink-0 text-ink-2" />
         <span className="flex-1">Recently deleted</span>
@@ -247,7 +247,11 @@ function EntryRow({ row }: { row: TimelineRow }) {
     .join(', ');
   const hasSecondLine = photos > 0 || voiceNotes > 0 || tags !== '';
   return (
-    <Link to={`/entries/${row.id}`} aria-label={label} className="flex min-h-14 gap-4 py-3">
+    <Link
+      to={`/entries/${row.id}`}
+      aria-label={label}
+      className="hover-row flex min-h-14 gap-4 py-3"
+    >
       <RowDate day={row.entryDate} />
       <span className="flex min-w-0 flex-1 flex-col">
         <span className="line-clamp-2 text-body">{title}</span>
@@ -292,7 +296,7 @@ function SealedRow({
       aria-label={['Loot Drop', formatDay(row.entryDate, { year: true }), opens]
         .filter(Boolean)
         .join(', ')}
-      className="flex min-h-14 gap-4 py-3"
+      className="hover-row flex min-h-14 gap-4 py-3"
     >
       <RowDate day={row.entryDate} />
       <span className="flex min-w-0 flex-1 flex-col">

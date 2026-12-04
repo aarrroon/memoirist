@@ -156,7 +156,7 @@ function WeekRow({ week }: { week: EraWeek }) {
     <Link
       to={`/weeks/${week.id}`}
       aria-label={`${name}, ${count}`}
-      className="flex min-h-14 items-center gap-2 text-body"
+      className="hover-row flex min-h-14 items-center gap-2 text-body"
     >
       <span className="min-w-0">{name}</span>
       <span aria-hidden className="h-0 min-w-4 flex-1 border-b-2 border-dotted border-control" />

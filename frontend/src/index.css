@@ -256,6 +256,19 @@
     outline-offset: 2px;
   }
 
+  /* The hand pointer on everything tappable (task 4.22, decision 60). Tailwind 4's Preflight gives buttons the arrow
+     (`cursor: default`), and its upgrade guide restores the hand with a base rule like this one; this list adds the
+     other roles a tap can land on. Something disabled keeps the arrow. In @layer base, so a component's own
+     `cursor-*` class still wins. No custom cursor: it lags, hides where a click lands and overrides the person's own
+     pointer settings. */
+  :is(button, [role='button'], [role='tab'], summary):not(:disabled, [aria-disabled='true']),
+  a[href],
+  :is([role='menuitem'], [role='menuitemradio'], [role='menuitemcheckbox']):not([data-disabled]),
+  label:has(input:is([type='radio'], [type='checkbox']):not(:disabled)),
+  input:is([type='radio'], [type='checkbox']):not(:disabled) {
+    cursor: pointer;
+  }
+
   /* menu-in starts 4 px toward the button that opened the menu or popover. Radix puts the side it opened on in
      data-side, and changes it when the menu flips to fit the screen, so the motion always points at the button. */
   [data-side='top'] {
@@ -276,6 +289,57 @@
    component holds an arbitrary grid value (design.md Tokens, D-40). Use it as `lg:feed-grid`. */
 @utility feed-grid {
   grid-template-columns: 6rem minmax(0, 1fr);
+}
+
+/* A link row's hover (task 4.22, decision 60, DESIGN.md §4 Controls): a `--surface` fill, `sm` corners, reaching 12 px
+   past each side of the row so its text doesn't touch the fill's edge. The fill is a see-through ::before behind the
+   row's content (`isolation` keeps it above the page), so nothing moves and no row needs other margins or padding.
+   It appears only where a pointer can hover, like Tailwind's `hover:`, so a tap on a phone leaves nothing behind, and
+   it fades in `quick`. A row is still a row without it: its chevron says it opens something (design.md §8). */
+@utility hover-row {
+  position: relative;
+  isolation: isolate;
+  &::before {
+    content: '';
+    position: absolute;
+    inset-block: 0;
+    inset-inline: -0.75rem;
+    z-index: -1;
+    border-radius: var(--radius-sm);
+    transition: background-color var(--duration-quick) var(--ease-out);
+  }
+  @media (hover: hover) {
+    &:hover::before {
+      background-color: var(--surface);
+    }
+  }
+}
+
+/* A list that opens in place under the row that was pressed (task 4.22, DESIGN.md §7 "On this day opens or
+   closes", MO-13): the grid's one row grows from 0fr to its full height in `base` as the list fades in, and shrinks
+   in `quick` as it fades out, so leaving is quicker. It is the one animated layout DESIGN.md §7 allows, straight after
+   the user's own tap. Mark it open with `data-open`. Its one child clips what hasn't grown yet; that child reaches
+   12 px past each side (and pads it back), so a row's hover fill and focus ring aren't clipped. The reduced-motion
+   rule below makes it open and close at once. */
+@utility opens-in-place {
+  display: grid;
+  grid-template-rows: 0fr;
+  opacity: 0;
+  transition:
+    grid-template-rows var(--duration-quick) var(--ease-in),
+    opacity var(--duration-quick) var(--ease-in);
+  & > * {
+    min-height: 0;
+    overflow: hidden;
+    margin-inline: -0.75rem;
+    padding-inline: 0.75rem;
+  }
+  &[data-open] {
+    grid-template-rows: 1fr;
+    opacity: 1;
+    transition-duration: var(--duration-base);
+    transition-timing-function: var(--ease-out);
+  }
 }
 
 /* The star twinkles about its own centre (task 4.8): a <use> in an SVG scales from the drawing's corner unless its

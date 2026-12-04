@@ -27,6 +27,7 @@ Five reviewers (a senior UX designer, a first-time user, a daily writer on a pho
 | 4.19 Motion foundation | done | Sprint 4.19: Add the motion tokens, motion.ts and the JS budget check | Motion tokens in `index.css`, `lib/motion.ts` and `lib/dialog.ts`; menus, dialogs and the seal panel arrive and fade out on them; Vaul, Sonner, dnd-kit and the swipe's glide retimed (about 810 ms to 250 ms); toasts in Instrument Sans; `npm run budget` in CI (195.25 of 200 kB); `e2e/motion.spec.ts` proves reduced motion moves nothing and everything ends within 300 ms | [4.19](build-journal/sprint-4/4.19-motion-foundation.md) |
 | 4.20 Capture: a quick line, and nothing lost | done | Sprint 4.20: Open capture ready to type and keep focus and recordings | New entry opens with the caret in the text (the Write menu preloads capture; an empty frame shows if it hasn't arrived); Save or Seal it while recording keeps the voice note; a save closes at once (a seal waits for its refetches, D-10); the saved entry is brought into view, rises in once and takes focus, and "Saved" is announced; focus never falls to `<body>` after any close; the sheet slides and the dialog fades out; a restored draft keeps its time; `@axe-core/playwright` in F-02 (new) and F-03 | [4.20](build-journal/sprint-4/4.20-capture-quick-line.md) |
 | 4.21 Edit an entry, and seal a saved one | done | Sprint 4.21: Edit entries and seal from the menu | *Edit* beside the entry view's heading and in the feed's ⋯ menu opens capture as "Edit entry" from a fresh read and saves a full-replace `PUT` (a 409 keeps the text); ⋯ also offers *Seal as Loot Drop*; the entry view says an untitled entry's date once, links its week, Eras and template, shows *Date unknown, fix it*, and puts *Delete entry* last; a real bug fixed (the page missed photos added in an edit); F-09 Playwright spec (budget 197.70 of 200 kB) | [4.21](build-journal/sprint-4/4.21-edit-entry.md) |
+| 4.22 The feed: open an entry, and lighter photos | done | Sprint 4.22: Open entries from the feed, lighter photos, hover states | Every feed entry links to its page (title, display title or caption), a tapped photo opens there while a swipe doesn't, the first letter stays until written or skipped, screen copies fit 1000 × 1250 (images pass the audit), *On this day* stays open and leads from memory to memory, and the hand pointer and token hover states on the laptop; F-08 and `hover.spec.ts` (budget 198.50 of 200 kB) | [4.22](build-journal/sprint-4/4.22-feed-open-entry.md) |
 
 ### UX Usage
 | Time (Melbourne) | 5-hour used | Weekly used | Decision |
@@ -64,6 +65,13 @@ Five reviewers (a senior UX designer, a first-time user, a daily writer on a pho
 | 2026-12-04 19:29 | 0% | 54% | Check-in: the 5-hour window ran out during 4.21's build; the builder restarted by itself at 19:28 and carries on from its work in the tree. Nothing to resume |
 | 2026-12-04 19:51 | 18% | 56% | Check-in: 4.21's builder is running; nothing to do |
 | 2026-12-04 20:21 | 30% | 58% | Check-in: 4.21's builder is running; nothing to do |
+| 2026-12-04 20:45 | 30% | 58% | 4.21 done (`99a3c05`; 3 agents, 0.94 M subagent tokens, one 5-hour pause). Start 4.22 (run `wf_ba4a12e1-3a0`) |
+| 2026-12-04 20:51 | 59% | 62% | Check-in: 4.22's builder is running; nothing to do. At about 8 to 10% of the week per task, the 90% stop (this window resets 2026-12-10 05:59) leaves room for about three more tasks after 4.22 |
+| 2026-12-04 21:44 | 61% | 62% | Check-in: 4.22's builder is running (slowly: likely long test runs); nothing to do |
+| 2026-12-04 22:05 | 78% | 64% | Check-in: 4.22's builder is running; nothing to do |
+| 2026-12-04 22:21 | 87% | 65% | Check-in: 4.22's builder is running; nothing to do. The 5-hour window resets 00:19 |
+| 2026-12-05 00:21 | 3% | 67% | Check-in: the 5-hour window ran out during 4.22's build; the builder restarted by itself at 00:20 and carries on. Nothing to resume |
+| 2026-12-05 00:51 | 27% | 71% | Check-in: 4.22 is built, its review passed without blockers, and the close-out is running; nothing to do |
 
 ### UX Assumptions
 | # | Task | From | Assumption |
@@ -87,6 +95,11 @@ Five reviewers (a senior UX designer, a first-time user, a daily writer on a pho
 | 17 | 4.21 | CLAUDE.md step 6 (`audit.mjs` takes a URL) | Capture in edit mode has no URL, so it was checked with axe inside F-09 (phone and laptop) and by screenshot in light and dark; its look is New entry's, audited in 4.20 |
 | 18 | 4.21 | The run's sample-content rule | The date-unknown audit used dev entry `4140a000-0000-4000-8000-000000000003` ("Guessed date"), left by an earlier task; the after screenshots use sample content only, and every entry the checks made was erased |
 | 19 | 4.21 | 4.19's assumption 5 | The two clips come from `vite preview` on :4173 |
+| 20 | 4.22 | SPRINT_PLAN 4.22 (Embla's `clickAllowed()`) | Embla 8.6.0 has no `clickAllowed()` (that was v7). Its capture-phase click listener already stops the click that ends a drag, so a plain `onClick` opens only on a real tap; `Swipe.test.tsx` guards it |
+| 21 | 4.22 | DESIGN.md (silent) | With the Opened row sending *On this day* below the first entry, the first letter comes after *On this day*, below a hairline |
+| 22 | 4.22 | Decision 14, D-33 | The letter card shows until it is written or skipped (a mark in local storage). A letter written before this task has no "written" mark, so its writer presses Skip once (see Needs attention) |
+| 23 | 4.22 | CLAUDE.md "Before saying a task is done" step 3 | No list query, count or filter of entries changed; *On this day* rows come from the server, which leaves out sealed, deleted and other users' entries. The feed's fake data still holds a sealed Loot Drop, which gets no title link or photo tap |
+| 24 | 4.22 | 4.19's assumption 5 | The clip comes from `vite preview` on :4173 and was recorded before the "Next from this day · N years ago" wording fix; it shows only the feed's *On this day* opening, which that fix didn't change |
 
 ### UX Needs attention
 - Put back your settings after the run if you changed them: `git restore .claude/settings.json` (and `settings.local.json`).
@@ -106,6 +119,11 @@ Five reviewers (a senior UX designer, a first-time user, a daily writer on a pho
 - **4.21, pre-existing:** while a failed On this day query refetches after a save, the feed shows its loading state (TanStack v5 puts an errored query with no data back to pending). Worth a fix in 4.23 or 4.25.
 - **4.21, no smoke test for the menu's seal:** it has component tests, the motion spec and a clip; one could be added to `f06-seal-entry.spec.ts`.
 - **4.21, the build stopped at the usage limit** at 11:58 and resumed at 19:29; the journal records both sittings.
+- **4.22, the first letter comes back once for anyone who already wrote it:** before this task, writing the first letter left no mark, so your real journal (and any browser where the letter was sealed) shows the "letter to future you" card again below the newest entry until you press *Skip* once. Decide whether that one Skip is fine, or whether the card should also hide when the journal already holds a sealed or opened Loot Drop (decision 14, D-33; spec review finding 4).
+- **4.22, the first-JavaScript budget:** 198.50 of 200 kB (1.50 kB left). Tasks 4.23, 4.27 and 4.28 must keep new feed code in lazy chunks.
+- **4.22, the photo tap relies on Embla 8's internals** (its capture-phase click listener stops the click after a drag); `Swipe.test.tsx` would catch a change after an Embla upgrade.
+- **4.22, the build stopped at the usage limit** at about 23:20 and resumed at 00:21; the restart's full runs found a lint error and two tests to update, all fixed. The close-out fixed four of the spec review's six minor findings (the swipe loading earlier photos, title-link reach over neighbouring controls, a line of copy DESIGN.md doesn't give, and doc ticks); the journal's §9 lists all six.
+- **4.22, two tests outside the task's own files were updated** for the new copy size and the title link: `saveEntry.test.ts` (its "between the sizes" photo is now 960 × 720) and `CaptureView.test.tsx` (selector `h3 a`).
 
 ## Sprint 4: the React UI
 

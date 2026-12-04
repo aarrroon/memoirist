@@ -1,10 +1,11 @@
 import { lazy, Suspense, useEffect, useRef, useState, type RefObject } from 'react';
-import { Link } from 'react-router';
+import { Link, useNavigate } from 'react-router';
 import type { Entry } from '../../api/feed';
 import { RichText } from '../../components/RichText';
 import { Swipe } from '../../components/Swipe';
 import { VoiceNote } from '../../components/VoiceNote';
 import { cn } from '../../lib/cn';
+import type { EntryLinkState } from '../../lib/entryLinks';
 import { isPicture as isImage } from '../../lib/media';
 import { useArriving } from '../../lib/motion';
 import { useUiStore } from '../../stores/ui';
@@ -22,6 +23,23 @@ const SealFromMenu = lazy(() => import('./SealFromMenu'));
 // One entry in the feed (tasks 4.4 and 4.5, DESIGN.md §4 Feed, D-41): the day line, the swipe of its photos,
 // then 12 px below the title, the caption (three lines, drawn from its TipTap JSON), its voice notes, its soundtrack
 // (task 4.15: a placeholder row until Play is tapped, D-35) and its tags.
+
+/**
+ * The link into the entry on its title or display title (task 4.22, DESIGN.md §4 Feed): the text's own colour and no
+ * underline until hovered (Tailwind's `hover:` applies only where a pointer can hover, so a tap leaves nothing
+ * behind). `relative` and a see-through `::before` 12 px above and below make a one-line title 48 px to tap
+ * (design.md §9) without moving anything.
+ */
+const titleLink =
+  'relative underline-offset-4 decoration-1 before:absolute before:inset-x-0 before:-inset-y-3 hover:underline';
+
+/** An untitled entry's caption link: already taller than 44 px, so it needs no reach beyond its text (task 4.22
+ *  review). */
+const captionLink = 'block underline-offset-4 decoration-1 hover:underline';
+
+/** The column's gap is 8 px, but a title link reaches 12 px: the controls beside it sit above that reach, so their
+ *  own 44 px targets stay whole (task 4.22 review, design.md §9). */
+const aboveTitleReach = 'relative z-10';
 
 /** D-24's label for an entry with no title and no caption: what its first media item is. An entry with nothing
  *  at all can't be saved (D-23), and D-24 names no label for it, so it shows none. */
@@ -180,29 +198,74 @@ function EntryBody({
   const photos = entry.media.filter(isImage);
   const notes = entry.media.filter((media) => !isImage(media));
   const caption = hasText(entry.contentJson);
+  const navigate = useNavigate();
+  const to = `/entries/${entry.id}`;
+  const label = mediaLabel(entry);
 
   return (
     <>
-      {photos.length > 0 && <Swipe photos={photos} eagerPhotoId={eagerPhotoId} size="screen" />}
+      {photos.length > 0 && (
+        <Swipe
+          photos={photos}
+          eagerPhotoId={eagerPhotoId}
+          size="screen"
+          // Task 4.22 (UX-04): a tap on a photo opens the entry at that photo; a swipe doesn't (Swipe's onOpen).
+          onOpen={(photo) => void navigate(to, { state: { photo } satisfies EntryLinkState })}
+        />
+      )}
 
       {/* Task 4.12: the text, with the entry's more-actions menu at its top right (F-09). */}
       <div className="flex items-start gap-2">
         <div className="flex min-w-0 flex-1 flex-col gap-2">
           {/* A photo dump's undated photos (D-34, task 4.13). Only on an open entry: a sealed card shows its dates
               and countdown and nothing else (D-10, design.md §5), and its date can't be changed while sealed. */}
-          {entry.dateUnknown && <DateUnknownBadge entry={entry} zone={zone} />}
-          {entry.title && <h3 className="font-display text-title">{entry.title}</h3>}
-          {/* Drawn from the JSON as React elements, never as HTML (non-negotiable 6). */}
-          {caption && <RichText document={entry.contentJson} clamp className="text-body" />}
-          {!entry.title && !caption && mediaLabel(entry) && (
-            <p className="text-small text-ink-2">{mediaLabel(entry)}</p>
+          {entry.dateUnknown && (
+            <div className={aboveTitleReach}>
+              <DateUnknownBadge entry={entry} zone={zone} />
+            </div>
+          )}
+          {/* Task 4.22 (UX-04, FT-13, BM-06): the way into the entry, for a tap and for the keyboard. The title is a
+              link in --ink with no underline until hovered (DESIGN.md §4 Feed); an entry with no title and no
+              caption has its display title as the link instead (D-24, decision 24). A one-line title is 24 px tall,
+              so a see-through ::before reaches 12 px above and below it: 48 px to tap, with nothing moved. */}
+          {entry.title && (
+            <h3 className="font-display text-title">
+              <Link to={to} className={titleLink}>
+                {entry.title}
+              </Link>
+            </h3>
+          )}
+          {/* Drawn from the JSON as React elements, never as HTML (non-negotiable 6). An untitled entry's caption is
+              its display title's line in the feed, so it is the link: named by the display title (its first line,
+              D-24), with the caption's own links drawn as text, as a link can't hold another. */}
+          {caption &&
+            (entry.title ? (
+              <RichText document={entry.contentJson} clamp className="text-body" />
+            ) : (
+              <Link
+                to={to}
+                aria-label={entryDisplayTitle(entry) ?? undefined}
+                className={captionLink}
+              >
+                <RichText document={entry.contentJson} clamp plainLinks className="text-body" />
+              </Link>
+            ))}
+          {!entry.title && !caption && label && (
+            <p className="text-small text-ink-2">
+              <Link to={to} className={titleLink}>
+                {label}
+              </Link>
+            </p>
           )}
           {notes.map((note, index) => (
-            <VoiceNote
-              key={note.id}
-              src={note.fileUrl}
-              name={notes.length > 1 ? `voice note ${index + 1} of ${notes.length}` : 'voice note'}
-            />
+            <div key={note.id} className={aboveTitleReach}>
+              <VoiceNote
+                src={note.fileUrl}
+                name={
+                  notes.length > 1 ? `voice note ${index + 1} of ${notes.length}` : 'voice note'
+                }
+              />
+            </div>
           ))}
           {/* A sealed entry never gets here, and the server sends its soundtrack as null anyway (D-10). */}
           {entry.soundtrack && <SoundtrackPlayer uri={entry.soundtrack} />}
@@ -215,7 +278,7 @@ function EntryBody({
                 <li key={tag.id} className="text-small text-ink-2">
                   <Link
                     to={`/entries?tag=${encodeURIComponent(tag.id)}`}
-                    className="inline-flex min-h-11 min-w-11 items-center"
+                    className="inline-flex min-h-11 min-w-11 items-center underline-offset-4 hover:underline"
                   >
                     {tag.name}
                   </Link>

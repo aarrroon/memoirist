@@ -15,8 +15,11 @@ const buttonVariants = cva(
         // aria-disabled looks the same: capture's Save while it saves, which keeps focus (task 4.20).
         primary:
           'bg-accent px-4 text-on-accent disabled:bg-surface disabled:text-ink-2 aria-disabled:bg-surface aria-disabled:text-ink-2',
-        secondary: 'border border-control px-4 text-ink',
-        quiet: 'px-3 text-ink',
+        // Task 4.22 (decision 60): a quiet --surface fill under a pointer that can hover, eased in --duration-quick.
+        secondary:
+          'border border-control px-4 text-ink transition-colors duration-(--duration-quick) enabled:hover:bg-surface',
+        quiet:
+          'px-3 text-ink transition-colors duration-(--duration-quick) enabled:hover:bg-surface',
       },
     },
     defaultVariants: { variant: 'secondary' },

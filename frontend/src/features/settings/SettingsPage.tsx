@@ -86,7 +86,7 @@ function SettingRow({
         type="button"
         onClick={onClick}
         aria-label={`${label}: ${value}. Change`}
-        className="flex min-h-14 w-full items-center gap-4 text-left text-body"
+        className="hover-row flex min-h-14 w-full items-center gap-4 text-left text-body"
       >
         <span className="flex-1">{label}</span>
         <span className="text-ink-2">{value}</span>
@@ -161,7 +161,7 @@ function JournalRows() {
       <ul className="flex flex-col divide-y divide-line border-y border-line">
         {rows.map((row) => (
           <li key={row.to}>
-            <Link to={row.to} className="flex min-h-14 items-center gap-4 text-body">
+            <Link to={row.to} className="hover-row flex min-h-14 items-center gap-4 text-body">
               <span className="flex-1">{row.label}</span>
               {row.count !== undefined && <span className="text-ink-2">{row.count}</span>}
               <ChevronRight size={20} aria-hidden className="shrink-0 text-ink-2" />

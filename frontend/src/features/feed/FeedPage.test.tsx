@@ -115,6 +115,33 @@ describe('the sample journal', () => {
     expect(within(photoOnly).getByText('17 Nov')).toBeInTheDocument();
   });
 
+  // Task 4.22: below two text entries (and the first letter's card) the first photo is past the first screen.
+  test('a photo after the first two entries never loads at once, even the feed’s first', async () => {
+    server.use(
+      http.get('*/api/v1/feed', () =>
+        HttpResponse.json(
+          page([
+            week(
+              'w',
+              '2026-11-23',
+              '2026-11-29',
+              [],
+              [
+                entry('a', '2026-11-23', { title: 'One', contentJson: doc('Words.') }),
+                sealedEntry('s', '2026-11-24', '2027-01-24T22:00:00Z'),
+                entry('c', '2026-11-24', { media: [photo('p', 'c')] }),
+              ],
+            ),
+          ]),
+        ),
+      ),
+    );
+    renderApp('/');
+    const third = await screen.findByRole('img', { name: 'Photo' });
+    expect(third).toHaveAttribute('loading', 'lazy');
+    expect(third).not.toHaveAttribute('fetchpriority');
+  });
+
   test('only the first photo loads at once; every other photo is lazy', async () => {
     renderApp('/');
     const first = await screen.findByRole('img', { name: 'Photo 1 of 2' });

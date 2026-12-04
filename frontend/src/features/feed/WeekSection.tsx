@@ -79,8 +79,12 @@ export function WeekSection({
             <span className="sr-only">Also in</span>
             {chips.map((era) => (
               // A 32 px chip inside a 44 px link, so the hit area is big enough on a phone (design.md §9).
-              <Link key={era.id} to={`/eras/${era.id}`} className="flex min-h-11 items-center">
-                <span className="flex h-8 items-center rounded-full border border-control px-3 text-small">
+              <Link
+                key={era.id}
+                to={`/eras/${era.id}`}
+                className="group flex min-h-11 items-center"
+              >
+                <span className="flex h-8 items-center rounded-full border border-control px-3 text-small transition-colors duration-(--duration-quick) group-hover:bg-surface">
                   {era.title}
                 </span>
               </Link>

@@ -80,10 +80,12 @@ Bold is 600. No italics in the interface; italic in an entry's own text is Instr
 - **Side nav** (laptop): the moon line; Write as a full-width accent pill with the same menu; Journal, Timeline, Eras, Templates; at the foot Recently deleted and You. The current item has a `--surface` fill and 600.
 
 ### Feed
-- **On this day row**: 64 px, a 40 px thumbnail (`sm`), "On this day" (`small` 600) over "First night in the big room, and 1 more" (`small`, `--ink-2`), and a chevron. Tapping opens the list in place; the chevron turns down.
+- **On this day row**: 64 px, a 40 px thumbnail (`sm`), "On this day" (`small` 600) over "First night in the big room, and 1 more" (`small`, `--ink-2`), and a chevron. Tapping opens the list in place; the chevron turns down. It stays open for the rest of the visit, so it is still open after a memory and Back (task 4.22, the UI store). Each memory in the list is a link row ("First night in the big room" over "1 year ago"); its hover is `--raised`, because its tile is `--surface`. A memory opened from here says how long ago it was and leads to the next one (§6 Entry).
 - **Opened row** (D-10): while a Loot Drop has just opened it takes On this day's place: the star mark in `--accent`, "A Loot Drop opened" over its display title, and a 44 px dismiss button. On this day moves below the first entry until the row is dismissed.
 - **Era and week line**: 48 px, sticky under the top bar (at the top of the column on a laptop), `--page` with a hairline below. On the left the Era's 32 px cover (or its initial) and name (`small` 600) open the Era; on the right "This week · 3 entries" (`small`, `--ink-2`) with a chevron opens the week summary. Either side wraps to two lines before it is cut. A week in several Eras shows `eras[0]` here (D-22).
 - **Entry in the feed**: the day line ("Monday 26 October", or "Today"; `small` 600) only on the first entry of a day; the **swipe**; then, 12 px below, the title (`title`, a link), the caption (`body`, three lines), the voice note row, the soundtrack row and the tags (`small`, `--ink-2`, each a link to the timeline filtered by it). An entry with no title and no caption shows its display title (D-24) in `small` `--ink-2`.
+- **Into an entry** (task 4.22, REVIEW #1): the title is a link to `/entries/:id` in its own colour (`--ink`), with no underline until hovered. With no title, the display-title line is the link, and an untitled entry with a caption has its caption as the link (named by its display title; its own links are drawn as text there, since a link can't hold another, and work on the entry's page). A one-line title is 24 px tall, so a see-through `::before` reaches 12 px above and below it: 48 px to tap, nothing moved. A tap on a photo that isn't a swipe opens the entry at that photo (Embla stops the click that ends a drag). The keyboard's way in is the link; the photo stays out of the Tab order. A sealed card stays one link and nothing more (D-10).
+- **The first letter** (task 4.22, D-33): until the letter is written or skipped, its `--surface` card (§6 First run) sits below the first entry, after a hairline, never above it (design.md §3). *Skip* gives focus to the first entry.
 - **Between entries**: 24 px, a full-width `--line` hairline, 24 px.
 - **On a laptop** the day moves into the margin: the weekday (`meta`) over "26 Oct" (`title`), right-aligned beside the photo.
 
@@ -92,7 +94,8 @@ Bold is 600. No italics in the interface; italic in an entry's own text is Instr
 - With more than one photo, 6 px dots sit 8 px below it, the current one in `--accent` and the rest in `--control`. The dots are decoration; the swipe is a group labelled "Photos, 4 photos", and each photo has its alt text.
 - On a laptop, 44 px round arrows (`--page`, `--shadow-float`) sit inside the left and right edges. The arrow keys move it when it has focus.
 - In the **entry view** every photo is shown whole (`contain`, on `--page`), in a frame with the first photo's shape.
-- Only the first photo on a screen loads eagerly (`fetchpriority="high"`); every other image is lazy.
+- Only the first photo on a screen loads eagerly (`fetchpriority="high"`); every other image is lazy. In the feed that is the first photo of its first two entries, and none when neither has one: further down it is past the first screen (task 4.22).
+- In the **entry view** opened from a photo in the feed, the swipe starts on that photo, which is the one that loads first.
 
 ### Voice note and soundtrack
 - **Voice note row**: a 44 px round play button with a `--control` border, a waveform of 3 px bars in `--ink-2` (32 bars, at most 240 px wide), and the length in `meta`.
@@ -112,6 +115,13 @@ Bold is 600. No italics in the interface; italic in an entry's own text is Instr
 - **Stats row**: up to four figures in `title` over their labels in `meta`, split by hairlines, never in a box.
 - **Radios** in a list: the whole row is the label; the radio is a 44 px target drawn as a 20 px ring in `--control`, with an `--accent` dot when chosen.
 - **Segmented control** (Appearance): three 44 px segments inside a full-corner `--control` border; the chosen one is filled with `--accent`.
+- **Hover and the pointer** (task 4.22, the UX run's decision 60): everything tappable shows the hand. One base rule in `index.css` gives `cursor: pointer` to every enabled `button`, `a[href]`, `[role=button]`, `[role=menuitem]`, `[role=menuitemradio]`, `[role=tab]`, `summary` and the label of a radio or checkbox (Tailwind 4 gives buttons the arrow); something disabled keeps the arrow. On a laptop the shared pieces answer the pointer quietly, from tokens only:
+  - quiet and secondary buttons, the ⋯ button and chips: a `--surface` fill (a selected chip keeps its accent);
+  - side-nav items and menu items: a `--raised` fill (the current nav item keeps its `--surface` and 600);
+  - link rows (Timeline, Eras, an Era's contents, week bars, the settings list, Recently deleted's row): a `--surface` fill with `sm` corners reaching 12 px past each side, drawn behind the row (the `hover-row` utility), so nothing moves;
+  - text links (titles, tags, the entry's foot): an underline.
+
+  Colours change over `quick` (§7). Hover applies only where the pointer can hover (`@media (hover: hover)`, as Tailwind's `hover:`), so a tap on a phone leaves nothing behind, and hover is never the only sign that something can be tapped. No custom cursor: it lags, hides where a click lands and overrides the person's own settings.
 
 ### Write (F-02 to F-06)
 - **Phone**: a full-screen sheet. A 56 px bar: *Cancel* (quiet), "New entry" over "Draft saved 7:41 pm" (`meta`), and *Save* (primary). Then the memory date and template chips, the title (`title`, no border), a toolbar of 44 px icon buttons (bold, italic, heading, list) between hairlines, and the editor (`body`, prompts as `body` 600). Below, photo thumbnails (72 px, `sm`) with a dashed *Add photos* tile, the voice note, tag chips and the soundtrack.
@@ -148,7 +158,7 @@ One SVG file in `frontend/src/assets/` (design.md §5), drawn on a 240 × 96 gri
 | Screen | Route (task 4.3 lists the first ones) | Mockup | Notes |
 |---|---|---|---|
 | Feed | `/` | `#feed`, `#feed-opened` | First photo no lower than 284 px on a phone (it is at 223 px) |
-| Entry | `/entries/:id` (or a sheet over the feed) | `#entry` | Photos whole; *Edit* top right, a quiet button beside the heading (until task 4.27 moves it into the phone's top bar, §4 Shell), which opens capture as *Edit entry*; an untitled entry's date is its heading, said once; "In the week of 16–22 November, part of The Brunswick Years and Grampians Long Weekend. Written from the Trip day template." at the foot, each name a link; *Delete entry* (bin icon) last, below a hairline, never the only action under the text (task 4.21) |
+| Entry | `/entries/:id` (or a sheet over the feed) | `#entry` | Photos whole; *Edit* top right, a quiet button beside the heading (until task 4.27 moves it into the phone's top bar, §4 Shell), which opens capture as *Edit entry*; an untitled entry's date is its heading, said once; "In the week of 16–22 November, part of The Brunswick Years and Grampians Long Weekend. Written from the Trip day template." at the foot, each name a link; *Delete entry* (bin icon) last, below a hairline, never the only action under the text (task 4.21). Opened from *On this day* (task 4.22): "1 year ago" (`meta`, `--ink-2`) under its date, and before Delete a link row "Next from this day · 4 years ago" over the next memory's name; the last memory's row says "Back to the Journal" |
 | Week summary | `/weeks/:weekId` | `#week` | Title, dates and Eras; stats row; equal thumbnails, five across; tag chips with counts; one bar per entry; *Rename week* and *Close week* |
 | Timeline | `/entries` | `#timeline` | Tag filter chips that scroll sideways (*All entries* chosen); sticky month headings; one row per entry |
 | Eras | `/eras` | `#eras` | 64 px covers (or the initial), Eras inside another indented 24 px; *New Era* |
@@ -160,7 +170,7 @@ One SVG file in `frontend/src/assets/` (design.md §5), drawn on a 240 × 96 gri
 | Templates | `/templates` | `#templates` | Yours; the starter gallery with *Add* on each |
 | You (settings) | `/settings` | `#you` | Display name, timezone, birthday; Appearance; Tags, Templates, Recently deleted |
 | Recently deleted | `/recently-deleted` | `#deleted` | "Erased on 26 Nov"; *Restore* and *Erase now*; a sealed one shows only its dates and *Restore, still sealed* |
-| First run | `/` with no entries | `#empty` | "Your journal starts here", *Write your first entry* (primary), *Photo dump*, and the first letter, sealed for a month (D-33) |
+| First run | `/` with no entries | `#empty` | "Your journal starts here", *Write your first entry* (primary), *Photo dump*, and the first letter, sealed for a month (D-33), which stays below the first entry once there is one, until it is written or skipped (task 4.22) |
 | Can't connect | any read | `#error` | "Can't reach memoirist", "Anything you were writing is still here", *Try again* (F-14) |
 
 Tags (`/tags`) follow the Templates screen: rows with a rename and a delete.
@@ -221,7 +231,8 @@ Quiet everywhere: short fades and small slides, never a bounce, and nothing grow
 | An entry or row leaves (delete, restore, erase now, dismissing the Opened row) | Fades, then its gap closes; the cache drops it after | quick, then base | in, then in-out | CSS, through `leave()` | Removed at once |
 | Photo dump filed | The count changes in place while filing. Then the sheet leaves, the toast arrives, and the filed entries on screen rise in together. The page doesn't jump; the first one filed takes focus only if it is on screen (task 4.20 review) | as above | as above | CSS | At once |
 | Outlines turn into content | The content fades in, only when the outline was shown (after 300 ms) | quick | out | CSS | Swapped at once |
-| *On this day* opens or closes | The list grows (grid rows 0fr to 1fr) as its rows fade in; the chevron turns | open base, close quick | out, in | CSS | At once |
+| *On this day* opens or closes | The list grows (grid rows 0fr to 1fr) as its rows fade in; the chevron turns. The list stays in the page, inert and hidden from screen readers while closed (the `opens-in-place` utility, task 4.22) | open base, close quick | out, in | CSS | At once |
+| A hover (laptop) | A fill of `--surface` or `--raised` fades in, or an underline appears (§4 Controls); only colour changes | quick | out | CSS (`transition-colors`, `hover-row`) | At once |
 | Photos reordered in capture's tray | Tiles slide to their places | base | in-out | dnd-kit, eased by the token | Tiles jump |
 | Forward to another screen (feed to an entry, a week, an Era or a Loot Drop page; tab to tab) | The new screen fades in, rising 8 px; the old one goes at once. The bars and the side nav don't move | base | out | CSS on the route's container | At once |
 | Back | The screen fades in without the rise; ScrollRestoration has already put the reader back | quick | out | CSS | At once |

@@ -242,7 +242,7 @@ function EntryBar({ entry }: { entry: Entry }) {
     <Link
       to={`/entries/${entry.id}`}
       aria-label={[title, formatDay(entry.entryDate), ...counts].join(', ')}
-      className="flex min-h-14 items-center gap-4 py-2"
+      className="hover-row flex min-h-14 items-center gap-4 py-2"
     >
       <span className="w-14 shrink-0 text-small text-ink-2">{barDay(entry.entryDate)}</span>
       <span className="line-clamp-2 min-w-0 flex-1 text-body">{title}</span>
@@ -281,7 +281,7 @@ function SealedBar({
     <Link
       to={`/entries/${entry.id}`}
       aria-label={['Loot Drop', formatDay(entry.entryDate), opens].filter(Boolean).join(', ')}
-      className="flex min-h-14 items-center gap-4 py-2"
+      className="hover-row flex min-h-14 items-center gap-4 py-2"
     >
       <span className="w-14 shrink-0 text-small text-ink-2">{barDay(entry.entryDate)}</span>
       <span className="flex min-w-0 flex-1 items-center gap-2 text-body">

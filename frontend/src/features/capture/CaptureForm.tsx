@@ -12,6 +12,7 @@ import { StarMark } from '../../components/TravellingStar';
 import { Button } from '../../components/ui/button';
 import { entryDisplayTitle } from '../../lib/displayTitle';
 import { fileProblem, isImageType, MAX_FILES } from '../../lib/files';
+import { markFirstLetterWritten } from '../../lib/firstLetter';
 import { pictureUrl } from '../../lib/media';
 import { markArriving } from '../../lib/motion';
 import { readPhotoDay, usableDay } from '../../lib/photoDate';
@@ -623,6 +624,8 @@ export function CaptureForm({
       if (sealed && entry) {
         endDraft();
         setSealOpen(false);
+        // Task 4.22 (decision 14): the first letter is written, so its card leaves the feed for good.
+        if (kindOfDraft === 'letter') markFirstLetterWritten();
         announceSaved(entry, sealed);
         // The sealed card is brought into view like any saved entry (FT-06); its toast says when it opens. `sealed`:
         // focus goes only to the card, never to a copy still drawn whole (D-10, task 4.20 review).

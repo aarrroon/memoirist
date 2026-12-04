@@ -1,6 +1,6 @@
 import { act, render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { MemoryRouter } from 'react-router';
+import { MemoryRouter, Route, Routes, useLocation } from 'react-router';
 import { afterEach, describe, expect, test, vi } from 'vitest';
 import type { Entry } from '../../api/feed';
 import { useUiStore } from '../../stores/ui';
@@ -44,7 +44,8 @@ describe('an entry with photos only', () => {
       'More actions for Photo',
     ]);
     // D-24: with nothing written, the entry is named by its first media item.
-    expect(screen.getByText('Photo', { selector: 'p' })).toBeInTheDocument();
+    // Task 4.22: that display title is the link into the entry.
+    expect(screen.getByRole('link', { name: 'Photo' })).toHaveAttribute('href', '/entries/e');
   });
 
   test('the swipe draws the screen copy, or the original when there is none, never the thumbnail (D-43)', () => {
@@ -142,7 +143,7 @@ describe('an entry with only a voice note', () => {
     show(entry('e', '2026-11-24', { media: [voiceNote('v', 'e')] }));
 
     expect(screen.getAllByText(/voice note/i)).toHaveLength(1);
-    expect(screen.getByText('Voice note', { selector: 'p' })).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: 'Voice note' })).toHaveAttribute('href', '/entries/e');
     expect(screen.getByRole('button', { name: 'Play voice note' })).toBeInTheDocument();
     expect(screen.queryByRole('group')).not.toBeInTheDocument();
   });
@@ -221,14 +222,15 @@ describe('a mixed entry: three photos, a title, a caption and a voice note', () 
     show(mixed());
 
     const play = screen.getByRole('button', { name: 'Play voice note' });
-    // The swipe, then (jsdom applies no CSS, so the laptop-only arrow shows here too) Next photo, then Play.
+    // The swipe, then (jsdom applies no CSS, so the laptop-only arrow shows here too) Next photo, then the title's
+    // link into the entry (task 4.22), then Play.
     const stops: string[] = [];
-    for (let i = 0; i < 3; i += 1) {
+    for (let i = 0; i < 4; i += 1) {
       await user.tab();
       const focused = document.activeElement as HTMLElement;
-      stops.push(focused.getAttribute('aria-label') ?? focused.tagName);
+      stops.push(focused.getAttribute('aria-label') ?? focused.textContent ?? focused.tagName);
     }
-    expect(stops).toEqual(['Photos, 3 photos', 'Next photo', 'Play voice note']);
+    expect(stops).toEqual(['Photos, 3 photos', 'Next photo', 'Grampians', 'Play voice note']);
     expect(play).toHaveFocus();
     await user.keyboard('{Enter}');
     expect(screen.getByRole('button', { name: 'Pause voice note' })).toBeInTheDocument();
@@ -238,8 +240,10 @@ describe('a mixed entry: three photos, a title, a caption and a voice note', () 
 });
 
 describe('a caption drawn from JSON (non-negotiable 6)', () => {
-  const rich = (content: unknown[]) =>
+  // Titled, so the title is the link into the entry and the caption's own links stay links (task 4.22).
+  const rich = (content: unknown[], title: string | null = 'Notes') =>
     entry('e', '2026-11-24', {
+      title,
       contentJson: { type: 'doc', content } as unknown as Entry['contentJson'],
     });
 
@@ -304,7 +308,10 @@ describe('a caption drawn from JSON (non-negotiable 6)', () => {
       ]),
     );
 
-    expect(screen.queryByRole('link')).not.toBeInTheDocument();
+    // The only link is the title's, into the entry.
+    expect(screen.getAllByRole('link').map((link) => link.getAttribute('href'))).toEqual([
+      '/entries/e',
+    ]);
     expect(screen.getByText(/click me/)).toBeInTheDocument();
     expect(container.querySelector('img')).toBeNull();
     expect(container.textContent).toContain('<img src=x onerror=alert(1)>');
@@ -521,3 +528,96 @@ function landing(
 ): { id: string; sealed: boolean; inPlace: boolean } {
   return { id, sealed: options.sealed ?? false, inPlace: options.inPlace ?? false };
 }
+
+// Task 4.22 (UX-04, FT-13, BM-06): the ways into an entry from the feed.
+describe('into the entry', () => {
+  /** The feed at /, and the entry's page as a stand-in that shows what the link carried. */
+  function showRouted(value: Entry) {
+    function EntryStandIn() {
+      const location = useLocation();
+      return <p>{`Opened ${location.pathname} ${JSON.stringify(location.state)}`}</p>;
+    }
+    return render(
+      <MemoryRouter>
+        <Routes>
+          <Route
+            path="/"
+            element={<FeedEntry entry={value} showDay eagerPhotoId={null} zone={ZONE} now={NOW} />}
+          />
+          <Route path="/entries/:entryId" element={<EntryStandIn />} />
+        </Routes>
+      </MemoryRouter>,
+    );
+  }
+
+  test('the title is a link to the entry, in the text’s colour with no underline until hovered', async () => {
+    const user = userEvent.setup();
+    showRouted(entry('e', '2026-11-24', { title: 'Grampians', contentJson: doc('Up early.') }));
+
+    const heading = screen.getByRole('heading', { name: 'Grampians' });
+    const link = within(heading).getByRole('link', { name: 'Grampians' });
+    expect(link).toHaveAttribute('href', '/entries/e');
+    expect(link).not.toHaveClass('underline');
+    expect(link).toHaveClass('hover:underline');
+    expect(link.className).not.toMatch(/text-accent/);
+    // The caption under a title is not a second link.
+    expect(screen.getAllByRole('link')).toHaveLength(1);
+
+    await user.click(link);
+    expect(screen.getByText('Opened /entries/e null')).toBeInTheDocument();
+  });
+
+  test('an untitled entry’s caption is its link, named by its display title, with its own links as text', () => {
+    showRouted(
+      entry('e', '2026-11-24', {
+        contentJson: {
+          type: 'doc',
+          content: [
+            {
+              type: 'paragraph',
+              content: [
+                { type: 'text', text: 'Read ' },
+                {
+                  type: 'text',
+                  text: 'this',
+                  marks: [{ type: 'link', attrs: { href: 'https://example.com' } }],
+                },
+              ],
+            },
+          ],
+        } as unknown as Entry['contentJson'],
+      }),
+    );
+
+    const links = screen.getAllByRole('link');
+    expect(links).toHaveLength(1);
+    expect(links[0]).toHaveAttribute('href', '/entries/e');
+    expect(links[0]).toHaveAccessibleName('Read this');
+    // No link inside a link: the caption's own link is drawn as its text.
+    expect(links[0]!.querySelector('a')).toBeNull();
+    expect(links[0]).toHaveTextContent('Read this');
+  });
+
+  test('a photo-only entry’s display title is its link', () => {
+    showRouted(entry('e', '2026-11-24', { media: [photo('p', 'e')] }));
+    const link = screen.getByRole('link', { name: 'Photo' });
+    expect(link).toHaveAttribute('href', '/entries/e');
+    expect(link.closest('p')).toHaveClass('text-small', 'text-ink-2');
+  });
+
+  test('a tap on a photo opens the entry at that photo', async () => {
+    const user = userEvent.setup();
+    showRouted(entry('e', '2026-11-24', { title: 'Beach', media: [photo('p', 'e')] }));
+
+    await user.click(screen.getByRole('img', { name: 'Photo' }));
+    expect(screen.getByText('Opened /entries/e {"photo":0}')).toBeInTheDocument();
+  });
+
+  test('a sealed card is one link to its Loot Drop page and nothing more: no title link, no photo (D-10)', () => {
+    showRouted(sealedEntry('s', '2026-11-24', '2027-11-24T22:00:00Z'));
+    const links = screen.getAllByRole('link');
+    expect(links).toHaveLength(1);
+    expect(links[0]).toHaveAttribute('href', '/entries/s');
+    expect(screen.queryByRole('img')).toBeNull();
+  });
+});

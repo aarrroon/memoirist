@@ -372,6 +372,11 @@ describe('the first letter (D-33, F-01)', SLOW, () => {
       `/entries/${(writes[0]?.body as { id: string }).id}/seal`,
     ]);
     expect(writes[1]?.body).toEqual({ unlockDate: '2026-12-23T22:00:00.000Z' });
+    // Task 4.22: written, so the card is never offered again, in the feed either.
+    expect(localStorage.getItem('memoirist.first-letter')).toBe('written');
+    expect(
+      screen.queryByRole('region', { name: 'A letter to open in a month' }),
+    ).not.toBeInTheDocument();
   });
 
   test('Go back on the question leaves the letter unsaved, with focus on Seal it', async () => {
@@ -390,5 +395,58 @@ describe('the first letter (D-33, F-01)', SLOW, () => {
       expect(within(sheet).getByRole('button', { name: 'Seal it' })).toHaveFocus(),
     );
     expect(backend.state.calls.filter((c) => c.method !== 'GET')).toEqual([]);
+  });
+});
+
+// Task 4.22 (FT-07, decision 14): the first entry no longer takes the letter away. The card stays below the first
+// entry until the letter is written or skipped. The feed is the shared sample, with its sealed Loot Drop.
+describe('the first letter after the first entry', SLOW, () => {
+  test('sits below the first entry, not above it, so the first screen keeps its budget', async () => {
+    renderApp('/');
+    const card = await screen.findByRole('region', { name: 'A letter to open in a month' });
+    const first = await screen.findByRole('article', { name: /Quiet day/ });
+    const follows = (a: Node, b: Node) =>
+      Boolean(a.compareDocumentPosition(b) & Node.DOCUMENT_POSITION_FOLLOWING);
+    expect(follows(first, card)).toBe(true);
+    // Right after it: the first entry, a hairline, the card; the next entry comes after the card.
+    expect(card.previousElementSibling?.tagName).toBe('HR');
+    expect(follows(card, screen.getByRole('article', { name: /Sunday reset/ }))).toBe(true);
+    expect(screen.getAllByRole('region', { name: 'A letter to open in a month' })).toHaveLength(1);
+  });
+
+  test('Skip takes it away for good and gives focus to the first entry', async () => {
+    const user = userEvent.setup();
+    const first = renderApp('/');
+    const card = await screen.findByRole('region', { name: 'A letter to open in a month' });
+    await user.click(within(card).getByRole('button', { name: 'Skip' }));
+
+    expect(
+      screen.queryByRole('region', { name: 'A letter to open in a month' }),
+    ).not.toBeInTheDocument();
+    expect(screen.getByRole('article', { name: /Quiet day/ })).toHaveFocus();
+    // No stray hairline is left where it was.
+    expect(screen.getByRole('article', { name: /Quiet day/ }).nextElementSibling?.tagName).not.toBe(
+      'HR',
+    );
+    expect(backend.state.calls.filter((c) => c.method !== 'GET')).toEqual([]);
+
+    first.unmount();
+    renderApp('/');
+    await screen.findByRole('article', { name: /Quiet day/ });
+    expect(
+      screen.queryByRole('region', { name: 'A letter to open in a month' }),
+    ).not.toBeInTheDocument();
+  });
+
+  test('a letter written in another tab takes it away here too', async () => {
+    renderApp('/');
+    await screen.findByRole('region', { name: 'A letter to open in a month' });
+    localStorage.setItem('memoirist.first-letter', 'written');
+    window.dispatchEvent(new StorageEvent('storage', { key: 'memoirist.first-letter' }));
+    await waitFor(() =>
+      expect(
+        screen.queryByRole('region', { name: 'A letter to open in a month' }),
+      ).not.toBeInTheDocument(),
+    );
   });
 });

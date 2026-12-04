@@ -126,7 +126,7 @@ Carousel items (images and voice notes) belonging to an entry.
 | width | INTEGER | NULL, > 0. An image's width in pixels, read from its header on upload; `NULL` for a voice note or an image whose header can't be read (D-17). Added by V2 |
 | height | INTEGER | NULL, > 0. As `width`. `chk_media_dimensions`: both are set or both are `NULL`. Added by V2 |
 | thumbnail_key | VARCHAR(512) | NULL UNIQUE. The object key of the photo's thumbnail, 480 px on its longest side, made by the browser at upload: `users/{userId}/entries/{entryId}/{mediaId}-thumbnail.{ext}` (D-43). `NULL` for a voice note, a photo no bigger than a thumbnail, and rows from before V3. Added by V3 |
-| screen_key | VARCHAR(512) | NULL UNIQUE. As `thumbnail_key`, for the 1600 px screen copy (`…-screen.{ext}`). `chk_media_copies_images_only`: only a row whose `media_type` is `image/…` has either key. Erasing reads all three keys of every row before the cascade (`MediaRepository.findObjectKeysByEntryId`). Added by V3 |
+| screen_key | VARCHAR(512) | NULL UNIQUE. As `thumbnail_key`, for the screen copy (inside 1000 × 1250 px since task 4.22, 1600 px before) (`…-screen.{ext}`). `chk_media_copies_images_only`: only a row whose `media_type` is `image/…` has either key. Erasing reads all three keys of every row before the cascade (`MediaRepository.findObjectKeysByEntryId`). Added by V3 |
 | uploaded_at | TIMESTAMPTZ | NOT NULL DEFAULT NOW() |
 
 At most 20 media items per entry (service check, D-17). The checks of an upload are in API_CONTRACT (Media).

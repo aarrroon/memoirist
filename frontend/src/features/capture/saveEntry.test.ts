@@ -259,7 +259,8 @@ describe('saveEntry with smaller copies', () => {
   });
 
   test('a photo between the sizes gets only a thumbnail; a small one gets none', async () => {
-    decodesTo(1200, 900);
+    // Fits the screen copy's 1000 × 1250 box (task 4.22), but not the 480 px thumbnail.
+    decodesTo(960, 720);
     await saveEntry(input({ clientId: 'client-mid', items: [photo('mid')] }), noop);
     const mid = backend.state.calls.find((c) => c.path === '/entries/client-mid/media')?.body;
     expect(mid).toMatchObject({ thumbnail: { name: 'mid-thumbnail.jpg' } });

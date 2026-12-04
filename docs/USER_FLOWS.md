@@ -222,6 +222,7 @@ flowchart TD
 3. Scrolling down loads the next page (`GET /feed?page=n`) until there are no more.
 4. Each entry card shows its title (if any), carousel (swipe, arrow keys or buttons), caption and tags. Voice notes play inline. A soundtrack shows as a player that loads from Spotify only when tapped (D-35).
 5. Tapping a week's header opens its summary (F-15). A *show all entries* switch opens the timeline (F-16).
+6. Tapping an entry's title (or, with none, its display title or caption) opens the entry; tapping a photo opens it at that photo, while a swipe only moves the photos. A memory opened from *On this day* says how long ago it was and leads to the next memory from this day, the last one back to the Journal, where the strip is still open (task 4.22, `e2e/f08-browse-feed.spec.ts`).
 
 **Edge cases**
 | Situation | What the user sees |

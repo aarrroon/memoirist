@@ -604,7 +604,8 @@ describe('sealing from capture', { timeout: 15_000 }, () => {
     await user.click(saveButton(sheet));
     expect(await within(sheet).findByText(/Saved, but 1 photo didn’t upload/)).toBeVisible();
     // The feed behind the sheet now draws the entry whole.
-    expect(await screen.findByText('Sealed after all', { selector: 'h3' })).toBeInTheDocument();
+    // Since task 4.22 the title is a link into the entry, inside its heading.
+    expect(await screen.findByText('Sealed after all', { selector: 'h3 a' })).toBeInTheDocument();
 
     backend.state.failUploads.clear();
     // A slow phone: the feed's refetch takes a while (REVIEW #33), and capture must not close before it has landed.

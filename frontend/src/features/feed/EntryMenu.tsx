@@ -49,7 +49,7 @@ export function EntryMenu({
             ref={trigger}
             type="button"
             aria-label={`More actions for ${name}`}
-            className="-my-3 -mr-3 flex size-11 shrink-0 items-center justify-center rounded-full text-ink-2"
+            className="-my-3 -mr-3 flex size-11 shrink-0 items-center justify-center rounded-full text-ink-2 transition-colors duration-(--duration-quick) hover:bg-surface hover:text-ink"
           >
             <Ellipsis size={20} aria-hidden />
           </button>

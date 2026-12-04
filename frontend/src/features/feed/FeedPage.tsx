@@ -11,7 +11,8 @@ import { todayIn } from '../../lib/time';
 import { useNow } from '../../lib/useNow';
 import { OpenedRow } from '../lootdrop/OpenedRow';
 import { useUnlockWatch } from '../lootdrop/useUnlockWatch';
-import { FeedEmpty, FeedError, FeedLoading } from './FeedStates';
+import { useFirstLetterDone } from '../../lib/firstLetter';
+import { FeedEmpty, FeedError, FeedLoading, FirstLetter } from './FeedStates';
 import { groupFeed, type FeedSection } from './grouping';
 import { OnThisDay } from './OnThisDay';
 import { WeekSection } from './WeekSection';
@@ -31,6 +32,7 @@ export function FeedPage() {
   // same 32 px tile, so nothing moves when a cover appears.
   const eras = useEras();
   const now = useNow();
+  const letterDone = useFirstLetterDone();
   const covers = useMemo(
     () =>
       new Map<string, Media>(
@@ -79,6 +81,31 @@ export function FeedPage() {
       <OnThisDay rows={onThisDay.data} today={todayIn(me.data.timezone, now)} />
     );
     const firstWeekId = weeks[0]?.id;
+    const firstEntryId = weeks[0]?.entries[0]?.id;
+    // Task 4.22 (FT-07, decision 14): the first letter stays below the first entry until it is written or skipped.
+    // Skip removes the button pressed, so focus goes to the entry just above it, without scrolling the reader away.
+    const letter = !letterDone && (
+      <FirstLetter
+        zone={me.data.timezone}
+        now={now}
+        onSkip={() =>
+          document
+            .querySelector<HTMLElement>(`[data-entry-id="${firstEntryId}"]`)
+            ?.focus({ preventScroll: true })
+        }
+      />
+    );
+    // Below the first entry: On this day while the Opened row has its place (D-41), then the letter.
+    const afterFirstEntry =
+      hasOpened && memories && letter ? (
+        <>
+          {memories}
+          <hr className="-mx-4 border-line md:mx-0" />
+          {letter}
+        </>
+      ) : (
+        (hasOpened && memories) || letter || null
+      );
     body = (
       <div className="flex flex-col gap-8">
         {hasOpened ? <OpenedRow rows={opened.data ?? []} /> : memories}
@@ -100,7 +127,7 @@ export function FeedPage() {
                     placed={placed}
                     eagerPhotoId={eagerPhotoId}
                     cover={placed.home ? (covers.get(placed.home.id) ?? null) : null}
-                    afterFirstEntry={hasOpened && placed.week.id === firstWeekId ? memories : null}
+                    afterFirstEntry={placed.week.id === firstWeekId ? afterFirstEntry : null}
                     zone={me.data.timezone}
                     now={now}
                   />
@@ -148,13 +175,17 @@ function Section({
   );
 }
 
-/** The first photo in the feed: the only one that loads at once (design.md §6). */
+/**
+ * The first photo in the feed: the only one that loads at once (design.md §6). Only from the first two entries,
+ * which are what the first screen can hold (task 4.22): below a text entry, the first letter's card or the On this
+ * day row, a later entry's photo starts past the first screen, and loading it at once with high priority would only
+ * slow what is on screen. A lazy photo that turns out to be on screen still loads as soon as it is laid out.
+ */
 function firstPhotoId(weeks: readonly Week[]): string | null {
-  for (const week of weeks) {
-    for (const entry of week.entries) {
-      const photo = entry.media.find((media) => media.mediaType.startsWith('image/'));
-      if (photo) return photo.id;
-    }
+  const firstTwo = weeks.flatMap((week) => week.entries).slice(0, 2);
+  for (const entry of firstTwo) {
+    const photo = entry.media.find((media) => media.mediaType.startsWith('image/'));
+    if (photo) return photo.id;
   }
   return null;
 }

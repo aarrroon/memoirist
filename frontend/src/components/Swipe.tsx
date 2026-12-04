@@ -36,23 +36,37 @@ export function Swipe({
   photos,
   eagerPhotoId,
   size,
+  startIndex = 0,
+  onOpen,
 }: {
   photos: readonly Media[];
   eagerPhotoId: string | null;
   /** Which copy to draw (D-43): the feed uses the screen copy; the entry view the original, shown whole. */
   size: PictureSize;
+  /** The photo shown first: the one tapped in the feed, when the entry view opens on it (task 4.22). */
+  startIndex?: number;
+  /**
+   * A tap on a photo that isn't a swipe (task 4.22, UX-04): the feed opens the entry at that photo. Embla 8 keeps the
+   * click from a drag itself: past its 10 px `dragThreshold` its own click listener, on the viewport in the capture
+   * phase, stops the click before React sees it (v7's `clickAllowed()` is gone). A finger's swipe makes no click at
+   * all. The keyboard's way in is the entry's title link, so the photo stays out of the Tab order.
+   */
+  onOpen?: (index: number) => void;
 }) {
   const count = photos.length;
+  const start = Math.max(0, Math.min(count - 1, startIndex));
   const [viewport, embla] = useEmblaCarousel({
     align: 'start',
     containScroll: 'trimSnaps',
     active: count > 1,
+    startIndex: start,
   });
-  const [selected, setSelected] = useState(0);
-  // The highest photo that may load its file. 0 until the reader shows interest in the swipe (design.md §6).
-  const [loadUpTo, setLoadUpTo] = useState(0);
-  const [canPrev, setCanPrev] = useState(false);
-  const [canNext, setCanNext] = useState(count > 1);
+  const [selected, setSelected] = useState(start);
+  // The photos that may load their files, from..to: only the one shown until the reader shows interest (design.md
+  // §6). Opened at a later photo (task 4.22), the ones before it wait too, until the reader heads back.
+  const [loaded, setLoaded] = useState({ from: start, to: start });
+  const [canPrev, setCanPrev] = useState(start > 0);
+  const [canNext, setCanNext] = useState(start < count - 1);
   // The arrows and the keys glide in `panel` (DESIGN.md §7, task 4.19). Embla's own glide is a spring: at its default
   // it took about 810 ms, and no `duration` settles within 300 ms without overshooting (a bounce). So a press makes
   // Embla jump, and a CSS transition on the track's transform carries the photo across. It is on only after a press:
@@ -62,8 +76,13 @@ export function Swipe({
   // index.css cuts the transition, and the press is a jump.
   const [gliding, setGliding] = useState(false);
 
+  // Interest in a photo loads it and the next one; `back` also loads the one before (a drag can go either way).
   const warmUp = useCallback(
-    (index: number) => setLoadUpTo((upTo) => Math.max(upTo, Math.min(count - 1, index + 1))),
+    (index: number, back = false) =>
+      setLoaded(({ from, to }) => ({
+        from: Math.max(0, Math.min(from, back ? index - 1 : index)),
+        to: Math.max(to, Math.min(count - 1, index + 1)),
+      })),
     [count],
   );
 
@@ -78,7 +97,7 @@ export function Swipe({
     };
     const onPointerDown = () => {
       flushSync(() => setGliding(false));
-      warmUp(embla.selectedScrollSnap());
+      warmUp(embla.selectedScrollSnap(), true);
     };
     embla.on('select', sync);
     embla.on('reInit', sync);
@@ -145,11 +164,17 @@ export function Swipe({
                 'aria-label': `Photos, ${count} photos`,
                 tabIndex: 0,
                 onKeyDown,
-                onFocus: () => warmUp(selected),
+                onFocus: () => warmUp(selected, true),
               }
             : {})}
+          // A pointer's tap on a photo opens the entry there (onOpen, task 4.22). Embla has already swallowed the
+          // click if it ended a drag.
+          onClick={onOpen ? () => onOpen(selected) : undefined}
           // The ratio is data, not a design value, so it travels as a custom property (D-40: no one-off sizes).
-          className="aspect-(--frame) overflow-hidden bg-surface md:rounded-lg"
+          className={cn(
+            'aspect-(--frame) overflow-hidden bg-surface md:rounded-lg',
+            onOpen && 'cursor-pointer',
+          )}
           style={{ '--frame': String(ratio) } as CSSProperties}
         >
           <div
@@ -166,7 +191,7 @@ export function Swipe({
                   className="h-full min-w-0 shrink-0 grow-0 basis-full"
                   aria-hidden={many && index !== selected ? true : undefined}
                 >
-                  {index <= loadUpTo && (
+                  {index >= loaded.from && index <= loaded.to && (
                     <img
                       src={pictureUrl(photo, size)}
                       alt={altText(photo, index, count)}

@@ -475,7 +475,7 @@ The overnight UX run on 2026-12-02 walked the whole Phase 1 app with five review
     - By keyboard: ⋯, Edit, change, Save, and focus lands on the entry.
     - `audit.mjs` on a titled, an untitled and a date-unknown entry page at both widths, in light and dark. The budget passes.
 
-- [ ] **4.22 The feed: open an entry, and lighter photos**
+- [x] **4.22 The feed: open an entry, and lighter photos**
   - **Read:** DESIGN.md §4 Feed, design.md §3 and §6, D-24, D-32, D-33, D-43, REVIEW.md #1, #10, #15, #26 and #44, decisions 14, 17 and 24.
   - **Do:**
     - **Into an entry** (UX-04, FT-13, BM-06):

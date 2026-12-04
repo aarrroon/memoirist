@@ -7,6 +7,7 @@ import {
   openCapture,
   test,
   uniqueCaption,
+  makeMemories,
   type Journal,
 } from './fixtures';
 
@@ -624,6 +625,90 @@ test.describe('without reduced motion', () => {
     // 810 ms before task 4.19).
     const { animations } = await motionSeen(page);
     expect(animations.map((seen) => seen.name)).toContain('transition: transform');
+    expect(animations.filter((seen) => seen.name !== 'twinkle' && seen.end > 300)).toEqual([]);
+  });
+});
+
+/**
+ * Task 4.22 (DESIGN.md §7 "On this day opens or closes", MO-13): two memories made through the API for today, the
+ * strip opened and closed. Returns the list's own box heights, one per frame, while it opens.
+ */
+async function openAndCloseOnThisDay(page: Page, request: APIRequestContext, journal: Journal) {
+  await makeMemories(request, journal);
+  await page.goto('/');
+  const row = page.getByRole('region', { name: 'On this day' }).getByRole('button', {
+    name: /On this day/,
+  });
+  await expect(row).toBeVisible();
+  const list = page.locator(`[id="${await row.getAttribute('aria-controls')}"]`);
+  // Every frame from the press: the list's height and the first row's place on screen.
+  await page.evaluate(
+    (id) => {
+      const samples: { height: number; top: number }[] = [];
+      (window as unknown as { __otd: typeof samples }).__otd = samples;
+      const tick = () => {
+        const element = document.getElementById(id);
+        const link = element?.querySelector('a');
+        if (element && link)
+          samples.push({
+            height: element.getBoundingClientRect().height,
+            top: link.getBoundingClientRect().top - element.getBoundingClientRect().top,
+          });
+        if (samples.length < 40) requestAnimationFrame(tick);
+      };
+      requestAnimationFrame(tick);
+    },
+    (await row.getAttribute('aria-controls')) ?? '',
+  );
+  await row.click();
+  await expect(list).toHaveAttribute('data-open', 'true');
+  await page.waitForTimeout(500);
+  const frames = await page.evaluate(
+    () => (window as unknown as { __otd: { height: number; top: number }[] }).__otd,
+  );
+  await row.click();
+  await expect(list).not.toHaveAttribute('data-open');
+  await page.waitForTimeout(400);
+  return frames;
+}
+
+test.describe('On this day (task 4.22)', () => {
+  test('with reduced motion it opens at once, and nothing in it moves', async ({
+    page,
+    request,
+    journal,
+  }) => {
+    await page.emulateMedia({ reducedMotion: 'reduce' });
+    const frames = await openAndCloseOnThisDay(page, request, journal);
+    const { animations } = await motionSeen(page);
+    // Nothing moves (the chevron's turn included), and the list's growth ends within the 0.01 ms the reduced-motion
+    // rule leaves.
+    expect(animations.filter(moves).filter((seen) => seen.end > 1)).toEqual([]);
+    expect(animations.filter((seen) => seen.end > 1)).toEqual([]);
+    // The rows never slide: each frame has the first row at the list's top (its 8 px of padding).
+    expect(new Set(frames.map((frame) => Math.round(frame.top))).size).toBe(1);
+    // Full height from the first frame after the press: at most one frame at 0, then one height.
+    const opened = frames
+      .filter((frame) => frame.height > 0)
+      .map((frame) => Math.round(frame.height));
+    expect(new Set(opened).size).toBe(1);
+  });
+
+  test('without it, the list grows with grid rows as it fades, on the tokens, within 300 ms', async ({
+    page,
+    request,
+    journal,
+  }) => {
+    const frames = await openAndCloseOnThisDay(page, request, journal);
+    const { animations } = await motionSeen(page);
+    const names = animations.map((seen) => seen.name);
+    expect(names).toContain('transition: grid-template-rows');
+    expect(names).toContain('transition: opacity');
+    // The rows never slide (no transform): the list grows and they fade.
+    expect(new Set(frames.map((frame) => Math.round(frame.top))).size).toBe(1);
+    // It grows over several frames, not in one.
+    const heights = new Set(frames.map((frame) => Math.round(frame.height)));
+    expect(heights.size).toBeGreaterThan(2);
     expect(animations.filter((seen) => seen.name !== 'twinkle' && seen.end > 300)).toEqual([]);
   });
 });

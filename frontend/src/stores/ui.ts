@@ -89,6 +89,12 @@ interface UiState {
   arriving: readonly string[];
   markArriving: (ids: readonly string[]) => void;
   clearArriving: (id: string) => void;
+  /**
+   * Whether the feed's *On this day* list is open (task 4.22, BM-05). Kept here, not in the row, so it is still open
+   * after the reader opens a memory and comes Back, for the rest of the visit. A reload starts it closed.
+   */
+  onThisDayOpen: boolean;
+  setOnThisDayOpen: (open: boolean) => void;
 }
 
 // `create<UiState>()(...)`, with the extra (), is Zustand's curried form for TypeScript: it lets the type be
@@ -140,4 +146,6 @@ export const useUiStore = create<UiState>()((set) => ({
   arriving: [],
   markArriving: (ids) => set((s) => ({ arriving: [...new Set([...s.arriving, ...ids])] })),
   clearArriving: (id) => set((s) => ({ arriving: s.arriving.filter((marked) => marked !== id) })),
+  onThisDayOpen: false,
+  setOnThisDayOpen: (open) => set({ onThisDayOpen: open }),
 }));

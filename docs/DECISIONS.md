@@ -40,7 +40,7 @@ Settled choices for memoirist, and the questions still open.
 | D-30 | Deleted entries wait 30 days in Recently deleted | 2026-10-27 | |
 | D-31 | Build order: groups before the AI biographer; installing at launch | 2026-10-28 | |
 | D-32 | Bringing people back: On this day, a yearly letter and a weekly email | 2026-10-28 | 2026-11-24 |
-| D-33 | Loot Drop extras: suggested dates, a reply to past you and a first letter | 2026-10-28 | |
+| D-33 | Loot Drop extras: suggested dates, a reply to past you and a first letter | 2026-10-28 | 2026-12-04 |
 | D-34 | Photo dump: photos filed by the day they were taken | 2026-10-28 | 2026-11-24 |
 | D-35 | Soundtracks: Spotify links, and search through our server | 2026-10-28 | |
 | D-36 | Era covers | 2026-10-28 | 2026-11-25 |
@@ -50,7 +50,7 @@ Settled choices for memoirist, and the questions still open.
 | D-40 | One design system for the frontend: one spacing scale, two typefaces at most, one accent colour | 2026-11-14 | 2026-11-24 |
 | D-41 | The design: Starlight refined, phone first, in black, white and gold | 2026-11-24 | |
 | D-42 | Page limits are enforced with a `400`, never clamped | 2026-11-24 | |
-| D-43 | Smaller copies of photos, made in the browser | 2026-11-26 | |
+| D-43 | Smaller copies of photos, made in the browser | 2026-11-26 | 2026-12-04 |
 | D-44 | Motion: quiet, with two signature moments | 2026-12-02 | 2026-12-03 |
 
 ---
@@ -431,7 +431,7 @@ The phases run in this order. The README Timeline is the source of truth for it 
 All three are Phase 1.
 - **Suggested unlock dates:** the seal dialog offers *in a month*, *in a year* and *on my next birthday* as one-tap choices beside the date picker. Each still opens at 09:00 in the user's timezone (D-23) and still asks for confirmation (D-10). The birthday choice appears once `users.birthday` is set in Settings.
 - **Reply to past you:** an opened Loot Drop offers *reply*. A reply is an ordinary new entry whose `reply_to_entry_id` points at the Loot Drop. Only the user's own Loot Drops that have opened can be replied to. The Loot Drop links to its replies, and each reply shows what it answers. Deleting either one leaves the other alone.
-- **A first letter:** the first-run screen (F-01) ends with an optional, skippable letter to future you, sealed for a month, so every new user has a reason to come back.
+- **A first letter:** the first-run screen (F-01) ends with an optional, skippable letter to future you, sealed for a month, so every new user has a reason to come back. Saving the first entry doesn't take it away: the card stays in the feed, below the first entry, until the letter is written or skipped (task 4.22, the UX run's decision 14; kept in the browser's storage, `lib/firstLetter.ts`).
 
 **Why:** they make sealing quicker and opening a moment (R-15, R-21). The user chose all three on 2026-10-28.
 
@@ -547,7 +547,8 @@ memoirist's look is design 12, *Starlight refined* ([`docs/design/explorations/r
 ---
 
 ## D-43 Smaller copies of photos, made in the browser
-- **Two copies of every photo and diary page**, besides the original: a **thumbnail** whose longest side is 480 px, and a **screen copy** whose longest side is 1600 px. The browser makes them with browser-image-compression (D-13) when it uploads the photo, after it has shrunk the original and read its date (D-34). A WebP stays WebP; any other image becomes JPEG. A photo already no bigger than a copy gets no copy of that size. Voice notes get none.
+- **Two copies of every photo and diary page**, besides the original: a **thumbnail** whose longest side is 480 px, and a **screen copy** that fits inside 1000 × 1250 px (1000 × 750 for a 4:3 landscape photo, about 937 × 1250 for a 3:4 portrait one). The browser makes them with browser-image-compression (D-13) when it uploads the photo, after it has shrunk the original and read its date (D-34). A WebP stays WebP; any other image becomes JPEG. A photo that already fits a copy's size gets no copy of that size. Voice notes get none.
+- **Why 1000 × 1250** (task 4.22, the UX run's decision 17, REVIEW.md #10): the feed draws a photo 504 px wide on a laptop at 1x (a 696 px column less its gutters, date margin and gap) and 750 device pixels wide on a 2x phone, so 1000 px is the widest copy that stays within 2x of the laptop, and 1250 px is the 4:5 frame, the tallest the swipe draws, at that width. Until task 4.22 the screen copy was 1600 px on its longest side, which failed the design check at both widths for any real landscape photo (2.1x and 3.2x). Copies stored before then stay as they are; the server never checks a copy's pixel size. On a 3x phone a photo is a little soft.
 - **One upload, one media row.** The copies travel in the same upload request as the original and are stored next to it (their own object keys on the same `media` row, nullable, D-03). Removing the photo, or erasing its entry, removes all its files (D-30). The type and size checks of D-17 apply to each file.
 - **The API returns a presigned URL for each copy**, `null` when there is none. A copy of a photo in a sealed entry is never signed, like the original (D-10).
 - **Where each is used:** the thumbnail for every small picture (Era covers in the feed and lists, week thumbnails, the cover picker, the capture tray); the screen copy for the feed's swipe and the Era page's cover; the original only in the entry view, where photos are shown whole (D-41). When a copy is missing (a photo from before this, or one from another client), the screen falls back to the next size up, ending at the original.

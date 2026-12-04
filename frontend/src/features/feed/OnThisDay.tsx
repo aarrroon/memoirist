@@ -1,9 +1,11 @@
 import { BookOpen, ChevronRight, FileText, Image, Mic } from 'lucide-react';
-import { useId, useState } from 'react';
+import { useId } from 'react';
 import { Link } from 'react-router';
 import type { EntrySummary } from '../../api/lootDrops';
 import { displayTitle } from '../../lib/displayTitle';
+import { fromOnThisDay } from '../../lib/entryLinks';
 import { yearsAgo, type IsoDate } from '../../lib/time';
+import { useUiStore } from '../../stores/ui';
 
 /**
  * *On this day* (task 4.14, D-32, DESIGN.md §4 Feed): one 64 px row at the top of the feed, or below the first entry
@@ -13,21 +15,31 @@ import { yearsAgo, type IsoDate } from '../../lib/time';
  *
  * The tile shows what the first memory holds as an icon, not its photo: a summary carries no file URL (D-24), and
  * even the 480 px thumbnail (D-43) would be far over a 40 px tile.
+ *
+ * Task 4.22:
+ * - Open or closed is kept in the UI store for the visit, so the list is still open after a memory and Back (BM-05).
+ * - The list opens with grid rows, 0fr to 1fr, as its rows fade in, and closes quicker (DESIGN.md §7, MO-13): the
+ *   `opens-in-place` utility in index.css. So it is always in the page once there are memories, and while closed it
+ *   is inert and hidden from screen readers, so neither Tab nor a screen reader finds links nobody can see. The row
+ *   was pressed just before, so the list pushing the feed down is the one layout move DESIGN.md §7 allows.
+ * - Each memory opens with `fromOnThisDay`, so its page says how long ago it was and leads to the next one.
+ * - A row's hover is `--raised`, not `--surface`, because its tile is already `--surface` (decision 60).
  */
 export function OnThisDay({ rows, today }: { rows: readonly EntrySummary[]; today: IsoDate }) {
-  const [open, setOpen] = useState(false);
+  const open = useUiStore((s) => s.onThisDayOpen);
+  const setOpen = useUiStore((s) => s.setOnThisDayOpen);
   const listId = useId();
   const first = rows[0];
   if (!first) return null;
   const more = rows.length - 1;
 
   return (
-    <section aria-label="On this day" className="flex flex-col gap-2">
+    <section aria-label="On this day" className="flex flex-col">
       <button
         type="button"
         aria-expanded={open}
         aria-controls={listId}
-        onClick={() => setOpen((now) => !now)}
+        onClick={() => setOpen(!open)}
         className="flex min-h-16 w-full items-center gap-4 text-left"
       >
         <KindTile summary={first} />
@@ -41,24 +53,36 @@ export function OnThisDay({ rows, today }: { rows: readonly EntrySummary[]; toda
         <ChevronRight
           size={20}
           aria-hidden
-          className={`shrink-0 text-ink-2 transition-transform motion-reduce:transition-none ${open ? 'rotate-90' : ''}`}
+          className={`shrink-0 text-ink-2 transition-transform ${open ? 'rotate-90 duration-(--duration-base) ease-out' : 'duration-(--duration-quick) ease-in'}`}
         />
       </button>
-      {open && (
-        <ul id={listId} className="flex flex-col">
-          {rows.map((row) => (
-            <li key={row.id}>
-              <Link to={`/entries/${row.id}`} className="flex min-h-11 items-center gap-4 py-2">
-                <KindTile summary={row} />
-                <span className="flex min-w-0 flex-1 flex-col">
-                  <span className="line-clamp-2 text-body">{nameOf(row)}</span>
-                  <span className="text-small text-ink-2">{yearsAgo(row.entryDate, today)}</span>
-                </span>
-              </Link>
-            </li>
-          ))}
-        </ul>
-      )}
+      <div
+        id={listId}
+        data-open={open || undefined}
+        inert={!open}
+        aria-hidden={open ? undefined : true}
+        className="opens-in-place"
+      >
+        <div>
+          <ul className="flex flex-col pt-2 pb-1">
+            {rows.map((row) => (
+              <li key={row.id}>
+                <Link
+                  to={`/entries/${row.id}`}
+                  state={fromOnThisDay}
+                  className="-mx-3 flex min-h-11 items-center gap-4 rounded-sm px-3 py-2 transition-colors duration-(--duration-quick) hover:bg-raised focus-visible:-outline-offset-2"
+                >
+                  <KindTile summary={row} />
+                  <span className="flex min-w-0 flex-1 flex-col">
+                    <span className="line-clamp-2 text-body">{nameOf(row)}</span>
+                    <span className="text-small text-ink-2">{yearsAgo(row.entryDate, today)}</span>
+                  </span>
+                </Link>
+              </li>
+            ))}
+          </ul>
+        </div>
+      </div>
     </section>
   );
 }

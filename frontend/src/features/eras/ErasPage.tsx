@@ -59,7 +59,7 @@ export function EraRow({ era, nested = false }: { era: Era; nested?: boolean }) 
   return (
     <Link
       to={`/eras/${era.id}`}
-      className={cn('flex min-h-14 items-center gap-4 py-4', nested && 'pl-6')}
+      className={cn('hover-row flex min-h-14 items-center gap-4 py-4', nested && 'pl-6')}
     >
       <EraThumb era={era} size={nested ? 'small' : 'large'} />
       <span className="flex min-w-0 flex-1 flex-col gap-1">

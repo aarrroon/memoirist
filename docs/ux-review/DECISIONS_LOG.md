@@ -1211,3 +1211,112 @@ Decisions 59 to 63 come from your own feedback on 2026-12-04, after using the ap
 - None found.
 
 **To change it:** "Let an edited entry rise in like a new one."
+
+---
+
+### 74. (task 4.22) An untitled entry's caption is its link
+**The question:** how is an untitled entry that has a caption opened from the feed?
+
+**What was chosen:** the caption itself is the link, named by its display title (its first line, D-24). Links inside that caption are drawn as plain text (`RichText`'s `plainLinks`), as a link can't hold another. A separate display-title line would say the caption's first line twice.
+
+**Pros**
+- Every entry gets exactly one way in, reachable by keyboard.
+- Nothing is said twice on screen (no repeated fact).
+
+**Cons**
+- A link inside such a caption can't be followed from the feed, only on the entry's page.
+
+**To change it:** "Show a display-title link above the caption instead" (`FeedEntry.tsx`: add the line, drop `plainLinks`).
+
+---
+
+### 75. (task 4.22) The entry page learns "which photo" and "from On this day" through router state
+**The question:** what carries "opened at photo N" and "opened from On this day" to the entry page?
+
+**What was chosen:** React Router's location state (`lib/entryLinks.ts`), read defensively by `readEntryLinkState`, so the address stays the entry's plain address.
+
+**Pros**
+- A shared or reloaded link shows the entry plainly.
+- Back and Forward keep the state.
+
+**Cons**
+- A new tab or a reload loses it (on purpose).
+
+**To change it:** "Put it in the address" (`?photo=1&from=otd` in `entryLinks.ts` and `EntryPage.tsx`).
+
+---
+
+### 76. (task 4.22) Hover on a row without moving it
+**The question:** how does a row show hover without changing its layout?
+
+**What was chosen:** a `hover-row` utility in `index.css`: a `::before` fill 12 px wider on each side, behind the content (`isolation: isolate`, `z-index: -1`), only inside `@media (hover: hover)`, so a tap on a phone leaves nothing behind.
+
+**Pros**
+- One class works on any row.
+- No layout change, and no margin clash with `pl-6`, `w-full` or bordered rows.
+
+**Cons**
+- A row inside `overflow: hidden` would clip it, so *On this day*'s rows use `-mx-3 px-3` instead.
+
+**To change it:** "Use a plain background on each row" (`hover:bg-surface`).
+
+---
+
+### 77. (task 4.22) Two hover tones
+**The question:** which colour does hover use?
+
+**What was chosen:** `--surface` for rows, buttons and chips; `--raised` for the side nav, menu items and *On this day*'s rows, because the current nav item and *On this day*'s tiles are already `--surface`, and `--raised` is DESIGN.md's menu hover.
+
+**Pros**
+- A hover never looks like the current item.
+
+**Cons**
+- Two hover tones instead of one.
+
+**To change it:** "One hover tone" (swap `hover:bg-raised` and `hover:bg-surface` in `SideNav.tsx`, `dropdown-menu.tsx` and `OnThisDay.tsx`).
+
+---
+
+### 78. (task 4.22) The screen copy fits inside 1000 × 1250 (decision 17, D-43)
+**The question:** how big is a photo's screen copy?
+
+**What was chosen:** it fits inside 1000 × 1250 px (`fitInside`), within 2x of the laptop's 504 px drawn width, so it passes the image check at both widths. Copies already stored stay as they are.
+
+**Pros**
+- Passes the image check at 375 and 1440 px.
+- Lighter files: 95 KB instead of 522 KB for a typical landscape photo.
+
+**Cons**
+- A little soft on a 3x phone.
+
+**To change it:** "A bigger screen copy" (`COPY_BOXES.screen` in `lib/files.ts`, and D-43).
+
+---
+
+### 79. (task 4.22) Only the first two entries may load a photo at once
+**The question:** which feed photo loads eagerly?
+
+**What was chosen:** the first photo among the first two entries only (`firstPhotoId` in `FeedPage.tsx`). With the letter card and *On this day* above, the dev journal's first photo started at 1250 px, and loading it at once failed the audit.
+
+**Pros**
+- No photo far below the first screen competes with what is on it.
+
+**Cons**
+- If a third entry's photo is on the first screen, it loads lazily a moment later.
+
+**To change it:** "Look further down for the first photo" (`firstPhotoId` in `FeedPage.tsx`).
+
+---
+
+### 80. (task 4.22) A 44 px tap area for a 24 px feed title
+**The question:** how does a one-line feed title reach 44 px to tap?
+
+**What was chosen:** a see-through `::before` that reaches 12 px above and below the title link (`titleLink` in `FeedEntry.tsx`). After the spec review, the untitled caption link (already taller than 44 px) has no reach, and the *Date unknown* badge and voice notes sit above it (`relative z-10`), so their own 44 px targets stay whole.
+
+**Pros**
+- Nothing moves; the audit counts the larger hit area.
+
+**Cons**
+- The reach covers the 8 px gap and a little of the next line of text, which then opens the entry too.
+
+**To change it:** "Give the title its own height" (`min-h-11` on the link, which adds space under every title).

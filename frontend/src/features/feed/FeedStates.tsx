@@ -1,9 +1,9 @@
 import { CloudOff, Images, Plus, RefreshCw } from 'lucide-react';
 import { problemMessage, type ApiProblem } from '../../api/problem';
-import { useRef, useState } from 'react';
+import { useRef } from 'react';
 import { StarMark, TravellingStar } from '../../components/TravellingStar';
 import { Button } from '../../components/ui/button';
-import { firstLetterSkipped, skipFirstLetter } from '../../lib/firstLetter';
+import { skipFirstLetter, useFirstLetterDone } from '../../lib/firstLetter';
 import { addMonthsClamped, formatLongDay, todayIn } from '../../lib/time';
 import { useDelayed } from '../../lib/useDelayed';
 import { useUiStore } from '../../stores/ui';
@@ -82,12 +82,24 @@ export function FeedEmpty({ zone, now }: { zone: string; now: Date }) {
  * The first letter (task 4.16, D-33, DESIGN.md §6 `#empty`): a `--surface` card at the end of the first-run screen
  * that invites a letter to future you, sealed for a month. *Write the letter* opens capture as the letter, whose
  * Seal it seals it on save. *Skip* hides it for good (F-01: it isn't offered again); the button pressed is gone, so
- * focus moves to *Write your first entry* (`onSkip`). The opening day is a month from today in the user's zone.
+ * focus moves on (`onSkip`): to *Write your first entry* on the first-run screen, to the first entry in the feed. The
+ * opening day is a month from today in the user's zone.
+ *
+ * Task 4.22 (FT-07, decision 14): it is also drawn in the feed, below the first entry, until the letter is written or
+ * skipped (lib/firstLetter.ts), so writing the first entry no longer takes it away.
  */
-function FirstLetter({ zone, now, onSkip }: { zone: string; now: Date; onSkip: () => void }) {
+export function FirstLetter({
+  zone,
+  now,
+  onSkip,
+}: {
+  zone: string;
+  now: Date;
+  onSkip: () => void;
+}) {
   const openCapture = useUiStore((s) => s.openCapture);
-  const [skipped, setSkipped] = useState(firstLetterSkipped);
-  if (skipped) return null;
+  const done = useFirstLetterDone();
+  if (done) return null;
   const opens = formatLongDay(addMonthsClamped(todayIn(zone, now), 1));
   return (
     <section
@@ -111,8 +123,8 @@ function FirstLetter({ zone, now, onSkip }: { zone: string; now: Date; onSkip: (
         <Button
           variant="quiet"
           onClick={() => {
+            // The card goes in the same render (useFirstLetterDone hears the mark), so focus moves straight after.
             skipFirstLetter();
-            setSkipped(true);
             onSkip();
           }}
         >

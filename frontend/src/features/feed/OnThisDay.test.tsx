@@ -1,12 +1,15 @@
-import { screen, within } from '@testing-library/react';
+import { act, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { http, HttpResponse } from 'msw';
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 import type { EntrySummary } from '../../api/lootDrops';
 import { eraOf } from '../../test/msw/eras';
-import { photo, withCopies } from '../../test/msw/feed';
+import { doc, entry, photo, week, withCopies } from '../../test/msw/feed';
 import { server } from '../../test/msw/server';
 import { renderApp } from '../../test/render';
+import { useUiStore } from '../../stores/ui';
+
+const LAZY = { timeout: 10_000 };
 
 // Task 4.14 against MSW: the On this day strip, and Era covers on the feed's Era lines (D-32, D-36, D-41). The feed
 // is the shared sample (msw/feed.ts), which holds a sealed Loot Drop as the server sends it. The server leaves
@@ -203,5 +206,116 @@ describe('Era covers on the feed', () => {
     const job = screen.getAllByRole('link', { name: 'New job' })[0]!;
     expect(job.querySelector('img')).toBeNull();
     expect(job).toHaveTextContent('N');
+  });
+});
+
+// Task 4.22 (BM-05, MO-13): the strip stays open for the visit, and a memory opened from it says how long ago it was
+// and leads to the next one. The strip's rows are what the server sends: it leaves out sealed entries, entries in
+// Recently deleted, other users' entries and guessed dates (backend OnThisDayEndpointTest); the feed behind it is the
+// shared sample, which holds a sealed Loot Drop.
+describe('a memory opened from On this day', () => {
+  const firstNight = entry('otd-1', '2025-11-24', {
+    weeklyLogId: 'week-otd-1',
+    title: 'First night in the big room',
+    contentJson: doc('Boxes everywhere.'),
+  });
+  const exams = entry('otd-2', '2022-11-24', {
+    weeklyLogId: 'week-otd-2',
+    contentJson: doc('Exams done. Pancakes.'),
+  });
+
+  beforeEach(() => {
+    server.use(
+      // Before entries/:id, which would otherwise take "on-this-day" and "opened" for ids (a later use() runs first).
+      http.get('*/api/v1/entries/on-this-day', () => HttpResponse.json(memories)),
+      http.get('*/api/v1/entries/opened', () => HttpResponse.json([])),
+      http.get('*/api/v1/entries/:id', ({ params }) => {
+        const found = [firstNight, exams].find((e) => e.id === params.id);
+        return found
+          ? HttpResponse.json(found)
+          : HttpResponse.json({ status: 404 }, { status: 404 });
+      }),
+      http.get('*/api/v1/weekly-logs/:id', ({ params }) =>
+        HttpResponse.json(week(params.id as string, '2025-11-24', '2025-11-30', [], [firstNight])),
+      ),
+    );
+  });
+
+  afterEach(() => {
+    useUiStore.setState({ onThisDayOpen: false });
+  });
+
+  test('says "1 year ago" under its date, leads to the next memory, and the strip is still open after Back', async () => {
+    const user = userEvent.setup();
+    const { router } = renderApp('/');
+
+    const strip = await screen.findByRole('region', { name: 'On this day' });
+    const row = within(strip).getByRole('button', { name: /On this day/ });
+    await user.click(row);
+    await user.click(within(strip).getByRole('link', { name: /First night in the big room/ }));
+
+    // A titled memory: its date line, then how long ago, in meta and --ink-2.
+    await screen.findByRole('heading', { name: 'First night in the big room', level: 1 }, LAZY);
+    const ago = screen.getByText('1 year ago');
+    expect(ago).toHaveClass('text-meta', 'text-ink-2');
+    expect(ago.previousElementSibling).toHaveTextContent('Monday 24 November 2025');
+    const next = screen.getByRole('link', { name: /Next from this day/ });
+    expect(next).toHaveTextContent('Next from this day · 4 years agoExams done. Pancakes.');
+    expect(next).toHaveAttribute('href', '/entries/otd-2');
+
+    // Back: the strip is open as it was left (the UI store), with its rows reachable.
+    await act(() => router.navigate(-1));
+    const again = await screen.findByRole('region', { name: 'On this day' });
+    expect(within(again).getByRole('button', { name: /On this day/ })).toHaveAttribute(
+      'aria-expanded',
+      'true',
+    );
+    expect(within(again).getAllByRole('link')).toHaveLength(2);
+  });
+
+  test('the last memory leads back to the Journal; an untitled one says it under its date heading', async () => {
+    const user = userEvent.setup();
+    renderApp('/');
+    const strip = await screen.findByRole('region', { name: 'On this day' });
+    await user.click(within(strip).getByRole('button', { name: /On this day/ }));
+    await user.click(within(strip).getByRole('link', { name: /First night/ }));
+    await user.click(await screen.findByRole('link', { name: /Next from this day/ }, LAZY));
+
+    const heading = await screen.findByRole('heading', {
+      name: 'Thursday 24 November 2022',
+      level: 1,
+    });
+    expect(screen.getByText('4 years ago')).toBeInTheDocument();
+    expect(heading.compareDocumentPosition(screen.getByText('4 years ago'))).toBe(
+      Node.DOCUMENT_POSITION_FOLLOWING,
+    );
+    const back = screen.getByRole('link', { name: /Back to the Journal/ });
+    expect(back).toHaveAttribute('href', '/');
+    expect(screen.queryByRole('link', { name: /Next from this day/ })).not.toBeInTheDocument();
+  });
+
+  test('the same entry opened another way says neither', async () => {
+    renderApp('/entries/otd-1');
+    await screen.findByRole('heading', { name: 'First night in the big room', level: 1 }, LAZY);
+    expect(screen.queryByText('1 year ago')).not.toBeInTheDocument();
+    expect(screen.queryByRole('link', { name: /Next from this day/ })).not.toBeInTheDocument();
+  });
+
+  test('closed, the list is in the page but hidden and out of the Tab order; open, it isn’t', async () => {
+    const user = userEvent.setup();
+    renderApp('/');
+    const strip = await screen.findByRole('region', { name: 'On this day' });
+    const row = within(strip).getByRole('button', { name: /On this day/ });
+    const list = document.getElementById(row.getAttribute('aria-controls') ?? '')!;
+
+    expect(list).toHaveClass('opens-in-place');
+    expect(list).not.toHaveAttribute('data-open');
+    expect(list).toHaveAttribute('inert');
+    expect(list).toHaveAttribute('aria-hidden', 'true');
+
+    await user.click(row);
+    expect(list).toHaveAttribute('data-open');
+    expect(list).not.toHaveAttribute('inert');
+    expect(list).not.toHaveAttribute('aria-hidden');
   });
 });

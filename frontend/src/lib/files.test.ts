@@ -2,7 +2,9 @@ import { afterEach, describe, expect, test, vi } from 'vitest';
 import {
   copiesNeeded,
   copyType,
+  COPY_BOXES,
   fileProblem,
+  fitInside,
   makeCopies,
   MAX_FILE_BYTES,
   shrinkPhoto,
@@ -67,13 +69,60 @@ describe('shrinkPhoto', () => {
   });
 });
 
-// Task 4.18 (D-43): which copies a photo gets, in which format, and how they are made.
+// Task 4.18 (D-43): which copies a photo gets, in which format, and how they are made. Task 4.22 (decision 17): the
+// screen copy fits inside 1000 × 1250 instead of 1600 px on its longest side.
+describe('fitInside', () => {
+  const screen = COPY_BOXES.screen;
+
+  test('a landscape photo is held by the box’s width', () => {
+    // 4000 × 3000 → 1000 × 750.
+    expect(fitInside(4000, 3000, screen)).toBe(1000);
+  });
+
+  test('a portrait photo is held by the box’s height', () => {
+    // 3000 × 4000 → 937.5 × 1250; a 4:5 photo fills the box exactly.
+    expect(fitInside(3000, 4000, screen)).toBe(1250);
+    expect(fitInside(2000, 2500, screen)).toBe(1250);
+  });
+
+  test('a photo taller than 4:5 is held by the height, a square one by the width', () => {
+    expect(fitInside(1000, 2000, screen)).toBe(1250);
+    expect(fitInside(2000, 2000, screen)).toBe(1000);
+  });
+
+  test('a small photo, or one that already fits, needs no copy', () => {
+    expect(fitInside(800, 600, screen)).toBeNull();
+    expect(fitInside(1000, 1250, screen)).toBeNull();
+    expect(fitInside(1000, 750, screen)).toBeNull();
+  });
+
+  test('rounds down, so the short side never passes the box', () => {
+    // 1003 × 1255 scales by 0.996…: 1250.0 × 998.9 kept as a whole 1250, never 1251.
+    expect(fitInside(1003, 1255, screen)).toBe(1250);
+    // 3001 × 2000 scales by 0.3332…: the long side is 999.99…, which must not become 1000.01.
+    expect(fitInside(3001, 2000, screen)).toBeLessThanOrEqual(1000);
+  });
+
+  test('a size that can’t be read needs no copy', () => {
+    expect(fitInside(0, 0, screen)).toBeNull();
+    expect(fitInside(Number.NaN, 900, screen)).toBeNull();
+    expect(fitInside(-5, 4000, screen)).toBeNull();
+    expect(fitInside(Number.POSITIVE_INFINITY, 10, screen)).toBeNull();
+  });
+
+  test('the thumbnail stays 480 px on its longest side, whatever the shape', () => {
+    expect(fitInside(2560, 1920, COPY_BOXES.thumbnail)).toBe(480);
+    expect(fitInside(1080, 1920, COPY_BOXES.thumbnail)).toBe(480);
+  });
+});
+
 describe('copiesNeeded', () => {
-  test('one copy for each size the photo is bigger than, by its longest side', () => {
+  test('one copy for each box the photo doesn’t fit inside', () => {
     expect(copiesNeeded(2560, 1920)).toEqual(['thumbnail', 'screen']);
     expect(copiesNeeded(1080, 1920)).toEqual(['thumbnail', 'screen']);
-    expect(copiesNeeded(1200, 900)).toEqual(['thumbnail']);
-    expect(copiesNeeded(1600, 1200)).toEqual(['thumbnail']);
+    expect(copiesNeeded(1200, 900)).toEqual(['thumbnail', 'screen']);
+    expect(copiesNeeded(900, 1200)).toEqual(['thumbnail']);
+    expect(copiesNeeded(1000, 1250)).toEqual(['thumbnail']);
   });
 
   test('a photo no bigger than a copy gets none of that size', () => {
@@ -105,7 +154,7 @@ describe('makeCopies', () => {
     );
   afterEach(() => vi.unstubAllGlobals());
 
-  test('makes a 480 px thumbnail and a 1600 px screen copy, named after the photo, on the page’s own thread', async () => {
+  test('makes a 480 px thumbnail and a screen copy inside 1000 × 1250, named after the photo, on the page’s own thread', async () => {
     decodesTo(2560, 1707);
     compress.mockClear();
     compress.mockImplementation((_file: File, options: { fileType: string }) =>
@@ -128,8 +177,28 @@ describe('makeCopies', () => {
     );
     expect(compress).toHaveBeenCalledWith(
       png,
-      expect.objectContaining({ maxWidthOrHeight: 1600, useWebWorker: false }),
+      expect.objectContaining({ maxWidthOrHeight: 1000, useWebWorker: false }),
     );
+  });
+
+  test('a portrait photo’s screen copy is 1250 px tall, a small photo gets only the thumbnail', async () => {
+    compress.mockClear();
+    compress.mockImplementation((_file: File, options: { fileType: string }) =>
+      Promise.resolve(new Blob([new Uint8Array(10)], { type: options.fileType })),
+    );
+    const jpeg = new File([new Uint8Array(5000)], 'tall.jpg', { type: 'image/jpeg' });
+
+    decodesTo(1920, 2560);
+    await makeCopies(jpeg);
+    expect(compress).toHaveBeenLastCalledWith(
+      jpeg,
+      expect.objectContaining({ maxWidthOrHeight: 1250 }),
+    );
+
+    compress.mockClear();
+    decodesTo(800, 600);
+    expect(Object.keys(await makeCopies(jpeg))).toEqual(['thumbnail']);
+    expect(compress).toHaveBeenCalledTimes(1);
   });
 
   test('a WebP photo’s copies are WebP', async () => {

@@ -37,7 +37,7 @@ export function DropdownMenuItem({ className, ...props }: ComponentProps<typeof 
   return (
     <Primitive.Item
       className={cn(
-        'flex min-h-11 cursor-default items-center gap-3 rounded-sm px-3 text-body select-none focus-visible:-outline-offset-2 data-highlighted:bg-raised',
+        'flex min-h-11 items-center gap-3 rounded-sm px-3 text-body transition-colors duration-(--duration-quick) select-none focus-visible:-outline-offset-2 data-highlighted:bg-raised',
         className,
       )}
       {...props}

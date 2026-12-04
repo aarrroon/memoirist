@@ -110,3 +110,75 @@ describe('the swipe’s glide', () => {
     expect(track).toHaveClass('transition-transform');
   });
 });
+
+// Task 4.22 (UX-04): a tap on a photo that isn't a swipe opens the entry at that photo. Embla 8 decides: once a drag
+// has moved past its 10 px dragThreshold, its own click listener on the viewport (capture phase) stops the click, so
+// React's onClick never hears it. These drive Embla's real drag handler (the offsetParent stand-in above).
+describe('a tap opens; a swipe doesn’t', () => {
+  function showOpenable(startIndex = 0) {
+    const onOpen = vi.fn();
+    render(
+      <Swipe
+        photos={photos}
+        eagerPhotoId="a"
+        size="screen"
+        startIndex={startIndex}
+        onOpen={onOpen}
+      />,
+    );
+    const swipe = screen.getByRole('group', { name: 'Photos, 3 photos' });
+    return { swipe, onOpen };
+  }
+
+  test('a tap opens at the photo shown, counted from 0', async () => {
+    const user = userEvent.setup();
+    const { swipe, onOpen } = showOpenable();
+
+    await user.click(screen.getByRole('img', { name: 'Photo 1 of 3' }));
+    expect(onOpen).toHaveBeenLastCalledWith(0);
+
+    await user.click(screen.getByRole('button', { name: 'Next photo' }));
+    expect(onOpen).toHaveBeenCalledTimes(1);
+    await user.click(screen.getByRole('img', { name: 'Photo 2 of 3' }));
+    expect(onOpen).toHaveBeenLastCalledWith(1);
+    expect(swipe).toHaveClass('cursor-pointer');
+  });
+
+  test('a drag past the threshold is a swipe: the click that ends it opens nothing', () => {
+    const { swipe, onOpen } = showOpenable();
+    const img = screen.getByRole('img', { name: 'Photo 1 of 3' });
+
+    fireEvent.mouseDown(img, { button: 0, clientX: 300, clientY: 200 });
+    fireEvent.mouseMove(document, { clientX: 200, clientY: 200 });
+    fireEvent.mouseUp(document, { clientX: 200, clientY: 200 });
+    fireEvent.click(img, { clientX: 200, clientY: 200 });
+    expect(onOpen).not.toHaveBeenCalled();
+
+    // The next press that doesn't move is a tap again.
+    fireEvent.mouseDown(img, { button: 0, clientX: 200, clientY: 200 });
+    fireEvent.mouseUp(document, { clientX: 200, clientY: 200 });
+    fireEvent.click(img, { clientX: 200, clientY: 200 });
+    expect(onOpen).toHaveBeenCalledTimes(1);
+    expect(swipe).toBeInTheDocument();
+  });
+
+  test('startIndex opens on that photo, which is the one that loads (the entry view, task 4.22)', async () => {
+    const user = userEvent.setup();
+    const { swipe } = showOpenable(2);
+    expect(screen.getByRole('img', { name: 'Photo 3 of 3' })).toBeInTheDocument();
+    // The photos before it aren't asked for until the reader goes back to them (design.md §6). Counted from the DOM,
+    // not the accessibility tree: the slides not shown are aria-hidden, so a role query would miss them anyway.
+    expect(swipe.querySelectorAll('img[src]')).toHaveLength(1);
+
+    await user.click(screen.getByRole('button', { name: 'Previous photo' }));
+    expect(swipe.querySelectorAll('img[src]')).toHaveLength(2);
+  });
+
+  test('without onOpen a tap does nothing and the photo isn’t marked as tappable', async () => {
+    const user = userEvent.setup();
+    render(<Swipe photos={photos} eagerPhotoId="a" size="original" />);
+    const swipe = screen.getByRole('group', { name: 'Photos, 3 photos' });
+    await user.click(screen.getByRole('img', { name: 'Photo 1 of 3' }));
+    expect(swipe).not.toHaveClass('cursor-pointer');
+  });
+});

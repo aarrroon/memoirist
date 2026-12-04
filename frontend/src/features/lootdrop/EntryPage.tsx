@@ -1,9 +1,10 @@
 import { Fragment, useEffect, useMemo, useRef, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { ChevronRight, CornerUpLeft, PenLine, Trash2 } from 'lucide-react';
-import { Link, useNavigate, useParams } from 'react-router';
+import { Link, useLocation, useNavigate, useParams } from 'react-router';
 import type { Entry } from '../../api/entries';
 import { useEntry, useMarkSeen, useReplies } from '../../api/lootDrops';
+import { useOnThisDay } from '../../api/onThisDay';
 import { ApiProblem, problemMessage } from '../../api/problem';
 import { templatesQuery } from '../../api/templates';
 import { useMe } from '../../api/users';
@@ -14,10 +15,19 @@ import { Swipe } from '../../components/Swipe';
 import { TravellingStar } from '../../components/TravellingStar';
 import { Button } from '../../components/ui/button';
 import { VoiceNote } from '../../components/VoiceNote';
-import { entryDisplayTitle } from '../../lib/displayTitle';
+import { displayTitle, entryDisplayTitle } from '../../lib/displayTitle';
+import { fromOnThisDay, readEntryLinkState } from '../../lib/entryLinks';
 import { isPicture } from '../../lib/media';
 import { hasText } from '../../lib/tiptap';
-import { formatDay, formatShortDay, formatWeekRange, openedLabel } from '../../lib/time';
+import {
+  formatDay,
+  formatShortDay,
+  formatWeekRange,
+  openedLabel,
+  todayIn,
+  yearsAgo,
+  type IsoDate,
+} from '../../lib/time';
 import { useNow } from '../../lib/useNow';
 import { useUiStore } from '../../stores/ui';
 import { preloadCapture } from '../capture/preload';
@@ -113,6 +123,12 @@ function OpenEntry({ entry, zone, now }: { entry: Entry; zone: string; now: Date
   const notes = entry.media.filter((media) => !isPicture(media));
   // Decision 16 (REVIEW #3): an untitled entry is named by its date, said once, as the heading.
   const title = entry.title ?? formatDay(entry.entryDate, { year: true });
+  // Task 4.22: the feed's link says which photo was tapped, and whether this is a memory from On this day.
+  const link = readEntryLinkState(useLocation().state);
+  const firstPhoto = Math.min(link.photo ?? 0, Math.max(0, photos.length - 1));
+  const ago = link.onThisDay ? yearsAgo(entry.entryDate, todayIn(zone, now)) : null;
+  // "1 year ago" under its date (BM-05): `meta` in --ink-2.
+  const agoLine = ago && <p className="text-meta text-ink-2">{ago}</p>;
 
   return (
     <Page
@@ -146,17 +162,28 @@ function OpenEntry({ entry, zone, now }: { entry: Entry; zone: string; now: Date
               <span>Written {formatShortDay(entry.entryDate)}</span>
               <span>{openedLabel(entry.unlockDate, zone, now)}</span>
             </p>
+            {agoLine}
           </>
         )}
         {!opened && entry.title && (
-          <p className="text-small font-strong">{formatDay(entry.entryDate, { year: true })}</p>
+          <div className="flex flex-col">
+            <p className="text-small font-strong">{formatDay(entry.entryDate, { year: true })}</p>
+            {agoLine}
+          </div>
         )}
         {entry.replyToEntryId && <AnswersLink entryId={entry.replyToEntryId} />}
       </div>
+      {/* An untitled entry's date is its heading (decision 16), so "1 year ago" comes straight after it. */}
+      {!opened && !entry.title && agoLine}
       {/* A photo dump's undated photos (D-34, UX-11): the same badge and date picker as on the feed's card. */}
       {entry.dateUnknown && <DateUnknownBadge entry={entry} zone={zone} />}
       {photos.length > 0 && (
-        <Swipe photos={photos} eagerPhotoId={photos[0]?.id ?? null} size="original" />
+        <Swipe
+          photos={photos}
+          eagerPhotoId={photos[firstPhoto]?.id ?? null}
+          size="original"
+          startIndex={firstPhoto}
+        />
       )}
       {hasText(entry.contentJson) && (
         <RichText document={entry.contentJson} className="text-read" />
@@ -176,7 +203,7 @@ function OpenEntry({ entry, zone, now }: { entry: Entry; zone: string; now: Date
             <li key={tag.id} className="text-small text-ink-2">
               <Link
                 to={`/entries?tag=${encodeURIComponent(tag.id)}`}
-                className="inline-flex min-h-11 min-w-11 items-center"
+                className="inline-flex min-h-11 min-w-11 items-center underline-offset-4 hover:underline"
               >
                 {tag.name}
               </Link>
@@ -201,6 +228,7 @@ function OpenEntry({ entry, zone, now }: { entry: Entry; zone: string; now: Date
           Reply to past you
         </Button>
       )}
+      {link.onThisDay && <NextFromThisDay entryId={entry.id} today={todayIn(zone, now)} />}
       {/* Task 4.12 (F-09): Delete asks first, then the entry waits in Recently deleted for 30 days (D-30). Task 4.21
           (decision 59): it was the only action under the text, and was pressed by mistake while looking for Edit.
           Now Edit is at the top, and Delete is last on the page, after a hairline. Its danger colour and Undo are
@@ -238,7 +266,7 @@ function WhereItLives({ entry }: { entry: Entry }) {
   const week = useWeek(entry.weeklyLogId);
   const templates = useQuery({ ...templatesQuery(), enabled: entry.templateId !== null });
   const template = templates.data?.find((t) => t.id === entry.templateId) ?? null;
-  const link = 'font-strong text-accent';
+  const link = 'font-strong text-accent underline-offset-4 hover:underline';
   if (week.isError) return null;
   return (
     <p className="min-h-6 text-small text-ink-2">
@@ -272,6 +300,46 @@ function WhereItLives({ entry }: { entry: Entry }) {
         </>
       )}
     </p>
+  );
+}
+
+/**
+ * The end of a memory opened from *On this day* (task 4.22, BM-05): a row to the next memory from this day, in the
+ * strip's own order, newest year first, and from the last one a row back to the Journal, where the strip is still
+ * open (the UI store). Only days with memories exist, so there is never a step through empty days (D-32). The list
+ * is the feed's own query, usually still cached; until it arrives, or if this entry is no longer in it (the day
+ * changed), nothing is drawn: the row sits at the end of the page, so drawing it late moves nothing above it.
+ */
+function NextFromThisDay({ entryId, today }: { entryId: string; today: IsoDate }) {
+  const memories = useOnThisDay();
+  const rows = memories.data ?? [];
+  const index = rows.findIndex((row) => row.id === entryId);
+  if (index < 0) return null;
+  const next = rows[index + 1];
+  const row = 'hover-row flex min-h-14 items-center justify-between gap-4 py-3';
+  return (
+    // A hairline above only: Delete's own hairline follows it (task 4.21).
+    <nav aria-label="On this day" className="border-t border-line">
+      {next ? (
+        <Link to={`/entries/${next.id}`} state={fromOnThisDay} className={row}>
+          <span className="flex min-w-0 flex-col">
+            <span className="text-small font-strong">
+              Next from this day · {yearsAgo(next.entryDate, today)}
+            </span>
+            <span className="line-clamp-2 text-small text-ink-2">
+              {displayTitle(next) ?? 'Entry'}
+            </span>
+          </span>
+          <ChevronRight size={20} aria-hidden className="shrink-0 text-ink-2" />
+        </Link>
+      ) : (
+        <Link to="/" className={row}>
+          {/* DESIGN.md §6 Entry: the last memory's row says only this (task 4.22 review). */}
+          <span className="text-small font-strong">Back to the Journal</span>
+          <ChevronRight size={20} aria-hidden className="shrink-0 text-ink-2" />
+        </Link>
+      )}
+    </nav>
   );
 }
 
