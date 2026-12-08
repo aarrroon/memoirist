@@ -5,6 +5,7 @@ import { problemMessage } from '../../api/problem';
 import { useOpened } from '../../api/lootDrops';
 import { useOnThisDay } from '../../api/onThisDay';
 import { useMe } from '../../api/users';
+import { RetryButton } from '../../components/LoadState';
 import { Page } from '../../components/Page';
 import { Button } from '../../components/ui/button';
 import { todayIn } from '../../lib/time';
@@ -228,9 +229,9 @@ function FeedFoot({
     return (
       <div role="alert" className="flex flex-col items-start gap-4">
         <p className="text-body text-ink-2">{problemMessage(error)}</p>
-        <Button variant="secondary" onClick={fetchNextPage}>
+        <RetryButton variant="secondary" onRetry={fetchNextPage}>
           Try again
-        </Button>
+        </RetryButton>
       </div>
     );
   }

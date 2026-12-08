@@ -1,5 +1,5 @@
 import { Ellipsis, Maximize2, SquarePen, Trash2 } from 'lucide-react';
-import { useRef, useState } from 'react';
+import { lazy, Suspense, useRef, useState } from 'react';
 import { Link } from 'react-router';
 import { StarMark } from '../../components/TravellingStar';
 import {
@@ -10,7 +10,13 @@ import {
 } from '../../components/ui/dropdown-menu';
 import { useUiStore } from '../../stores/ui';
 import { preloadCapture } from '../capture/preload';
-import { DeleteEntryDialog } from '../deleted/DeleteEntryDialog';
+
+// The delete question and its alert dialog load on the first ⋯ (task 4.23), not with the feed: the feed's first
+// JavaScript had a few hundred bytes left of its 200 kB (design.md §6).
+const loadDeleteDialog = () => import('../deleted/DeleteEntryDialog');
+const DeleteEntryDialog = lazy(() =>
+  loadDeleteDialog().then((module) => ({ default: module.DeleteEntryDialog })),
+);
 
 /**
  * An entry's *more actions* menu in the feed (F-09 "Starts from: an entry's more actions menu", task 4.12): Open the
@@ -41,7 +47,11 @@ export function EntryMenu({
       <DropdownMenu
         onOpenChange={(open) => {
           // Edit opens capture: its code is fetched as the menu opens, like the Write menu's (task 4.20, MO-03).
-          if (open) preloadCapture();
+          // So is Delete's question, so it opens at once when chosen.
+          if (open) {
+            preloadCapture();
+            void loadDeleteDialog();
+          }
         }}
       >
         <DropdownMenuTrigger asChild>
@@ -79,7 +89,10 @@ export function EntryMenu({
             Seal as Loot Drop
           </DropdownMenuItem>
           {/* The dialog opens once the menu has closed, so the menu's own focus return can't pull focus back. */}
+          {/* Task 4.23 (decision 61): a destructive item's words and icon are --danger, so it reads as one before it is
+              chosen. */}
           <DropdownMenuItem
+            className="text-danger"
             onSelect={() => {
               setAsked(true);
               setDeleting(true);
@@ -91,13 +104,17 @@ export function EntryMenu({
         </DropdownMenuContent>
       </DropdownMenu>
       {asked && (
-        <DeleteEntryDialog
-          entryId={entryId}
-          sealed={false}
-          open={deleting}
-          onOpenChange={setDeleting}
-          returnFocus={trigger}
-        />
+        <Suspense fallback={null}>
+          <DeleteEntryDialog
+            entryId={entryId}
+            sealed={false}
+            open={deleting}
+            onOpenChange={setDeleting}
+            returnFocus={trigger}
+            // Task 4.23: once deleted, the entry fades and its gap closes (leave(), DESIGN.md §7).
+            leaving={() => trigger.current?.closest('article') ?? null}
+          />
+        </Suspense>
       )}
     </>
   );

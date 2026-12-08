@@ -77,6 +77,10 @@ const pairs: [foreground: string, background: string, minimum: number][] = [
   ['--on-accent', '--accent', text],
   ['--danger', '--page', text],
   ['--danger', '--surface', text],
+  // Task 4.23 (decision 61): a destructive trigger is --danger text, and a menu row's hover is --raised; a destructive
+  // confirmation's button is filled --danger with --on-danger text.
+  ['--danger', '--raised', text],
+  ['--on-danger', '--danger', text],
   ['--on-band', '--band', text],
   ['--on-band-2', '--band', text],
   ['--control', '--page', nonText],

@@ -2,6 +2,7 @@ import { screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { http, HttpResponse } from 'msw';
 import { afterEach, beforeAll, beforeEach, describe, expect, test, vi } from 'vitest';
+import { toast } from 'sonner';
 import type { Entry } from '../../api/entries';
 import { useUiStore } from '../../stores/ui';
 import { fakeBackend } from '../../test/msw/capture';
@@ -63,6 +64,8 @@ beforeEach(() => {
 });
 
 afterEach(() => {
+  // Sonner replays its still-active toasts to the next toaster that mounts (Undo.test.tsx).
+  toast.dismiss();
   vi.useRealTimers();
   useUiStore.setState({
     capture: null,
@@ -131,6 +134,8 @@ describe('the entry view', { timeout: 20_000 }, () => {
     const photos = screen.getByRole('group', { name: /Photos/ });
     const foot = await screen.findByRole('link', { name: 'the week of 16–22 November' });
     const remove = screen.getByRole('button', { name: 'Delete entry' });
+    // Decision 61 (task 4.23): it reads as destructive before it is pressed.
+    expect(remove).toHaveClass('text-danger');
     const follows = (a: Node, b: Node) =>
       Boolean(a.compareDocumentPosition(b) & Node.DOCUMENT_POSITION_FOLLOWING);
     expect(follows(edit, photos)).toBe(true);
@@ -141,6 +146,22 @@ describe('the entry view', { timeout: 20_000 }, () => {
         .getAllByRole('button')
         .map((b) => b.textContent),
     ).toEqual(expect.arrayContaining(['Edit', 'Delete entry']));
+  });
+
+  test('Delete entry asks first, then the Journal opens with focus on it and a toast offers Undo (task 4.23)', async () => {
+    const user = userEvent.setup();
+    const { router } = renderApp('/entries/entry-titled');
+    await user.click(await screen.findByRole('button', { name: 'Delete entry' }));
+    const question = await screen.findByRole('alertdialog', { name: 'Delete this entry?' }, LAZY);
+    const remove = within(question).getByRole('button', { name: 'Delete' });
+    expect(remove).toHaveClass('bg-danger', 'text-on-danger');
+    await user.click(remove);
+
+    await waitFor(() => expect(router.state.location.pathname).toBe('/'));
+    expect(backend.state.entries.has('entry-titled')).toBe(false);
+    expect(await screen.findByText('Moved to Recently deleted', {}, LAZY)).toBeVisible();
+    // Decision 15: the page that had focus is gone, so the new screen takes it, never <body>.
+    await waitFor(() => expect(screen.getByRole('main')).toHaveFocus());
   });
 
   test('Edit opens capture filled with the entry; after Save the page shows it and its heading has focus', async () => {

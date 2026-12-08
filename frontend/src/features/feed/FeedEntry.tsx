@@ -140,7 +140,13 @@ export function FeedEntry({
       tabIndex={-1}
       data-entry-id={entry.id}
       aria-label={entry.isLocked ? 'Sealed Loot Drop' : title ? `${title}, ${named}` : named}
-      className={cn('flex flex-col gap-3 lg:grid lg:feed-grid lg:gap-x-8 lg:gap-y-0', arrival)}
+      // `isolate` (task 4.23): the controls lifted above the title's reach (`relative z-10`, task 4.22) stay inside this
+      // entry's own stacking context. Without it a voice note scrolled under the sticky top bar (z-10) and the week
+      // line (z-1) was drawn over them, as task 4.23's after screenshots showed.
+      className={cn(
+        'isolate flex flex-col gap-3 lg:grid lg:feed-grid lg:gap-x-8 lg:gap-y-0',
+        arrival,
+      )}
     >
       {/* The day: a line above the entry on a phone, the margin beside it on a laptop. One is always hidden. */}
       {day && <p className="text-small font-strong lg:hidden">{day}</p>}

@@ -28,6 +28,7 @@ Five reviewers (a senior UX designer, a first-time user, a daily writer on a pho
 | 4.20 Capture: a quick line, and nothing lost | done | Sprint 4.20: Open capture ready to type and keep focus and recordings | New entry opens with the caret in the text (the Write menu preloads capture; an empty frame shows if it hasn't arrived); Save or Seal it while recording keeps the voice note; a save closes at once (a seal waits for its refetches, D-10); the saved entry is brought into view, rises in once and takes focus, and "Saved" is announced; focus never falls to `<body>` after any close; the sheet slides and the dialog fades out; a restored draft keeps its time; `@axe-core/playwright` in F-02 (new) and F-03 | [4.20](build-journal/sprint-4/4.20-capture-quick-line.md) |
 | 4.21 Edit an entry, and seal a saved one | done | Sprint 4.21: Edit entries and seal from the menu | *Edit* beside the entry view's heading and in the feed's ⋯ menu opens capture as "Edit entry" from a fresh read and saves a full-replace `PUT` (a 409 keeps the text); ⋯ also offers *Seal as Loot Drop*; the entry view says an untitled entry's date once, links its week, Eras and template, shows *Date unknown, fix it*, and puts *Delete entry* last; a real bug fixed (the page missed photos added in an edit); F-09 Playwright spec (budget 197.70 of 200 kB) | [4.21](build-journal/sprint-4/4.21-edit-entry.md) |
 | 4.22 The feed: open an entry, and lighter photos | done | Sprint 4.22: Open entries from the feed, lighter photos, hover states | Every feed entry links to its page (title, display title or caption), a tapped photo opens there while a swipe doesn't, the first letter stays until written or skipped, screen copies fit 1000 × 1250 (images pass the audit), *On this day* stays open and leads from memory to memory, and the hand pointer and token hover states on the laptop; F-08 and `hover.spec.ts` (budget 198.50 of 200 kB) | [4.22](build-journal/sprint-4/4.22-feed-open-entry.md) |
+| 4.23 Feedback after every action | done | Sprint 4.23: Add Undo, status lines and a red Delete after every action | One app toaster loaded on the first notice; a deleted entry fades out with *Undo* (an empty one says "Deleted."); status lines that take focus after Restore, Erase, a deleted Era, a week change and an extended seal (which now asks first); focus to `#main` on a screen change; a week's other year named in toasts; red on every destructive trigger and confirmation (`--danger`, `--on-danger`); F-10 Playwright spec (budget 198.05 of 200 kB, 681 tests) | [4.23](build-journal/sprint-4/4.23-feedback-after-actions.md) |
 
 ### UX Usage
 | Time (Melbourne) | 5-hour used | Weekly used | Decision |
@@ -72,6 +73,17 @@ Five reviewers (a senior UX designer, a first-time user, a daily writer on a pho
 | 2026-12-04 22:21 | 87% | 65% | Check-in: 4.22's builder is running; nothing to do. The 5-hour window resets 00:19 |
 | 2026-12-05 00:21 | 3% | 67% | Check-in: the 5-hour window ran out during 4.22's build; the builder restarted by itself at 00:20 and carries on. Nothing to resume |
 | 2026-12-05 00:51 | 27% | 71% | Check-in: 4.22 is built, its review passed without blockers, and the close-out is running; nothing to do |
+| 2026-12-05 01:20 | 27% | 71% | 4.22 done (`608d89f`; about 13% of the week). Start 4.23 (run `wf_c147badc-00b`) |
+| 2026-12-05 01:21 | 53% | 74% | Check-in: 4.23's builder is running; nothing to do |
+| 2026-12-05 01:51 | 67% | 76% | Check-in: 4.23's builder is running; nothing to do |
+| 2026-12-05 02:21 | (unreadable) | (unreadable) | Check-in: the usage numbers couldn't be read; 4.23's builder is running; nothing to do |
+| 2026-12-05 11:34 | 1% | 78% | Check-in: the machine was idle overnight (no check-ins from 02:21; likely asleep). 4.23's builder is still the same agent, writing now, with 77 changed files in the tree; nothing to do |
+| 2026-12-05 11:40 | 1% | 78% | **Paused by the user** (weekly limit). 4.23's run stopped mid-build; its work stays uncommitted in the tree for the resume. Check-ins deleted, dev servers stopped |
+| 2026-12-08 17:15 | 15% | 90% | **Resumed by the user**, who asked to keep going past 90% and use their one free limit reset when the week is full. Docker Desktop restarted with the dev services; 4.23's run resumed; check-in recreated |
+| 2026-12-08 17:21 | 18% | 91% | Check-in: 4.23's builder is running; nothing to do |
+| 2026-12-08 17:51 | 28% | 92% | Check-in: 4.23's builder is running; nothing to do |
+| 2026-12-08 18:05 | (as above) | (as above) | At the user's request, 4.26 started **in parallel** in its own worktree (`memoirist-wt-4.26`, branch `phase-1-sprint-4-part2-ux-4.26`, ports 8090, 5183 and 4183, migration V4; run `wf_70f6799a-a5c`). It is merged here once both tasks commit |
+| 2026-12-08 18:21 | 68% | 97% | Check-in: 4.23 is in its close-out (reviewed, fixed, re-reviewed); 4.26's builder is running. Nothing to do. The week is almost full: the user will be asked to use the free reset at 100% |
 
 ### UX Assumptions
 | # | Task | From | Assumption |
@@ -100,6 +112,13 @@ Five reviewers (a senior UX designer, a first-time user, a daily writer on a pho
 | 22 | 4.22 | Decision 14, D-33 | The letter card shows until it is written or skipped (a mark in local storage). A letter written before this task has no "written" mark, so its writer presses Skip once (see Needs attention) |
 | 23 | 4.22 | CLAUDE.md "Before saying a task is done" step 3 | No list query, count or filter of entries changed; *On this day* rows come from the server, which leaves out sealed, deleted and other users' entries. The feed's fake data still holds a sealed Loot Drop, which gets no title link or photo tap |
 | 24 | 4.22 | 4.19's assumption 5 | The clip comes from `vite preview` on :4173 and was recorded before the "Next from this day · N years ago" wording fix; it shows only the feed's *On this day* opening, which that fix didn't change |
+| 25 | 4.23 | SPRINT_PLAN 4.23 ("a lazy `notify()` … should free room") | Measured: Sonner was already outside the feed's first chunk, so `notify()` freed nothing. The room came from lazy-loading `DeleteEntryDialog`, preloaded when ⋯ opens ([decision 82](ux-review/DECISIONS_LOG.md)) |
+| 26 | 4.23 | DESIGN.md §7 ("An entry joins a list (restored …)") | Undo counts as a restore, so the entry rises in once through `markArriving`, like a restore from Recently deleted |
+| 27 | 4.23 | Decision 19 ("pauses while hovered or focused") | Sonner 2.0.8 pauses only for the pointer. Focus is handled by re-issuing each live toast with `duration: Infinity`; on blur it gets a fresh 10 s, not the time left ([decision 81](ux-review/DECISIONS_LOG.md)) |
+| 28 | 4.23 | Decision 15 (focus to `#main` when the screen changes) | Applied app-wide through one shell hook that acts only when focus has fallen to `<body>` a frame after a pathname change; screens that place focus themselves (status lines) win |
+| 29 | 4.23 | UX-13 ("a week names its year whenever it isn't this year, in every toast and notice") | Only toasts and notices name the year; the feed's week line and the week page keep the year-free form, because the Era and the dates around them already say when it is |
+| 30 | 4.23 | CLAUDE.md "Before saying a task is done" step 3 | No backend query changed. The feed changes on delete and Undo (`dropFromFeed`); `Undo.test.tsx`'s fake journal holds a Recently deleted entry, a deleted sealed Loot Drop, a live sealed one and another user's entry |
+| 31 | 4.23 | D-30 ("empty entries are erased at once") | An entry counts as empty from the cached entry or feed card (no title, caption or media); a sealed Loot Drop, or an entry not in the cache, keeps its *Undo* |
 
 ### UX Needs attention
 - Put back your settings after the run if you changed them: `git restore .claude/settings.json` (and `settings.local.json`).
@@ -124,6 +143,12 @@ Five reviewers (a senior UX designer, a first-time user, a daily writer on a pho
 - **4.22, the photo tap relies on Embla 8's internals** (its capture-phase click listener stops the click after a drag); `Swipe.test.tsx` would catch a change after an Embla upgrade.
 - **4.22, the build stopped at the usage limit** at about 23:20 and resumed at 00:21; the restart's full runs found a lint error and two tests to update, all fixed. The close-out fixed four of the spec review's six minor findings (the swipe loading earlier photos, title-link reach over neighbouring controls, a line of copy DESIGN.md doesn't give, and doc ticks); the journal's §9 lists all six.
 - **4.22, two tests outside the task's own files were updated** for the new copy size and the title link: `saveEntry.test.ts` (its "between the sizes" photo is now 960 × 720) and `CaptureView.test.tsx` (selector `h3 a`).
+- **4.23, the first-JavaScript budget:** 198.05 of 200 kB (1.95 kB left). Tasks 4.27 and 4.28 must keep new feed code in lazy chunks.
+- **4.23, the full Playwright suite wasn't rerun after its last test fix:** the full run on a loaded machine had 2 failures (F-03 [phone] timed out at 60 s; F-09 delete+Undo [laptop] lost an ArrowDown press, now pressed until Delete has focus). Only the F-03, F-09 and F-10 specs were rerun (10 passed); `motion.spec.ts`'s two new delete tests weren't rerun after the fix pass. Run `cd frontend && npx playwright test` with nothing else busy.
+- **4.23, the full Vitest suite under load:** the first run had 23 `TestTimeoutError`s (15 s); the next run passed 674, and after the fix pass 681.
+- **4.23, the toast's focus pause relies on Sonner 2.0.8** clearing its timer when a toast is updated by id; `Toaster.test.tsx` would catch a change after a Sonner upgrade.
+- **4.23, also fixed:** a 4.22 bug where a voice note's controls drew over the sticky top bar while scrolling (`isolate` on the feed article, [decision 87](ux-review/DECISIONS_LOG.md)).
+- **4.23, the build stopped at the weekly limit** on 2026-12-05 at about 11:40 and resumed on 2026-12-08 at 17:13; the journal records both sittings. About your free limit reset: Claude can't use it for you; only you can, from your account.
 
 ## Sprint 4: the React UI
 

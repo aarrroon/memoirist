@@ -63,7 +63,10 @@ describe('Templates', () => {
     const user = userEvent.setup();
     renderApp('/templates');
     await user.click(await screen.findByRole('button', { name: 'Add Spiralling check-in' }));
-    expect(await screen.findByText('Spiralling check-in is in your templates now.')).toBeVisible();
+    const line = await screen.findByText('Spiralling check-in is in your templates now.');
+    expect(line).toBeVisible();
+    // Add went with its row: focus goes to the line that says where the template went (task 4.23, UX-01).
+    await waitFor(() => expect(line.closest('[role="status"]')).toHaveFocus());
     expect(requests[0]).toMatchObject({
       method: 'POST',
       body: {
@@ -115,9 +118,14 @@ describe('Templates', () => {
     await user.keyboard('{Escape}');
 
     await user.click(await screen.findByRole('button', { name: /Trip day/ }));
-    await user.click(await screen.findByRole('button', { name: 'Delete' }));
+    const trigger = await screen.findByRole('button', { name: 'Delete' });
+    // Decision 61: --danger words on the trigger, a filled --danger button in the question.
+    expect(trigger).toHaveClass('text-danger');
+    await user.click(trigger);
     const ask = await screen.findByRole('alertdialog', { name: 'Delete this template?' });
-    await user.click(within(ask).getByRole('button', { name: 'Delete template' }));
+    const confirm = within(ask).getByRole('button', { name: 'Delete template' });
+    expect(confirm).toHaveClass('bg-danger', 'text-on-danger');
+    await user.click(confirm);
     await waitFor(() => expect(requests).toEqual([{ method: 'DELETE', body: 't-trip' }]));
     // Trip day is a starter, so with the user's copy gone the gallery offers it again.
     expect(await screen.findByRole('button', { name: 'Add Trip day' })).toBeVisible();

@@ -234,7 +234,7 @@ export default function CaptureView({
           </AlertDialogCancel>
           <AlertDialogAction asChild>
             <Button
-              className="border-danger text-danger"
+              variant="danger"
               onClick={() => {
                 discarding.current = true;
                 discardDraft();

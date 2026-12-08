@@ -9,6 +9,7 @@ import { ApiProblem, problemMessage } from '../../api/problem';
 import { templatesQuery } from '../../api/templates';
 import { useMe } from '../../api/users';
 import { useWeek } from '../../api/weeks';
+import { RetryButton } from '../../components/LoadState';
 import { Page } from '../../components/Page';
 import { RichText } from '../../components/RichText';
 import { Swipe } from '../../components/Swipe';
@@ -65,15 +66,15 @@ export function EntryPage() {
             Go to your journal
           </Link>
         ) : (
-          <Button
+          <RetryButton
             className="self-start"
-            onClick={() => {
+            onRetry={() => {
               void entry.refetch();
               void me.refetch();
             }}
           >
             Try again
-          </Button>
+          </RetryButton>
         )}
       </Page>
     );
@@ -231,12 +232,13 @@ function OpenEntry({ entry, zone, now }: { entry: Entry; zone: string; now: Date
       {link.onThisDay && <NextFromThisDay entryId={entry.id} today={todayIn(zone, now)} />}
       {/* Task 4.12 (F-09): Delete asks first, then the entry waits in Recently deleted for 30 days (D-30). Task 4.21
           (decision 59): it was the only action under the text, and was pressed by mistake while looking for Edit.
-          Now Edit is at the top, and Delete is last on the page, after a hairline. Its danger colour and Undo are
-          task 4.23's. */}
+          Now Edit is at the top, and Delete is last on the page, after a hairline. Task 4.23: its words are --danger
+          (decision 61), and the Journal opens with a toast that offers Undo (decision 20). */}
       <div className="border-t border-line pt-4">
         <Button
           ref={deleteButton}
           variant="quiet"
+          tone="danger"
           className="-ml-3"
           onClick={() => setDeleting(true)}
         >

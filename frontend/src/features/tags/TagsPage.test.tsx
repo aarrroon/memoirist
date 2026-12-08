@@ -164,8 +164,14 @@ describe('the Tags screen (F-17)', () => {
     const { writes } = serve();
     const { router } = renderApp('/tags');
 
-    await user.click(await screen.findByRole('button', { name: 'Delete Walks' }));
+    // Decision 61: the trigger is --danger text, and the confirming button is filled --danger.
+    expect(await screen.findByRole('button', { name: 'Delete Walks' })).toHaveClass('text-danger');
+    await user.click(screen.getByRole('button', { name: 'Delete Walks' }));
     let question = await screen.findByRole('alertdialog', { name: 'Delete Walks?' });
+    expect(within(question).getByRole('button', { name: 'Delete tag' })).toHaveClass(
+      'bg-danger',
+      'text-on-danger',
+    );
     expect(question).toHaveTextContent(
       'Entries tagged Walks lose the tag and keep everything else.',
     );

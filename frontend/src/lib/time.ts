@@ -87,18 +87,23 @@ export function isWithin(day: IsoDate, start: IsoDate, end: IsoDate): boolean {
 
 /**
  * A week's dates, as short as they can be read (task 4.4, the week line): "16–22 November", "30 November – 6 December",
- * "28 December 2026 – 3 January 2027". The year shows only when the week crosses one.
+ * "28 December 2026 – 3 January 2027". The year shows when the week crosses one.
+ *
+ * `today` (task 4.23, UX-13): a toast or notice also names the year when the week isn't in this year, "10–16 June
+ * 2019", so a week from another year never reads as a week of this one. The feed's week line leaves it out: there,
+ * the Era and the weeks around it already say when it is.
  */
-export function formatWeekRange(start: IsoDate, end: IsoDate): string {
+export function formatWeekRange(start: IsoDate, end: IsoDate, today?: IsoDate): string {
   const from = calendarDay(start);
   const to = calendarDay(end);
   if (from.getFullYear() !== to.getFullYear()) {
     return `${format(from, 'd MMMM yyyy')} – ${format(to, 'd MMMM yyyy')}`;
   }
+  const year = today !== undefined && today.slice(0, 4) !== end.slice(0, 4) ? ' yyyy' : '';
   if (from.getMonth() !== to.getMonth()) {
-    return `${format(from, 'd MMMM')} – ${format(to, 'd MMMM')}`;
+    return `${format(from, 'd MMMM')} – ${format(to, `d MMMM${year}`)}`;
   }
-  return `${format(from, 'd')}–${format(to, 'd MMMM')}`;
+  return `${format(from, 'd')}–${format(to, `d MMMM${year}`)}`;
 }
 
 /** The laptop feed's date margin (DESIGN.md §4 Feed): the weekday over "26 Oct". */

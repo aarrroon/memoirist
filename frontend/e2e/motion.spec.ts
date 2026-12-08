@@ -370,6 +370,64 @@ async function editAndSealFromMenu(page: Page, request: APIRequestContext, journ
   await page.waitForTimeout(400);
 }
 
+/**
+ * Task 4.23: an entry made through the API is deleted from the feed's ⋯ menu, then restored with the toast's Undo.
+ * Returns its id. Its article is watched while it leaves: one sample a frame of its transform, opacity and height.
+ */
+async function deleteAndUndo(page: Page, request: APIRequestContext, journal: Journal) {
+  const id = crypto.randomUUID();
+  const text = uniqueCaption('Motion delete');
+  const made = await request.post('/api/v1/entries', {
+    headers: { [DEV_USER_HEADER]: DEV_USER },
+    data: {
+      id,
+      contentJson: {
+        type: 'doc',
+        content: [{ type: 'paragraph', content: [{ type: 'text', text }] }],
+      },
+    },
+  });
+  expect(made.status()).toBe(201);
+  journal.created.push(id);
+
+  await page.goto('/');
+  const entry = page.locator(`article[data-entry-id="${id}"]`);
+  await expect(entry).toBeVisible();
+  await entry.getByRole('button', { name: `More actions for ${text}` }).click();
+  await page.getByRole('menuitem', { name: 'Delete' }).click();
+  const question = page.getByRole('alertdialog', { name: 'Delete this entry?' });
+  await expect(question).toBeVisible();
+  await page.waitForTimeout(400);
+  // Every frame from the tap on: the leaving article's transform, opacity and height while it is in the page.
+  await page.evaluate((entryId) => {
+    const samples: { transform: string; opacity: number; height: number }[] = [];
+    (window as unknown as { __leaving: typeof samples }).__leaving = samples;
+    const tick = () => {
+      const article = document.querySelector(`article[data-entry-id="${entryId}"]`);
+      if (!article) return;
+      const style = getComputedStyle(article);
+      samples.push({
+        transform: new DOMMatrixReadOnly(style.transform).toString(),
+        opacity: Number(style.opacity),
+        height: article.getBoundingClientRect().height,
+      });
+      requestAnimationFrame(tick);
+    };
+    requestAnimationFrame(tick);
+  }, id);
+  await question.getByRole('button', { name: 'Delete', exact: true }).click();
+  await expect(entry).toHaveCount(0);
+  const leaving = await page.evaluate(
+    () =>
+      (window as unknown as { __leaving: { transform: string; opacity: number; height: number }[] })
+        .__leaving,
+  );
+  await page.getByRole('button', { name: 'Undo' }).click();
+  await expect(entry).toBeVisible();
+  await page.waitForTimeout(400);
+  return { id, leaving };
+}
+
 test.beforeEach(async ({ page }) => {
   await page.addInitScript(watchMotion);
 });
@@ -420,6 +478,22 @@ test.describe('with reduced motion', () => {
     for (const [name, samples] of Object.entries(transforms)) {
       expect(new Set(samples).size, `${name} stayed in one place`).toBe(1);
     }
+  });
+
+  // Task 4.23 (DESIGN.md §7, "An entry or row leaves"): under reduced motion a deleted entry is removed at once, with
+  // no fade and no gap closing, and Undo's restored entry appears without rising.
+  test('a delete and its Undo: the entry goes at once and comes back, without moving', async ({
+    page,
+    request,
+    journal,
+  }) => {
+    const { id, leaving } = await deleteAndUndo(page, request, journal);
+    const { animations } = await motionSeen(page);
+    expect(animations.filter(moves).filter((seen) => seen.end > 1)).toEqual([]);
+    // leave() started nothing from script on the entry, and every frame it was seen it stood still and whole.
+    expect(animations.filter((seen) => seen.entryId === id && seen.name === 'script')).toEqual([]);
+    expect(new Set(leaving.map((sample) => sample.transform)).size).toBeLessThanOrEqual(1);
+    expect(leaving.every((sample) => sample.opacity === 1)).toBe(true);
   });
 
   test('a toast appears without moving, in Instrument Sans', async ({ page }, testInfo) => {
@@ -542,6 +616,27 @@ test.describe('without reduced motion', () => {
     const exitEnds = Math.max(...leaving.map((seen) => seen.startedAt + seen.end));
     // A frame's grace: both times are read once a frame.
     expect(rising[0]?.startedAt).toBeGreaterThanOrEqual(exitEnds - 20);
+    expect(animations.filter((seen) => seen.name !== 'twinkle' && seen.end > 300)).toEqual([]);
+  });
+
+  // Task 4.23: the entry fades (quick), then its gap closes (base), on the tokens; Undo brings it back rising in.
+  test('a delete and its Undo: the entry fades, its gap closes, and it rises back, each within 300 ms', async ({
+    page,
+    request,
+    journal,
+  }) => {
+    const { id, leaving } = await deleteAndUndo(page, request, journal);
+    const { animations } = await motionSeen(page);
+    const scripted = animations.filter((seen) => seen.entryId === id && seen.name === 'script');
+    expect(scripted.map((seen) => seen.properties.sort().join(' '))).toEqual(
+      expect.arrayContaining(['opacity', expect.stringContaining('height')]),
+    );
+    for (const seen of scripted) expect(seen.end).toBeLessThanOrEqual(300);
+    // It faded before it shrank, and it never moved sideways or up and down.
+    expect(leaving.some((sample) => sample.opacity < 1)).toBe(true);
+    expect(new Set(leaving.map((sample) => sample.transform)).size).toBe(1);
+    const rising = animations.filter((seen) => seen.name === 'rise-in' && seen.entryId === id);
+    expect(rising).toHaveLength(1);
     expect(animations.filter((seen) => seen.name !== 'twinkle' && seen.end > 300)).toEqual([]);
   });
 

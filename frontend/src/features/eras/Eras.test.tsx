@@ -91,6 +91,8 @@ describe('Eras list', () => {
     });
     expect((bodies[0] as { id: string }).id).toMatch(/^[0-9a-f-]{36}$/);
     await waitFor(() => expect(router.state.location.pathname).toMatch(/^\/eras\/[0-9a-f-]{36}$/));
+    // New Era's button stayed behind on the list: the new Era's screen takes focus, never <body> (UX-01).
+    await waitFor(() => expect(screen.getByRole('main')).toHaveFocus());
   });
 });
 
@@ -245,6 +247,10 @@ describe('Era page', () => {
     );
     expect(feedCalls).toBe(before);
     await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
+    // A change made in place says so in a polite status line (task 4.23, UX-08).
+    expect(screen.getAllByRole('status').some((line) => line.textContent === 'Era saved.')).toBe(
+      true,
+    );
   });
 
   test('a field the server refuses is named in the app’s own words', async () => {
@@ -272,24 +278,52 @@ describe('Era page', () => {
     expect(within(dialog).queryByText('must not be before startDate')).not.toBeInTheDocument();
   });
 
-  test('Delete asks first, then deletes only the Era and goes back to the list', async () => {
+  test('Delete asks first, then deletes only the Era, and the Eras list says so and takes focus (UX-02)', async () => {
     const user = userEvent.setup();
     let deleted = false;
+    let readAfter = 0;
     server.use(
       http.delete('*/api/v1/eras/era-bru', () => {
         deleted = true;
         return new HttpResponse(null, { status: 204 });
       }),
+      // As the real server would: once deleted, the Era is a 404. Task 4.23 never reads it again.
+      http.get('*/api/v1/eras/era-bru', () => {
+        if (!deleted) return HttpResponse.json(detailOf(brunswick, weeks));
+        readAfter += 1;
+        return HttpResponse.json(
+          { type: 'urn:memoirist:problem:not-found', title: 'Not found', status: 404 },
+          { status: 404, headers: { 'Content-Type': 'application/problem+json' } },
+        );
+      }),
+      http.get('*/api/v1/eras', () =>
+        HttpResponse.json(deleted ? sampleEras.filter((e) => e.id !== 'era-bru') : sampleEras),
+      ),
     );
     const { router } = renderApp('/eras/era-bru');
     await user.click(await screen.findByRole('button', { name: 'Edit' }));
-    await user.click(await screen.findByRole('button', { name: 'Delete' }));
+    const trigger = await screen.findByRole('button', { name: 'Delete' });
+    // Decision 61: the trigger is --danger text, and the confirming button is filled --danger.
+    expect(trigger).toHaveClass('text-danger');
+    await user.click(trigger);
     const ask = await screen.findByRole('alertdialog', { name: 'Delete this Era?' });
     expect(within(ask).getByText(/Its weeks and their entries stay/)).toBeVisible();
+    const confirm = within(ask).getByRole('button', { name: 'Delete Era' });
+    expect(confirm).toHaveClass('bg-danger', 'text-on-danger');
     expect(deleted).toBe(false);
-    await user.click(within(ask).getByRole('button', { name: 'Delete Era' }));
+    await user.click(confirm);
+
     await waitFor(() => expect(router.state.location.pathname).toBe('/eras'));
     expect(deleted).toBe(true);
+    const line = await screen.findByText(
+      'Deleted The Brunswick Years. Its weeks and entries are still in your journal.',
+    );
+    expect(line).toHaveAttribute('role', 'status');
+    await waitFor(() => expect(line).toHaveFocus());
+    // Never "This isn’t here any more": the deleted Era isn't read again, and Back doesn't return to it.
+    expect(screen.queryByText(/isn’t here/)).not.toBeInTheDocument();
+    expect(readAfter).toBe(0);
+    expect(router.state.historyAction).toBe('REPLACE');
   });
 
   test('Escape closes the form without saving', async () => {

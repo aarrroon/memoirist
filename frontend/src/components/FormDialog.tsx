@@ -1,13 +1,14 @@
 import { Dialog as Primitive } from 'radix-ui';
 import { useId, useState, type ComponentProps, type FormEvent, type ReactNode } from 'react';
 import { cn } from '../lib/cn';
+import { focusLost, focusMain, isFocusable } from '../lib/dialog';
 import { Button } from './ui/button';
 import { Dialog, DialogContent, DialogTitle } from './ui/dialog';
 
 // The small forms of task 4.9 (an Era, a template, one setting): a centred dialog over the scrim (design.md §10),
 // at most 440 px wide, the same frame as the Extend dialog of task 4.8. It traps focus and closes with Escape
 // (DESIGN.md §8). Its one primary button is Save; Cancel is quiet. A destructive action, when there is one, sits at
-// the foot as a quiet button and asks again before it runs.
+// the foot as a quiet button in --danger (task 4.23, decision 61) and asks again before it runs.
 export function FormDialog({
   open,
   onOpenChange,
@@ -46,10 +47,12 @@ export function FormDialog({
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent
         onCloseAutoFocus={(event) => {
-          if (opener?.isConnected) {
-            event.preventDefault();
-            opener.focus();
-          }
+          event.preventDefault();
+          if (isFocusable(opener)) opener.focus();
+          // Task 4.23 (UX-01, decision 15): the opener went with its row or its screen (New Era's Save opens the new
+          // Era; a template deleted takes its row). The screen takes focus, unless the new screen already gave it to
+          // its status line.
+          else if (focusLost()) focusMain();
         }}
         aria-describedby={undefined}
         className="max-h-[calc(100dvh-2rem)] w-[calc(100%-2rem)] max-w-110 overflow-y-auto p-6"

@@ -1,7 +1,7 @@
 import { ChevronRight, Plus } from 'lucide-react';
-import { useState } from 'react';
-import { Link } from 'react-router';
-import { useEras, type Era } from '../../api/eras';
+import { useEffect, useRef, useState } from 'react';
+import { Link, useLocation, useNavigate } from 'react-router';
+import { useEras, type Era, type ErasLocationState } from '../../api/eras';
 import { useMe } from '../../api/users';
 import { ListLoading, LoadError } from '../../components/LoadState';
 import { Page } from '../../components/Page';
@@ -27,6 +27,7 @@ export function ErasPage() {
         </Button>
       }
     >
+      <DeletedLine />
       {eras.isPending ? (
         <ListLoading label="Opening your Eras…" />
       ) : eras.isError ? (
@@ -47,6 +48,29 @@ export function ErasPage() {
       )}
       <EraForm open={creating} onOpenChange={setCreating} />
     </Page>
+  );
+}
+
+/**
+ * After *Delete Era* (task 4.23, UX-02, F-10): useDeleteEra opens this list with the Era's name in the router state,
+ * and the list says what happened in a polite status line that takes focus, because the button that was pressed
+ * has gone with its page (decision 15). The words are kept in this screen's state and the history entry's state is
+ * cleared, so a reload or a later Back to this list doesn't say it again.
+ */
+function DeletedLine() {
+  const location = useLocation();
+  const navigate = useNavigate();
+  const [deleted] = useState(() => (location.state as ErasLocationState | null)?.deleted ?? null);
+  const line = useRef<HTMLParagraphElement>(null);
+  useEffect(() => {
+    if (!deleted) return;
+    line.current?.focus({ preventScroll: true });
+    void navigate('.', { replace: true, state: null });
+  }, [deleted, navigate]);
+  return (
+    <p role="status" ref={line} tabIndex={-1} className="text-body outline-none empty:hidden">
+      {deleted && `Deleted ${deleted}. Its weeks and entries are still in your journal.`}
+    </p>
   );
 }
 

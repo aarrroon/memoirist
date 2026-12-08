@@ -1,5 +1,5 @@
 import { ChevronRight, Plus } from 'lucide-react';
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { problemMessage } from '../../api/problem';
 import { useCreateTemplate, useTemplates, type Template } from '../../api/templates';
 import { ListLoading, LoadError } from '../../components/LoadState';
@@ -90,7 +90,13 @@ function TemplateText({ name, prompts }: { name: string; prompts: readonly strin
 /** The starters the user hasn't added yet (D-06), each with Add. */
 function StarterGallery({ own }: { own: readonly Template[] }) {
   const create = useCreateTemplate();
-  const [added, setAdded] = useState<string | null>(null);
+  const [added, setAdded] = useState<{ name: string; key: number } | null>(null);
+  // Add takes its row, and itself, off the gallery: focus goes to the line that says where the template went, not
+  // to <body> (task 4.23, UX-01, decision 15).
+  const line = useRef<HTMLParagraphElement>(null);
+  useEffect(() => {
+    if (added) line.current?.focus({ preventScroll: true });
+  }, [added]);
   const offer = startersToOffer(own);
   return (
     <section aria-labelledby="templates-starters" className="flex flex-col gap-4">
@@ -100,8 +106,17 @@ function StarterGallery({ own }: { own: readonly Template[] }) {
         </h2>
         <p className="text-body text-ink-2">Add a copy, then change it however you like.</p>
       </div>
-      <p role="status" className="text-small text-ink-2 empty:hidden">
-        {added ? `${added} is in your templates now.` : ''}
+      <p
+        role="status"
+        ref={line}
+        tabIndex={-1}
+        className="text-small text-ink-2 outline-none empty:hidden"
+      >
+        {added && (
+          <span key={added.key} className="animate-fade-in">
+            {added.name} is in your templates now.
+          </span>
+        )}
       </p>
       {create.isError && (
         <p role="alert" className="text-small text-danger">
@@ -121,7 +136,10 @@ function StarterGallery({ own }: { own: readonly Template[] }) {
                 aria-label={`Add ${starter.name}`}
                 disabled={create.isPending}
                 onClick={() =>
-                  create.mutate(starter, { onSuccess: (template) => setAdded(template.name) })
+                  create.mutate(starter, {
+                    onSuccess: (template) =>
+                      setAdded((now) => ({ name: template.name, key: (now?.key ?? 0) + 1 })),
+                  })
                 }
                 className="shrink-0"
               >

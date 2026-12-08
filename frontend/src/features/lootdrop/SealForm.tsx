@@ -16,6 +16,8 @@ import { Popover, PopoverContent, PopoverTrigger } from '../../components/ui/pop
 import {
   chipDay,
   countdown,
+  dayIn,
+  formatDay,
   fromPickerDate,
   openingParts,
   quickDayLabel,
@@ -54,6 +56,11 @@ export interface SealFormProps {
   action?: string;
   /** Seal it can't be pressed yet: capture has nothing to save (D-23). */
   disabled?: boolean;
+  /**
+   * Extending (F-07, task 4.23): the moment it opens now. The question then asks "Extend the seal?" and names both
+   * dates, the new one and the one it replaces (UX-10).
+   */
+  replacing?: string;
 }
 
 export function SealForm({
@@ -67,6 +74,7 @@ export function SealForm({
   primary,
   action = 'Seal it',
   disabled = false,
+  replacing,
 }: SealFormProps) {
   const [choice, setChoice] = useState<QuickDayKey | 'pick' | null>(null);
   const [picked, setPicked] = useState<IsoDate | null>(null);
@@ -177,6 +185,7 @@ export function SealForm({
           zone={zone}
           day={day}
           action={action}
+          replacing={replacing}
           onConfirm={() => onSeal(day)}
           returnFocus={sealButton}
         />
@@ -194,6 +203,7 @@ export function SealConfirm({
   action,
   onConfirm,
   returnFocus,
+  replacing,
 }: {
   open: boolean;
   onOpenChange: (open: boolean) => void;
@@ -201,6 +211,8 @@ export function SealConfirm({
   day: IsoDate;
   action: string;
   onConfirm: () => void;
+  /** Extending: the opening moment it replaces (task 4.23, UX-10). */
+  replacing?: string;
   /** The question opens from state, not a Radix Trigger: on Go back, focus returns to this button (DESIGN.md §8). */
   returnFocus?: RefObject<HTMLElement | null>;
 }) {
@@ -232,17 +244,26 @@ export function SealConfirm({
         }}
       >
         <AlertDialogTitle className="font-display text-title">
-          Seal this Loot Drop?
+          {replacing ? 'Extend the seal?' : 'Seal this Loot Drop?'}
         </AlertDialogTitle>
+        {/* Task 4.23: the panel above already says nobody can open it and the wait only grows (FT-16), so the
+            question keeps only the date in words, how far away it is (F-06 step 3), and, for a new seal, that it
+            can still be deleted (F-06 step 1). Extending names the date it replaces (UX-10). */}
         <AlertDialogDescription className="flex flex-col gap-2 text-body">
-          <Line>
-            Opens {words} at <span className="whitespace-nowrap">{time}</span>,{' '}
-            {countdown(instant, zone)}.
-          </Line>
-          <Line muted>
-            Nobody can open or change it before then, you included. You can make the wait longer
-            later, never shorter, and you can still delete it.
-          </Line>
+          {replacing ? (
+            <Line>
+              It will open on {words} at <span className="whitespace-nowrap">{time}</span> instead
+              of {formatDay(dayIn(replacing, zone), { year: true })}, {countdown(instant, zone)}.
+            </Line>
+          ) : (
+            <>
+              <Line>
+                Opens {words} at <span className="whitespace-nowrap">{time}</span>,{' '}
+                {countdown(instant, zone)}.
+              </Line>
+              <Line muted>You can still delete it.</Line>
+            </>
+          )}
         </AlertDialogDescription>
         <div className="flex flex-wrap justify-end gap-2">
           <AlertDialogCancel asChild>

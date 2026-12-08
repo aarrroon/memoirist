@@ -171,7 +171,7 @@ flowchart TD
 **Happy path**
 1. The user chooses *seal*. A short explanation says that **nobody, including them, can open or change it until then**, and that it can still be deleted.
 2. They pick an unlock day, or tap a suggestion: *in a month*, *in a year* or *on my next birthday* (D-33). Past days and today are unavailable. It opens at 09:00 on that day in their timezone (D-23).
-3. A confirmation repeats the date and time in words and how far away it is ("Opens Thursday 21 October 2027 at 9:00 am — in 1 year"). This catches typos like 2072 for 2027.
+3. A confirmation repeats the date and time in words and how far away it is ("Opens Thursday 21 October 2027 at 9:00 am — in 1 year"), and that it can still be deleted; it doesn't repeat step 1's explanation (task 4.23). This catches typos like 2072 for 2027.
 4. They confirm. The app calls `POST /entries/{id}/seal`.
 5. The card turns into a *vault card*: the memory date, the unlock date and a countdown. No title, caption, photos or tags are visible.
 
@@ -199,7 +199,7 @@ flowchart TD
 |---|---|---|
 | Open it | Sees only the vault card | `GET` returns redacted entry |
 | Edit title, caption, date, template, tags or media | Not offered. If attempted, *This memory is sealed until …* | `409 entry-sealed` |
-| Extend the unlock date | Allowed: pick a later date, confirm as in F-06 | `POST …/seal` later date |
+| Extend the unlock date | Allowed: pick a later date, then "Extend the seal?" names the new moment and the one it replaces ("It will open on Friday 3 December 2027 at 9:00 am instead of Sunday 3 January 2027, in 365 days."); afterwards a status line says "Seal extended. Opens Fri 3 Dec 2027." (task 4.23) | `POST …/seal` later date |
 | Bring the date earlier | Not offered | `409 entry-sealed` |
 | Delete it | Allowed. It moves to *Recently deleted*, still sealed; if it isn't restored within 30 days it is erased unseen (D-30, F-18) | `DELETE /entries/{id}` |
 
@@ -244,8 +244,9 @@ flowchart TD
 3. Save sends `PUT /entries/{id}` for title, text, date, template and tags, and the media calls from F-03 for media changes. Removing a photo is `DELETE /media/{id}`. Removing the last photo from an entry with no title or text offers to delete the entry instead (D-23).
 
 **Happy path: delete**
-1. The user chooses *delete*. A short confirmation says it moves to *Recently deleted*, where it can be restored for 30 days (F-18).
-2. `DELETE /entries/{id}`; the card disappears, and so does its week if it was the last entry (D-30).
+1. The user chooses *delete*, whose words are red, as is the confirmation's filled Delete button (D-40). A short confirmation says it moves to *Recently deleted*, where it can be restored for 30 days (F-18).
+2. `DELETE /entries/{id}`; the card fades and its gap closes, and so does its week if it was the last entry (D-30). From the entry's own page the Journal opens first. Focus goes to the Journal (`#main`).
+3. A toast says "Moved to Recently deleted" with *Undo* for 10 seconds (D-30); *Undo* calls `POST /entries/{id}/restore` and the entry rises back into its week (task 4.23, `e2e/f09-edit-entry.spec.ts`). An entry with no title, caption or media is erased at once (D-30), so its toast says only "Deleted." with no *Undo*.
 
 **Edge cases**
 | Situation | What the user sees | API |
@@ -272,7 +273,7 @@ flowchart TD
 | End date before start date | Field message | `400` |
 | Changing an Era's dates | It holds the weeks the new dates overlap, straight away | `PUT /eras/{id}` |
 | An Era that starts or ends mid-week, such as a weekend trip | The week is listed, but only the days inside the Era's dates count | `GET /eras/{id}` |
-| Delete an Era | Confirmation says entries are kept; only the Era goes | `DELETE /eras/{id}` |
+| Delete an Era | Confirmation says entries are kept; only the Era goes. The Eras list opens and says "Deleted Tasmania. Its weeks and entries are still in your journal.", with focus on that line (task 4.23, `e2e/f10-eras.spec.ts`) | `DELETE /eras/{id}` |
 | Two Eras partly overlap and the user wants the older one to win in the feed | They turn on *show first in the feed* for it; the shared weeks move under it (D-22) | `PUT /eras/{id}` with `pinnedInFeed` |
 | A new or backdated entry falls inside an Era's dates | It is in the Era automatically (D-22) | — |
 | The cover's entry is sealed or in Recently deleted | The Era shows no cover until the entry is back (D-36) | — |
@@ -304,7 +305,7 @@ flowchart TD
 **Happy path**
 1. The user gives the week a title, for example "Grampians Trip Week", and a soundtrack if they like (`PUT /weekly-logs/{id}`, D-35).
 2. When the week feels done, they choose *close week* (`POST …/close`). In Phase 1 this only marks it. From Phase 4 it writes the weekly summary, and a *Wrap up* card at the top of the feed offers the latest finished week with one tap (D-28, F-22).
-3. A closed week can still be edited, and *reopen* undoes the close.
+3. A closed week can still be edited, and *reopen* undoes the close. Each change says so in a polite status line: "Week closed. You can still add to it.", "Week reopened.", "Week saved." (task 4.23).
 
 **Edge cases**
 | Situation | What the user sees |
@@ -427,7 +428,7 @@ flowchart TD
 1. The user picks many photos at once.
 2. The app reads each photo's own date before shrinking it, and shows the photos grouped by day: "12 Oct · 14 photos", "13 Oct · 25 photos".
 3. They choose *file them*. The app creates one backdated entry per day with no caption (`POST /entries` with `entryDate` and a client `id`), then uploads each day's photos (`POST /entries/{id}/media`), showing progress.
-4. The entries appear in their weeks, ready to caption later. A toast names the weeks they landed in, with *go there* (D-23).
+4. The entries appear in their weeks, ready to caption later. A toast names the weeks they landed in, with *go there* (D-23): "Filed 3 entries across 2 weeks, starting 10–16 June 2019", naming the year when it isn't this year (task 4.23).
 
 **Edge cases**
 | Situation | What the user sees | API |

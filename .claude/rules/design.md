@@ -16,7 +16,7 @@ One design system for the whole frontend: **one spacing scale, two typefaces at 
 @import "tailwindcss";
 @custom-variant dark (&:where([data-theme=dark], [data-theme=dark] *));
 
-:root { --page: …; --surface: …; --raised: …; --ink: …; --ink-2: …; --line: …; --control: …; --accent: …; --on-accent: …; --danger: …; --scrim: …;
+:root { --page: …; --surface: …; --raised: …; --ink: …; --ink-2: …; --line: …; --control: …; --accent: …; --on-accent: …; --danger: …; --on-danger: …; --scrim: …;
         --band: …; --on-band: …; --on-band-2: …; --moon-lit: …; --moon-dark: …; --float: …; } /* values: DESIGN.md §1 and §3 */
 [data-theme="dark"] { /* the same names, designed on their own, never inverted */ }
 
@@ -54,7 +54,7 @@ One design system for the whole frontend: **one spacing scale, two typefaces at 
 | Text sizes | Seven, none under 12 px, in rem | meta 12, small 14, body 16, read 18, title 20, heading 28, display 40 px |
 | Weights | Three | Instrument Sans 400 and 600, Newsreader 500 |
 | Line heights | Three | 1.2 for titles, 1.5 for the interface, 1.6 for reading |
-| Colours | One accent hue in each theme | Black, white and gold: page, surface, raised, ink, ink-2, line, control, accent (gold), on-accent, danger, scrim, plus band, on-band and on-band-2 for an Era's title band and moon-lit and moon-dark for the moon. Values in DESIGN.md §1 |
+| Colours | One accent hue in each theme | Black, white and gold: page, surface, raised, ink, ink-2, line, control, accent (gold), on-accent, danger, on-danger, scrim, plus band, on-band and on-band-2 for an Era's title band and moon-lit and moon-dark for the moon. Values in DESIGN.md §1 |
 | Corners | Two radii, plus full | sm 8 px (controls, thumbnails), lg 16 px (cards, photos, sheets), full (pills, avatars) |
 | Shadow | One | Only on things that float: a menu, a dialog, a sheet |
 | Breakpoints | Two | Layout changes at `md` (48rem) and `lg` (64rem) only |
@@ -97,12 +97,12 @@ One design system for the whole frontend: **one spacing scale, two typefaces at 
 - One accent hue. It marks the primary action, links, the selected item, focus and the Loot Drop. It never colours headings, body text or decoration.
 - One accent value in each mode: no second shade for links or stamps. The Loot Drop uses the accent, not gold.
 - The Spotify mark is black in light mode and white in dark mode, never green.
-- `danger` is for an error message or a destructive confirmation, and nothing else.
+- `danger` is for an error message, a destructive action and its confirmation, and nothing else (task 4.23, D-40): a trigger that starts a destructive action has its words in `danger` (`tone="danger"`), and the button that confirms it is filled `danger` with `on-danger` text (`variant="danger"`). It is not a second accent, and `audit.mjs` leaves it out of the hue count.
 - Photos carry the colour; the interface stays neutral.
 
 ## 8. Surfaces and controls
 - Three surface tones at most: page, surface, raised. A tone step alone never marks something as tappable.
-- Three button styles: primary (filled accent, one on a screen), secondary (a 1 px `control` border), quiet (text). Everything tappable is a button, a link, a nav item, a chip or a row with a chevron.
+- Three button styles: primary (filled accent, one on a screen), secondary (a 1 px `control` border), quiet (text). A destructive confirmation's button is filled `danger` with `on-danger` text (§7, task 4.23), and appears only inside the question. Everything tappable is a button, a link, a nav item, a chip or a row with a chevron.
 - A `control` border contrasts 3:1 or more with its background (WCAG 1.4.11). Text contrasts 4.5:1, or 3:1 from 24 px.
 - Static things (a date stamp, a row of counts) never look like a button or a pill.
 

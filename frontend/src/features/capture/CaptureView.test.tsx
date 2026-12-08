@@ -336,9 +336,12 @@ describe('capture', { timeout: 15_000 }, () => {
     expect(screen.getByRole('dialog', { name: 'New entry' })).toBeVisible();
 
     await user.click(within(sheet).getByRole('button', { name: 'Cancel' }));
-    await user.click(
-      within(await screen.findByRole('alertdialog')).getByRole('button', { name: 'Discard' }),
-    );
+    const discard = within(await screen.findByRole('alertdialog')).getByRole('button', {
+      name: 'Discard',
+    });
+    // Decision 61: a destructive confirmation's button is filled --danger.
+    expect(discard).toHaveClass('bg-danger', 'text-on-danger');
+    await user.click(discard);
     await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
     expect(readDraft()).toBeNull();
   });

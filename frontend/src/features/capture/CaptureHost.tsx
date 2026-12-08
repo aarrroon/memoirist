@@ -13,7 +13,7 @@ import { useUiStore, type CaptureKind } from '../../stores/ui';
 import { loadCapture, loadedCapture, type CaptureModule } from './preload';
 
 // Where capture lives in the shell (task 4.6). This file is small and loads with the feed; the sheet and everything
-// it needs (TipTap, dnd-kit, Vaul, the date picker, Sonner) are split into their own chunks and fetched the first
+// it needs (TipTap, dnd-kit, Vaul, the date picker) are split into their own chunks and fetched the first
 // time capture opens, so the feed's first JavaScript stays small (design.md §6).
 //
 // Task 4.20: the code is fetched as soon as the Write menu opens (preload.ts, MO-03), and an empty frame of the
@@ -21,7 +21,6 @@ import { loadCapture, loadedCapture, type CaptureModule } from './preload';
 // slide it away and the laptop dialog can fade out (MO-02); each opening still starts with a fresh form (`key`).
 
 const LazyView = lazy(loadCapture);
-const CaptureToaster = lazy(() => import('./CaptureToaster'));
 
 // 'letter' too (task 4.16), so the design check can load the first letter's capture.
 const KINDS: readonly CaptureKind[] = ['entry', 'dump', 'page', 'letter'];
@@ -50,8 +49,6 @@ export function CaptureHost() {
   const editing = useUiStore((s) => s.editing);
   const openCapture = useUiStore((s) => s.openCapture);
   const [params, setParams] = useSearchParams();
-  // The toast after a save outlives the sheet, so its host stays mounted once capture has been used.
-  const [used, setUsed] = useState(false);
   const opening = useOpening(capture !== null);
   // What the sheet shows, kept after capture closes so it slides away with the same contents.
   const [shown, setShown] = useState<Shown | null>(null);
@@ -85,7 +82,6 @@ export function CaptureHost() {
   }, [landing]);
 
   // Set while rendering, not in an effect: React re-renders at once with the new value and no extra commit.
-  if (capture !== null && !used) setUsed(true);
   if (
     capture !== null &&
     (shown?.opening !== opening ||
@@ -125,11 +121,6 @@ export function CaptureHost() {
             open={capture !== null}
             entered={shown.framed}
           />
-        </Suspense>
-      )}
-      {used && (
-        <Suspense fallback={null}>
-          <CaptureToaster />
         </Suspense>
       )}
     </>

@@ -20,17 +20,29 @@ const buttonVariants = cva(
           'border border-control px-4 text-ink transition-colors duration-(--duration-quick) enabled:hover:bg-surface',
         quiet:
           'px-3 text-ink transition-colors duration-(--duration-quick) enabled:hover:bg-surface',
+        // Task 4.23 (decision 61, DESIGN.md §4 Controls): the button that confirms a destructive action (Delete,
+        // Erase, Discard), filled --danger with --on-danger text. Only inside the question, never as a trigger.
+        danger: 'bg-danger px-4 text-on-danger disabled:bg-surface disabled:text-ink-2',
+      },
+      // A trigger that starts a destructive action (Delete, Erase now, Delete the entry): its words in --danger, in
+      // the quiet or secondary style, so it reads as one before it is pressed (decision 61). The question still asks.
+      tone: {
+        normal: '',
+        danger: 'text-danger',
       },
     },
-    defaultVariants: { variant: 'secondary' },
+    defaultVariants: { variant: 'secondary', tone: 'normal' },
   },
 );
 
 export function Button({
   className,
   variant,
+  tone,
   type = 'button',
   ...props
 }: ComponentProps<'button'> & VariantProps<typeof buttonVariants>) {
-  return <button type={type} className={cn(buttonVariants({ variant }), className)} {...props} />;
+  return (
+    <button type={type} className={cn(buttonVariants({ variant, tone }), className)} {...props} />
+  );
 }

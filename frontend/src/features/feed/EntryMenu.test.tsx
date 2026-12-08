@@ -113,6 +113,9 @@ describe('the more-actions menu', { timeout: 20_000 }, () => {
     await user.click(within(panel).getByRole('button', { name: 'Seal it' }));
     const confirm = await screen.findByRole('alertdialog', { name: 'Seal this Loot Drop?' });
     expect(confirm).toHaveTextContent('Opens Thursday 24 December 2026 at 9:00 am');
+    // Task 4.23 (FT-16): the panel's own sentence isn't said again; F-06's "can still be deleted" stays.
+    expect(confirm).toHaveTextContent('You can still delete it.');
+    expect(confirm).not.toHaveTextContent(/Nobody can open|never shorter/);
     await user.click(within(confirm).getByRole('button', { name: 'Seal it' }));
 
     // 9:00 am on 24 December in Melbourne (daylight time, +11) is 22:00 UTC on the 23rd.

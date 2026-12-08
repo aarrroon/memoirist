@@ -176,9 +176,15 @@ describe('erase now', () => {
     await openList();
 
     const erase = screen.getByRole('button', { name: 'Erase now The deleted entry' });
+    // Decision 61: Erase now is --danger text; Erase, in the question, is filled --danger.
+    expect(erase).toHaveClass('text-danger');
     await user.click(erase);
     let question = await screen.findByRole('alertdialog', { name: 'Erase this entry now?' });
     expect(question).toHaveTextContent('This can’t be undone.');
+    expect(within(question).getByRole('button', { name: 'Erase' })).toHaveClass(
+      'bg-danger',
+      'text-on-danger',
+    );
     await user.click(within(question).getByRole('button', { name: 'Keep it' }));
     await waitFor(() => expect(screen.queryByRole('alertdialog')).not.toBeInTheDocument());
     expect(posts('/erase')).toHaveLength(0);
@@ -188,9 +194,13 @@ describe('erase now', () => {
     question = await screen.findByRole('alertdialog', { name: 'Erase this entry now?' });
     await user.click(within(question).getByRole('button', { name: 'Erase' }));
 
-    expect(await screen.findByText('Erased.')).toBeVisible();
+    const erased = await screen.findByText('Erased.');
+    expect(erased).toBeVisible();
+    // The line fades in (task 4.23) and holds focus, since Erase now left with its row (decision 15).
+    expect(erased).toHaveClass('animate-fade-in');
+    await waitFor(() => expect(erased).toHaveFocus());
     expect(posts('/erase')).toHaveLength(1);
-    expect(rows()).toEqual(['Loot Drop, 11 Oct 2026']);
+    await waitFor(() => expect(rows()).toEqual(['Loot Drop, 11 Oct 2026']));
   });
 
   test('a sealed Loot Drop can be erased too, unopened (D-30)', async () => {

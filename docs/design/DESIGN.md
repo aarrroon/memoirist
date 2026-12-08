@@ -8,7 +8,7 @@ The look of memoirist: design 12, *Starlight refined* (D-41), inside the limits 
 
 ## 1. Colour tokens
 
-Black, white and gold. Gold is the one accent: the primary action, links, focus, the selected item and Loot Drops. It never colours headings, body text or decoration. Photos carry the colour; the interface stays neutral. Dark mode is designed on its own: charcoal, not black, off-white text and a softer gold. The Spotify mark takes `--ink`, so it is black in light mode and white in dark.
+Black, white and gold. Gold is the one accent: the primary action, links, focus, the selected item and Loot Drops. It never colours headings, body text or decoration. Red (`--danger`) is not a second accent: it marks only errors and destructive actions (task 4.23, D-40). Photos carry the colour; the interface stays neutral. Dark mode is designed on its own: charcoal, not black, off-white text and a softer gold. The Spotify mark takes `--ink`, so it is black in light mode and white in dark.
 
 | Token | Light | Dark | Used for |
 |---|---|---|---|
@@ -21,7 +21,8 @@ Black, white and gold. Gold is the one accent: the primary action, links, focus,
 | `--control` | `#8A8A88` | `#6B6B6B` | Borders of buttons, chips, fields and radios; the star's resting trail; swipe dots |
 | `--accent` | `#8F6614` | `#E3C06A` | Primary buttons, Write, focus rings, the selected chip and segment, the active dot, Loot Drops |
 | `--on-accent` | `#FFFFFF` | `#161616` | Text and icons on the accent |
-| `--danger` | `#B42318` | `#F97066` | An error under a field, and the button of a destructive confirmation. Nothing else |
+| `--danger` | `#B42318` | `#F97066` | An error message; the words of a trigger that starts a destructive action (Delete, *Erase now*, in a menu too); and the fill of the button that confirms one (task 4.23, D-40). Nothing else |
+| `--on-danger` | `#FFFFFF` | `#161616` | Text and icons on a filled `--danger` button |
 | `--scrim` | `rgba(17,17,17,.48)` | `rgba(0,0,0,.6)` | Behind a dialog or a sheet, over everything including the nav |
 | `--band` | `#111111` | `#292929` | An Era's title band |
 | `--on-band` | `#FFFFFF` | `#EDEDED` | Text on the band |
@@ -38,7 +39,8 @@ Measured contrast (WCAG 2), light / dark:
 | accent on page, surface | 5.15, 4.68 | 10.35, 9.43 | 4.5 (it is also used as text) |
 | on-accent on accent | 5.15 | 10.35 | 4.5 |
 | control on page, surface | 3.46, 3.14 | 3.40, 3.09 | 3 (WCAG 1.4.11) |
-| danger on page | 6.57 | 6.50 | 4.5 |
+| danger on page, surface, raised | 6.57, 5.97, 5.51 | 6.50, 5.92, 5.22 | 4.5 |
+| on-danger on danger | 6.57 | 6.50 | 4.5 |
 | on-band-2 on band | 11.27 | 5.77 | 4.5 |
 
 Don't put accent text on `--raised` in light mode (4.26:1), and don't put a `--control` border on `--raised` in dark mode (2.7:1).
@@ -113,6 +115,9 @@ Bold is 600. No italics in the interface; italic in an entry's own text is Instr
 - **Chips** (32 px tall with a 44 px hit area, `small`, full corners, `--control` border): tags, filters and the date and template picks in Write. A selected chip is filled with `--accent`.
 - **Rows**: 56 px at least, a hairline between them, a chevron when they open something. Variants: settings rows (label, value in `--ink-2`, chevron); the **contents list** on an Era page (the week's name, a dotted leader of 2 px `--control` dots, "3 entries"); week bars (day "Mon 19", display title, media counts); timeline rows (the date in `title` over the weekday in `meta`, then the display title and a second line of media counts and tags).
 - **Stats row**: up to four figures in `title` over their labels in `meta`, split by hairlines, never in a box.
+- **Destructive actions** (task 4.23, D-40; the user pressed Delete by accident when nothing marked it): a trigger that starts one (Delete, *Delete entry*, *Erase now*, *Delete* in Edit Era and Edit template, a tag's *Delete*, capture's *Delete the entry*, the ⋯ menu's *Delete* with its icon) keeps its quiet or secondary shape with its words in `--danger` (`tone="danger"` on the Button). It still asks first. The question's confirming button (Delete, Erase, *Delete Era*, *Delete template*, *Delete tag*, Discard) is filled `--danger` with `--on-danger` text (`variant="danger"`); its other answer (*Keep it*, *Keep editing*) stays secondary or quiet. A delete then offers *Undo* in a toast (§7).
+- **Toasts** (task 4.23): one toaster for the app, above the tab bar, loaded on the first notice. A toast with an action (*Go there*, *Undo*) stays 10 s, pauses while hovered or focused, and has a close button (×, 44 px) at its end; one without an action keeps Sonner's few seconds.
+- **Status lines** (task 4.23, the UX run's decisions 15 and 20): a change made in place says so in a polite line (`role="status"`), as Tags does: "Week closed. You can still add to it.", "Week reopened.", "Week saved.", "Era saved.", "Seal extended. Opens Fri 3 Dec 2027." When the action took its own button away (a restore, an erase, a starter's *Add*, *Delete Era* on the Eras list), the line takes focus (`tabIndex -1`); when the screen changed, `#main` takes it. A week of another year names its year in every toast and notice ("10–16 June 2019").
 - **Radios** in a list: the whole row is the label; the radio is a 44 px target drawn as a 20 px ring in `--control`, with an `--accent` dot when chosen.
 - **Segmented control** (Appearance): three 44 px segments inside a full-corner `--control` border; the chosen one is filled with `--accent`.
 - **Hover and the pointer** (task 4.22, the UX run's decision 60): everything tappable shows the hand. One base rule in `index.css` gives `cursor: pointer` to every enabled `button`, `a[href]`, `[role=button]`, `[role=menuitem]`, `[role=menuitemradio]`, `[role=tab]`, `summary` and the label of a radio or checkbox (Tailwind 4 gives buttons the arrow); something disabled keeps the arrow. On a laptop the shared pieces answer the pointer quietly, from tokens only:
@@ -228,7 +233,7 @@ Quiet everywhere: short fades and small slides, never a bounce, and nothing grow
 | A toast | Fades in, rising 8 px, above the tab bar; fades out | in panel, out quick | out, in | CSS (Sonner retimed from 400 ms) | Appears, no movement |
 | Save from capture | The sheet leaves. The page jumps (no smooth scroll) so the entry sits under the sticky Era and week line; the entry rises in once and takes focus. An entry the feed draws while the sheet still covers it waits, unseen, and rises only once the sheet has gone (task 4.20). An entry already in the upper half of the screen isn't jumped to. A seal waits for the lists to show only its sealed card before the sheet leaves; the card then fades in at its fixed size (no rise, it moves only its star) and takes focus, until 4.28 adds the sealing moment (task 4.20 review) | sheet out base, entry base | in, out | CSS | Jump and focus; nothing moves |
 | An entry joins a list (saved, restored, filed by a photo dump, the Opened row arriving) | Rises in, once. Entries loaded from the server, and every next page, never animate | base | out | CSS, behind `markArriving` | Appears |
-| An entry or row leaves (delete, restore, erase now, dismissing the Opened row) | Fades, then its gap closes; the cache drops it after | quick, then base | in, then in-out | CSS, through `leave()` | Removed at once |
+| An entry or row leaves (delete, restore, erase now, dismissing the Opened row) | Fades, then its gap closes; the cache drops it after. From the feed's ⋯ the request is sent first and the question closes as the server answers; focus goes to `#main` (the feed) or the status line (Recently deleted, which fades in) before the row turns inert. *Undo* brings the entry back with a rise-in (task 4.23) | quick, then base | in, then in-out | `leave()` (Web Animations API) | Removed at once |
 | Photo dump filed | The count changes in place while filing. Then the sheet leaves, the toast arrives, and the filed entries on screen rise in together. The page doesn't jump; the first one filed takes focus only if it is on screen (task 4.20 review) | as above | as above | CSS | At once |
 | Outlines turn into content | The content fades in, only when the outline was shown (after 300 ms) | quick | out | CSS | Swapped at once |
 | *On this day* opens or closes | The list grows (grid rows 0fr to 1fr) as its rows fade in; the chevron turns. The list stays in the page, inert and hidden from screen readers while closed (the `opens-in-place` utility, task 4.22) | open base, close quick | out, in | CSS | At once |
