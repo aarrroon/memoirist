@@ -95,6 +95,12 @@ interface UiState {
    */
   onThisDayOpen: boolean;
   setOnThisDayOpen: (open: boolean) => void;
+  /**
+   * Whether the app's one toaster has been asked for (task 4.23, lib/notify.ts). The shell mounts it, and its Sonner
+   * chunk loads, on the first notice, then keeps it, so a toast outlives the screen or sheet that sent it.
+   */
+  toaster: boolean;
+  showToaster: () => void;
 }
 
 // `create<UiState>()(...)`, with the extra (), is Zustand's curried form for TypeScript: it lets the type be
@@ -148,4 +154,6 @@ export const useUiStore = create<UiState>()((set) => ({
   clearArriving: (id) => set((s) => ({ arriving: s.arriving.filter((marked) => marked !== id) })),
   onThisDayOpen: false,
   setOnThisDayOpen: (open) => set({ onThisDayOpen: open }),
+  toaster: false,
+  showToaster: () => set((s) => (s.toaster ? {} : { toaster: true })),
 }));

@@ -9,10 +9,12 @@ import {
   AlertDialogTitle,
 } from '../../components/ui/dialog';
 import { Button } from '../../components/ui/button';
+import { focusMain, isFocusable } from '../../lib/dialog';
 
 // The delete question (task 4.12, F-09 step 1, D-30): one alert dialog for every Delete, from a feed entry's menu,
 // an entry's page and a Loot Drop's page (task 4.8 wrote its copy). It says where the entry goes and for how long,
-// so deleting never feels final: that is what Recently deleted is for.
+// so deleting never feels final: that is what Recently deleted is for. Task 4.23: its Delete is filled --danger
+// (decision 61), and once the server has it a toast offers Undo (decision 20, useDeleteEntry).
 
 export function DeleteEntryDialog({
   entryId,
@@ -21,6 +23,7 @@ export function DeleteEntryDialog({
   onOpenChange,
   returnFocus,
   onDeleted,
+  leaving,
 }: {
   entryId: string;
   /** A sealed Loot Drop stays sealed in Recently deleted (D-10), and the question says so. */
@@ -29,12 +32,14 @@ export function DeleteEntryDialog({
   onOpenChange: (open: boolean) => void;
   /** The button that asked, which gets focus back when the dialog closes, if it is still on the page. */
   returnFocus: RefObject<HTMLElement | null>;
-  /** After the server has the delete: the page leaves, or the feed's card has already gone. */
+  /** After the server has the delete: the page leaves for the Journal. */
   onDeleted?: () => void;
+  /** The feed's card, which fades and closes its gap once the server has the delete (task 4.23, leave()). */
+  leaving?: () => HTMLElement | null;
 }) {
-  const remove = useDeleteEntry(entryId);
-  // The delete refetches the feed before it settles, and the refetch can take the card, this dialog with it, off the
-  // page while the dialog is still open, so onCloseAutoFocus never runs. Then focus goes to the screen on unmount.
+  const remove = useDeleteEntry(entryId, { leaving });
+  // The card, and this dialog with it, can leave the page while the dialog is still open (a refetch from another
+  // tab's change), so onCloseAutoFocus never runs. Then focus goes to the screen on unmount.
   const openNow = useRef(open);
   useEffect(() => {
     openNow.current = open;
@@ -46,7 +51,7 @@ export function DeleteEntryDialog({
       // which lands on <body>; two timer turns later the screen takes it, unless something else already has.
       setTimeout(() =>
         setTimeout(() => {
-          if (document.activeElement === document.body) document.getElementById('main')?.focus();
+          if (document.activeElement === document.body) focusMain();
         }),
       );
     },
@@ -64,10 +69,10 @@ export function DeleteEntryDialog({
       <AlertDialogContent
         onCloseAutoFocus={(event) => {
           event.preventDefault();
-          // The asking button may have gone with its entry (the feed's card leaves once deleted): then focus goes
-          // to the screen itself, never to the top of the document.
-          if (returnFocus.current?.isConnected) returnFocus.current.focus();
-          else document.getElementById('main')?.focus();
+          // The asking button may be going with its entry (the feed's card is leaving, inert, decision 15) or gone
+          // with its page: then focus goes to the screen itself, never to the top of the document.
+          if (isFocusable(returnFocus.current)) returnFocus.current.focus();
+          else focusMain();
         }}
       >
         <AlertDialogTitle className="font-display text-title">
@@ -88,7 +93,7 @@ export function DeleteEntryDialog({
             <Button variant="secondary">Keep it</Button>
           </AlertDialogCancel>
           <Button
-            className="border-danger text-danger"
+            variant="danger"
             disabled={remove.isPending}
             onClick={() =>
               remove.mutate(undefined, {

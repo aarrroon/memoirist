@@ -1,4 +1,7 @@
-import { Outlet, ScrollRestoration, useMatches } from 'react-router';
+import { lazy, Suspense, useEffect, useRef } from 'react';
+import { Outlet, ScrollRestoration, useLocation, useMatches } from 'react-router';
+import { focusLost, focusMain } from '../../lib/dialog';
+import { useUiStore } from '../../stores/ui';
 import { Announcer } from './Announcer';
 import { SideNav } from './SideNav';
 import { TabBar } from './TabBar';
@@ -6,12 +9,38 @@ import { TopBar } from './TopBar';
 import { CaptureHost } from '../../features/capture/CaptureHost';
 import { shellFor, tabFor } from './places';
 
+// The app's one toaster, with Sonner, loads on the first notice (task 4.23, lib/notify.ts), never with the feed.
+const Toaster = lazy(() => import('../Toaster'));
+
+/**
+ * When the screen changes and the control that had focus went with the old one (New Era's Save, Delete on an entry's
+ * page, a dialog that closed onto a button that then left), the new screen takes focus, #main, instead of <body>,
+ * where the next Tab would start again at the top (task 4.23, UX-01, the UX run's decision 15). It waits a frame, so a
+ * closing dialog has handed focus back first, and it leaves alone focus that is somewhere, such as a status line the
+ * new screen focused itself. Not on the first load: then focus starts at the top, with *Skip to content*.
+ */
+function useFocusOnNewScreen() {
+  const { pathname } = useLocation();
+  // The screen the effect last saw: StrictMode runs an effect twice on mount, and a first-run flag would not survive.
+  const shown = useRef(pathname);
+  useEffect(() => {
+    if (shown.current === pathname) return;
+    shown.current = pathname;
+    const frame = requestAnimationFrame(() => {
+      if (focusLost()) focusMain();
+    });
+    return () => cancelAnimationFrame(frame);
+  }, [pathname]);
+}
+
 // The app shell (task 4.3, DESIGN.md §3 and §4 Shell). Phone first: a top bar, the screen, and the tab bar fixed
 // at the bottom; one 16 px gutter. From `md` the column is 640 px wide and centred with a 24 px gutter. From `lg`
 // the bars give way to a 264 px side nav and a column up to 696 px with a 32 px gutter. The route's `handle` says
 // which place is current and whether there's a back link (places.ts).
 export function AppShell() {
   const shell = shellFor(useMatches());
+  const toaster = useUiStore((s) => s.toaster);
+  useFocusOnNewScreen();
 
   return (
     <div className="lg:flex">
@@ -43,6 +72,11 @@ export function AppShell() {
       <TabBar tab={tabFor(shell.place)} />
       {/* Capture, opened by Write (task 4.6): a sheet on a phone, a dialog on a laptop, loaded on first use. */}
       <CaptureHost />
+      {toaster && (
+        <Suspense fallback={null}>
+          <Toaster />
+        </Suspense>
+      )}
       <Announcer />
       <ScrollRestoration />
     </div>

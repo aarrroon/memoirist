@@ -39,6 +39,9 @@ function EraView({ era }: { era: EraDetail }) {
   const eras = useEras();
   const [editing, setEditing] = useState(false);
   const [showAll, setShowAll] = useState(false);
+  // How many edits were saved here: a polite line says so after each (task 4.23, UX-08); the key makes a second
+  // save a new line, said again.
+  const [saves, setSaves] = useState(0);
   const today = me.data ? todayIn(me.data.timezone) : null;
   const end = era.endDate ?? today;
   const length = end ? eraLength(era.startDate, end) : null;
@@ -105,6 +108,14 @@ function EraView({ era }: { era: EraDetail }) {
         </div>
       </div>
 
+      <p role="status" className="text-body empty:hidden">
+        {saves > 0 && (
+          <span key={saves} className="animate-fade-in">
+            Era saved.
+          </span>
+        )}
+      </p>
+
       <section aria-labelledby="era-weeks" className="flex flex-col gap-4">
         <h2 id="era-weeks" className="font-display text-title">
           Its weeks
@@ -144,7 +155,12 @@ function EraView({ era }: { era: EraDetail }) {
           </ul>
         </section>
       )}
-      <EraForm era={era} open={editing} onOpenChange={setEditing} />
+      <EraForm
+        era={era}
+        open={editing}
+        onOpenChange={setEditing}
+        onSaved={() => setSaves((n) => n + 1)}
+      />
     </section>
   );
 }

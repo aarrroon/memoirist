@@ -89,7 +89,7 @@ function EditTemplate({
         onOpenChange={onOpenChange}
         mutation={update}
         extra={
-          <Button variant="quiet" onClick={() => setAsking(true)}>
+          <Button variant="quiet" tone="danger" onClick={() => setAsking(true)}>
             Delete
           </Button>
         }
@@ -113,7 +113,7 @@ function EditTemplate({
             </AlertDialogCancel>
             <AlertDialogAction asChild>
               <Button
-                className="border-danger text-danger"
+                variant="danger"
                 disabled={remove.isPending}
                 onClick={(event) => {
                   event.preventDefault();

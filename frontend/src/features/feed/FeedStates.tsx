@@ -1,6 +1,7 @@
 import { CloudOff, Images, Plus, RefreshCw } from 'lucide-react';
 import { problemMessage, type ApiProblem } from '../../api/problem';
 import { useRef } from 'react';
+import { RetryButton } from '../../components/LoadState';
 import { StarMark, TravellingStar } from '../../components/TravellingStar';
 import { Button } from '../../components/ui/button';
 import { skipFirstLetter, useFirstLetterDone } from '../../lib/firstLetter';
@@ -149,10 +150,10 @@ export function FeedError({ error, onRetry }: { error: ApiProblem | Error; onRet
         {unreachable ? 'Check your connection, then try again.' : problemMessage(error)} Anything
         you were writing is still here.
       </p>
-      <Button variant="secondary" onClick={onRetry}>
+      <RetryButton variant="secondary" onRetry={onRetry}>
         <RefreshCw size={20} aria-hidden />
         Try again
-      </Button>
+      </RetryButton>
     </div>
   );
 }

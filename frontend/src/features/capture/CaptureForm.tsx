@@ -3,7 +3,6 @@ import type { JSONContent } from '@tiptap/react';
 import { CornerUpLeft, Image, Mic, Music, Tag, X } from 'lucide-react';
 import { useEffect, useId, useMemo, useRef, useState, type RefObject } from 'react';
 import { useLocation, useNavigate } from 'react-router';
-import { toast } from 'sonner';
 import { getEntry, type Entry } from '../../api/entries';
 import { afterSeal, sealEntry, useEntry } from '../../api/lootDrops';
 import { ApiProblem, problemMessage } from '../../api/problem';
@@ -15,6 +14,7 @@ import { fileProblem, isImageType, MAX_FILES } from '../../lib/files';
 import { markFirstLetterWritten } from '../../lib/firstLetter';
 import { pictureUrl, storedSeconds } from '../../lib/media';
 import { markArriving } from '../../lib/motion';
+import { notify } from '../../lib/notify';
 import { readPhotoDay, usableDay } from '../../lib/photoDate';
 import { canRecord } from '../../lib/recording';
 import { captionForSave, insertTemplateHeadings, isBlankDoc } from '../../lib/templateDoc';
@@ -702,11 +702,12 @@ export function CaptureForm({
         }
       : {};
     if (sealed) {
-      toast(`Sealed as a Loot Drop. Opens ${chipDay(sealed, zone)}.`, goThere);
+      notify(`Sealed as a Loot Drop. Opens ${chipDay(sealed, zone)}.`, goThere);
       return;
     }
     if (!toasted(entry)) return;
-    toast(`Saved in the week of ${formatWeekRange(week.start, week.end)}`, goThere);
+    // A week of another year says which (task 4.23, UX-13).
+    notify(`Saved in the week of ${formatWeekRange(week.start, week.end, todayIn(zone))}`, goThere);
   };
 
   /**
@@ -1206,7 +1207,7 @@ function EmptiedEntry({ entryId, onDeleted }: { entryId: string; onDeleted: () =
   return (
     <div className="flex flex-col items-start gap-2">
       <p className="text-body">Nothing is left in this entry. Delete it instead?</p>
-      <Button ref={button} onClick={() => setAsking(true)}>
+      <Button ref={button} tone="danger" onClick={() => setAsking(true)}>
         Delete the entry
       </Button>
       <DeleteEntryDialog

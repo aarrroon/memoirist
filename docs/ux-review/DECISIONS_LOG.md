@@ -1320,3 +1320,118 @@ Decisions 59 to 63 come from your own feedback on 2026-12-04, after using the ap
 - The reach covers the 8 px gap and a little of the next line of text, which then opens the entry too.
 
 **To change it:** "Give the title its own height" (`min-h-11` on the link, which adds space under every title).
+
+---
+
+### 81. (task 4.23) A toast with an action pauses while it has keyboard focus
+**The question:** how should a toast pause while it has keyboard focus, given that Sonner 2.0.8 pauses only for the pointer?
+
+**What was chosen:** `holdToasts()` in `lib/toasts.ts`: when focus enters the toaster, each live action toast is issued again with the same id and `duration: Infinity`; when focus leaves, it gets 10 s again. Decision 19 asks for the same time for keyboard users as for mouse users (WCAG 2.2.1), and this needs no fork or patch of Sonner.
+
+**Pros**
+- Keyboard users get the same time as mouse users.
+- No fork or patch of Sonner.
+
+**Cons**
+- Depends on Sonner clearing its timer when a toast is updated (seen in 2.0.8's source).
+- After blur the toast gets a fresh 10 s, not the time that was left.
+
+**To change it:** edit `holdToasts` in `frontend/src/lib/toasts.ts`, or remove the onFocus/onBlur wrapper in `components/Toaster.tsx` if a later Sonner pauses on focus itself.
+
+---
+
+### 82. (task 4.23) Keep the feed under its 200 kB budget with a lazy delete question
+**The question:** how do we keep the budget under 200 kB after adding `notify()`, Undo and `RetryButton` (199.99 kB at one point)?
+
+**What was chosen:** lazy-load `DeleteEntryDialog` in `EntryMenu` and preload it when the ⋯ menu opens. The planned saving (Sonner out of the first chunk) didn't exist, because Sonner was already lazy; the delete question was the largest piece the feed could load later without a visible delay.
+
+**Pros**
+- 198.05 kB final (1.95 kB left).
+- No visible delay: the chunk is loaded before Delete can be chosen.
+
+**Cons**
+- One more small chunk.
+- The first Delete after a cold load depends on the preload having finished.
+
+**To change it:** import `DeleteEntryDialog` statically again in `frontend/src/features/feed/EntryMenu.tsx` (only if the budget has room).
+
+---
+
+### 83. (task 4.23) Where attention goes after Undo
+**The question:** where does Undo send the user's attention after it restores an entry?
+
+**What was chosen:** the entry rises back into its week, and the shell's polite live region says "Restored". Focus stays where it is, because the toast's button is gone and moving it would jump the page.
+
+**Pros**
+- No page jump.
+- Screen readers hear the result.
+
+**Cons**
+- Focus doesn't move to the restored entry.
+
+**To change it:** focus the entry's article after `afterRestore` in `undoDelete` (`frontend/src/api/deleted.ts`).
+
+---
+
+### 84. (task 4.23) After deleting an Era, open the Eras list with a status line
+**The question:** what should the screen do after an Era is deleted?
+
+**What was chosen:** `useDeleteEra` navigates to `/eras` (replace) with the title in router state; the Eras list shows "Deleted Tasmania. Its weeks and entries are still in your journal." in a status line that takes focus, then clears the state. The Era's own query is removed, not refetched, so there is no 404 flash (REVIEW #7).
+
+**Pros**
+- No 404 flash.
+- Back never returns to the deleted Era.
+- A reload doesn't repeat the line.
+
+**Cons**
+- The line is only on the Eras list, not as a toast.
+
+**To change it:** `useDeleteEra` in `frontend/src/api/eras.ts` and `DeletedLine` in `frontend/src/features/eras/ErasPage.tsx`.
+
+---
+
+### 85. (task 4.23) The text colour on a filled danger button
+**The question:** what colours does `--on-danger` take?
+
+**What was chosen:** white on `#B42318` in light (6.57:1) and `#161616` on `#F97066` in dark (6.50:1), the same pattern as `--on-accent`.
+
+**Pros**
+- Both pass 4.5:1.
+- Consistent with the accent pair.
+
+**Cons**
+- Dark mode's filled red button has dark text, which some may read as less alarming.
+
+**To change it:** `--on-danger` in `frontend/src/index.css` (both modes), DESIGN.md §1, and the pair in `tokens.test.ts`.
+
+---
+
+### 86. (task 4.23) The design audit leaves danger out of the accent count
+**The question:** how should the design audit treat the new red triggers, which it first flagged as a second accent hue?
+
+**What was chosen:** `audit.mjs` leaves the page's own `--danger` value out of the hue count, and design.md §7 says danger is not a second accent. The audit still catches any other stray hue, as decision 61 asks.
+
+**Pros**
+- The audit still catches any other stray hue.
+- It follows decision 61.
+
+**Cons**
+- A misuse of `--danger` as decoration would no longer be caught by the audit.
+
+**To change it:** the `hueFamilies` filter in `docs/design/explorations/tools/audit.mjs`.
+
+---
+
+### 87. (task 4.23) Keep a voice note's controls under the sticky top bar
+**The question:** the voice note's controls drew over the sticky top bar while scrolling (a 4.22 bug found in the after screenshots). Fix it now?
+
+**What was chosen:** yes: `isolate` on the feed article, so the controls' `z-10` stays inside the entry. A one-class fix that changes nothing about how the controls work.
+
+**Pros**
+- A one-class fix.
+- No change to how the controls work.
+
+**Cons**
+- Outside the task's own list.
+
+**To change it:** remove `isolate` in `frontend/src/features/feed/FeedEntry.tsx`.

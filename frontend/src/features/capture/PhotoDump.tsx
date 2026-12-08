@@ -2,7 +2,6 @@ import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { CircleAlert, Image, Plus } from 'lucide-react';
 import { useEffect, useId, useRef, useState } from 'react';
 import { useNavigate } from 'react-router';
-import { toast } from 'sonner';
 import type { Entry } from '../../api/entries';
 import { problemMessage } from '../../api/problem';
 import { queryKeys } from '../../api/queryKeys';
@@ -11,6 +10,7 @@ import { Button } from '../../components/ui/button';
 import { Popover, PopoverTrigger } from '../../components/ui/popover';
 import { fileProblem, isImageType } from '../../lib/files';
 import { markArriving } from '../../lib/motion';
+import { notify } from '../../lib/notify';
 import { readPhotoDay, usableDay } from '../../lib/photoDate';
 import { formatDay, formatWeekRange, todayIn, weekOf, type IsoDate } from '../../lib/time';
 import type { CloseOptions } from '../../stores/ui';
@@ -224,9 +224,10 @@ export function PhotoDump({
     const count = sorted.length === 1 ? '1 entry' : `${sorted.length} entries`;
     const where =
       weeks.size === 1
-        ? `in the week of ${formatWeekRange(start, end)}`
-        : `in ${weeks.size} weeks, from the week of ${formatWeekRange(start, end)}`;
-    toast(`Filed ${count} ${where}`, {
+        ? `in the week of ${formatWeekRange(start, end, today)}`
+        : // UX-13 (task 4.23): "in 2 weeks" read as two weeks from now, and a 2019 week as this year's.
+          `across ${weeks.size} weeks, starting ${formatWeekRange(start, end, today)}`;
+    notify(`Filed ${count} ${where}`, {
       action: { label: 'Go there', onClick: () => void navigate(`/weeks/${first.weeklyLogId}`) },
     });
   };

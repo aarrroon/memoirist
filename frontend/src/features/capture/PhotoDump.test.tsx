@@ -99,11 +99,26 @@ describe('photo dump', { timeout: 20_000 }, () => {
       'rocks.jpg',
       'drive.jpg',
     ]);
-    // The toast names the weeks they landed in (F-19 step 4).
+    // The toast names the weeks they landed in (F-19 step 4); "in 2 weeks" read as two weeks from now (UX-13).
     expect(
-      await screen.findByText('Filed 3 entries in 2 weeks, from the week of 19–25 October'),
+      await screen.findByText('Filed 3 entries across 2 weeks, starting 19–25 October'),
     ).toBeVisible();
     expect(screen.getByRole('button', { name: 'Go there' })).toBeVisible();
+  });
+
+  test('a week from another year names its year in the toast (task 4.23, UX-13)', async () => {
+    const { user, sheet } = await openDump();
+    await pick(user, sheet, [
+      datedPhoto('lake.jpg', '2019:06:12 10:00:00'),
+      datedPhoto('snow.jpg', '2019:06:20 09:00:00'),
+    ]);
+    await within(sheet).findByRole('region', { name: /12 June 2019/ });
+    await user.click(fileThem(sheet));
+    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
+
+    expect(
+      await screen.findByText('Filed 2 entries across 2 weeks, starting 10–16 June 2019'),
+    ).toBeVisible();
   });
 
   test('a 25-photo day becomes two entries of 20 and 5 (Done when 2)', async () => {

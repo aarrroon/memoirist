@@ -250,8 +250,11 @@ describe('week summary', () => {
         body: { title: 'Halls Gap weekend', soundtrack: 'spotify:track:4uLU6hMCjMI75M1A2tKUQC' },
       },
     ]);
-    // Focus goes back to the button that opened the dialog.
+    // Focus goes back to the button that opened the dialog, and a polite line says it saved (task 4.23, UX-08).
     expect(screen.getByRole('button', { name: 'Edit week' })).toHaveFocus();
+    expect(screen.getAllByRole('status').some((line) => line.textContent === 'Week saved.')).toBe(
+      true,
+    );
   });
 
   test('a week with every entry sealed still shows its own soundtrack, and Edit week changes it (D-35)', async () => {
@@ -324,8 +327,17 @@ describe('week summary', () => {
     await user.click(await screen.findByRole('button', { name: 'Close week' }));
     expect(await screen.findByRole('button', { name: 'Reopen week' })).toBeVisible();
     expect(screen.getByText(/· Closed$/)).toBeVisible();
+    // A change made in place says so in a polite status line (task 4.23, UX-08); a closed week still takes entries.
+    expect(
+      screen
+        .getAllByRole('status')
+        .some((line) => line.textContent === 'Week closed. You can still add to it.'),
+    ).toBe(true);
     await user.click(screen.getByRole('button', { name: 'Reopen week' }));
     expect(await screen.findByRole('button', { name: 'Close week' })).toBeVisible();
+    expect(
+      screen.getAllByRole('status').some((line) => line.textContent === 'Week reopened.'),
+    ).toBe(true);
     expect(sent.map((call) => call.path)).toEqual([
       '/api/v1/weekly-logs/week-gramp/close',
       '/api/v1/weekly-logs/week-gramp/reopen',

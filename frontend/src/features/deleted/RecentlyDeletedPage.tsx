@@ -1,7 +1,10 @@
 import { BookOpen, FileText, Image, Mic } from 'lucide-react';
+import { useQueryClient } from '@tanstack/react-query';
 import { useEffect, useMemo, useRef, useState, type RefObject } from 'react';
+import { flushSync } from 'react-dom';
 import { Link } from 'react-router';
 import {
+  dropDeletedRow,
   useEraseEntry,
   useRecentlyDeleted,
   useRestoreEntry,
@@ -22,7 +25,8 @@ import {
   AlertDialogTitle,
 } from '../../components/ui/dialog';
 import { cn } from '../../lib/cn';
-import { useDialog } from '../../lib/dialog';
+import { isFocusable, useDialog } from '../../lib/dialog';
+import { leave } from '../../lib/motion';
 import { displayTitle } from '../../lib/displayTitle';
 import {
   dayIn,
@@ -30,7 +34,9 @@ import {
   formatDayMonth,
   formatShortDay,
   formatWeekRange,
+  todayIn,
   weekOf,
+  type IsoDate,
 } from '../../lib/time';
 
 // Recently deleted, at /recently-deleted (task 4.12, D-30, F-18, DESIGN.md §6 `#deleted`): the entries the user
@@ -40,53 +46,69 @@ import {
 // undoes nothing; erasing asks first, because it can't be undone.
 
 /** What the screen says after a restore or an erase, where the row was. */
-type Notice =
+type Said =
   { kind: 'restored'; entry: Entry } | { kind: 'erased' } | { kind: 'failed'; message: string };
+/** `key` goes up with each one, so each notice is a new line that fades in (task 4.23). */
+type Notice = Said & { key: number };
 
 export function RecentlyDeletedPage() {
   const me = useMe();
   const deleted = useRecentlyDeleted();
-  const restore = useRestoreEntry();
-  const erase = useEraseEntry();
+  const queryClient = useQueryClient();
   const [notice, setNotice] = useState<Notice | null>(null);
   // The row being asked about, and its Erase now button, which gets focus back if the user keeps the entry. The row
   // is kept while the question fades out, so its words don't change as it goes (lib/dialog.ts, DESIGN.md §7).
   const erasing = useDialog<DeletedRow>();
   const eraseButton = useRef<HTMLButtonElement | null>(null);
   // Restoring or erasing takes the row, and the button that was pressed, off the page; focus goes to the notice
-  // that says what happened instead of falling back to the top of the document (DESIGN.md §8).
+  // that says what happened instead of falling back to the top of the document (DESIGN.md §8, decision 15).
   const noticeRef = useRef<HTMLParagraphElement>(null);
-  // Once the notice is drawn (after the list has been read again without the row).
+  const said = useRef(0);
   useEffect(() => {
     if (notice) noticeRef.current?.focus();
   }, [notice]);
+
+  // Task 4.23 (DESIGN.md §7, "An entry or row leaves"): once the server has answered, the notice is drawn and takes
+  // focus first, because leave() makes the row inert and its button would drop focus on <body>; then the row fades,
+  // its gap closes, and the cache drops it before the list is read again. Under reduced motion it goes at once.
+  const rowElements = useRef(new Map<string, HTMLLIElement>());
+  const say = (next: Said, alsoNow?: () => void) => {
+    flushSync(() => {
+      alsoNow?.();
+      said.current += 1;
+      setNotice({ ...next, key: said.current });
+    });
+    noticeRef.current?.focus();
+  };
+  const takeOut = (entryId: string) =>
+    leave(rowElements.current.get(entryId) ?? null, () => dropDeletedRow(queryClient, entryId));
+
+  const restore = useRestoreEntry({
+    leaving: async (entry) => {
+      say({ kind: 'restored', entry });
+      await takeOut(entry.id);
+    },
+  });
+  // The question closes in the same commit as the notice is drawn, so its focus trap has let go when the notice
+  // takes focus.
+  const erase = useEraseEntry({
+    leaving: async (entryId) => {
+      say({ kind: 'erased' }, erasing.hide);
+      await takeOut(entryId);
+    },
+  });
 
   const rows = useMemo(
     () => deleted.data?.pages.flatMap((page) => page.items) ?? [],
     [deleted.data],
   );
 
+  const failed = (error: unknown, alsoNow?: () => void) =>
+    say({ kind: 'failed', message: problemMessage(error) }, alsoNow);
   const onRestore = (row: DeletedRow) =>
-    restore.mutate(row.id, {
-      onSuccess: (entry) => {
-        setNotice({ kind: 'restored', entry });
-      },
-      onError: (error) => {
-        setNotice({ kind: 'failed', message: problemMessage(error) });
-      },
-    });
-
+    restore.mutate(row.id, { onError: (error) => failed(error) });
   const onErase = (row: DeletedRow) =>
-    erase.mutate(row.id, {
-      onSuccess: () => {
-        erasing.hide();
-        setNotice({ kind: 'erased' });
-      },
-      onError: (error) => {
-        erasing.hide();
-        setNotice({ kind: 'failed', message: problemMessage(error) });
-      },
-    });
+    erase.mutate(row.id, { onError: (error) => failed(error, erasing.hide) });
 
   let body;
   if (deleted.isError && !deleted.data) {
@@ -103,7 +125,16 @@ export function RecentlyDeletedPage() {
       <div className="flex flex-col gap-4">
         <ul className="flex flex-col divide-y divide-line border-y border-line">
           {rows.map((row) => (
-            <li key={row.id}>
+            <li
+              key={row.id}
+              ref={(element) => {
+                // React 19 calls a ref callback with the element, and its returned cleanup on removal.
+                if (element) rowElements.current.set(row.id, element);
+                return () => {
+                  rowElements.current.delete(row.id);
+                };
+              }}
+            >
               <DeletedEntry
                 row={row}
                 zone={zone}
@@ -138,7 +169,14 @@ export function RecentlyDeletedPage() {
       </p>
       {/* One live region for both outcomes, so a screen reader hears what happened; empty until something does. */}
       <div role="status" className="empty:hidden">
-        {notice && <NoticeLine notice={notice} noticeRef={noticeRef} />}
+        {notice && (
+          <NoticeLine
+            key={notice.key}
+            notice={notice}
+            noticeRef={noticeRef}
+            today={me.data ? todayIn(me.data.timezone) : undefined}
+          />
+        )}
       </div>
       {body}
 
@@ -152,7 +190,7 @@ export function RecentlyDeletedPage() {
           onCloseAutoFocus={(event) => {
             // Kept: back to the row's Erase now. Erased: the effect above moves focus to the notice.
             event.preventDefault();
-            if (eraseButton.current?.isConnected) eraseButton.current.focus();
+            if (isFocusable(eraseButton.current)) eraseButton.current.focus();
           }}
         >
           <AlertDialogTitle className="font-display text-title">
@@ -168,7 +206,7 @@ export function RecentlyDeletedPage() {
               <Button variant="secondary">Keep it</Button>
             </AlertDialogCancel>
             <Button
-              className="border-danger text-danger"
+              variant="danger"
               disabled={erase.isPending}
               onClick={() => erasing.subject && onErase(erasing.subject)}
             >
@@ -184,20 +222,27 @@ export function RecentlyDeletedPage() {
 function NoticeLine({
   notice,
   noticeRef,
+  today,
 }: {
   notice: Notice;
   noticeRef: RefObject<HTMLParagraphElement | null>;
+  /** A week of another year names its year (task 4.23, UX-13). */
+  today: IsoDate | undefined;
 }) {
   if (notice.kind === 'failed') {
     return (
-      <p ref={noticeRef} tabIndex={-1} className="text-body text-danger outline-none">
+      <p
+        ref={noticeRef}
+        tabIndex={-1}
+        className="animate-fade-in text-body text-danger outline-none"
+      >
         {notice.message}
       </p>
     );
   }
   if (notice.kind === 'erased') {
     return (
-      <p ref={noticeRef} tabIndex={-1} className="text-body outline-none">
+      <p ref={noticeRef} tabIndex={-1} className="animate-fade-in text-body outline-none">
         Erased.
       </p>
     );
@@ -208,11 +253,11 @@ function NoticeLine({
     <p
       ref={noticeRef}
       tabIndex={-1}
-      className="flex flex-wrap items-center gap-x-4 text-body outline-none"
+      className="flex animate-fade-in flex-wrap items-center gap-x-4 text-body outline-none"
     >
       <span>
         {entry.isLocked ? 'Restored, still sealed, to' : 'Restored to'} the week of{' '}
-        {formatWeekRange(start, end)}.
+        {formatWeekRange(start, end, today)}.
       </span>
       <Link
         to={`/weeks/${entry.weeklyLogId}`}
@@ -280,6 +325,7 @@ function DeletedEntry({
           </Button>
           <Button
             variant="quiet"
+            tone="danger"
             disabled={busy}
             aria-label={`Erase now ${name}`}
             onClick={(event) => onErase(event.currentTarget)}

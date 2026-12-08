@@ -243,7 +243,10 @@ describe('Edit', { timeout: 20_000 }, () => {
       within(sheet).getByText('Nothing is left in this entry. Delete it instead?'),
     ).toBeVisible();
 
-    await user.click(within(sheet).getByRole('button', { name: 'Delete the entry' }));
+    const trigger = within(sheet).getByRole('button', { name: 'Delete the entry' });
+    // Decision 61: it starts a destructive action, so its words are --danger.
+    expect(trigger).toHaveClass('text-danger');
+    await user.click(trigger);
     const question = await screen.findByRole('alertdialog', { name: 'Delete this entry?' });
     await user.click(within(question).getByRole('button', { name: 'Delete' }));
     await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());

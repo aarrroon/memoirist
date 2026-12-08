@@ -500,7 +500,7 @@ The overnight UX run on 2026-12-02 walked the whole Phase 1 app with five review
     - After uploading a 4000 × 3000 landscape photo, `audit.mjs` on `/` passes the images line at both widths, in light and dark (quote the failing line from before too).
     - The keyboard reaches every entry's link. Reduced motion: On this day opens at once. A clip of On this day opening. The budget passes.
 
-- [ ] **4.23 Feedback after every action**
+- [x] **4.23 Feedback after every action**
   - **Read:** D-23 (G-04), D-30, USER_FLOWS F-06, F-07, F-09, F-10, F-15, F-18 and F-19, DESIGN.md §7, REVIEW.md #5, #7, #8, #23, #24 and #30, decisions 12, 15, 19 and 20.
   - **Do:**
     - **One toaster for the whole app**, mounted on first use, with Sonner kept out of the feed's first JavaScript (a lazy `notify()` in `src/lib`). A toast with an action stays 10 s, pauses while hovered or focused, and has a close button (FT-05, decision 19).

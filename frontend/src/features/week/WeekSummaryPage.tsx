@@ -74,6 +74,10 @@ function WeekView({ week, zone }: { week: Week; zone: string }) {
   // Edit week is made on each opening and kept while it fades out (lib/dialog.ts, DESIGN.md §7).
   const opening = useOpening(renaming);
   const setClosed = useSetWeekClosed(week.id);
+  // What the last change here did, in a polite status line (task 4.23, UX-08, as Tags does): the page stays, so
+  // the buttons keep focus and the line is only heard. Its key makes the same words twice a new line, said again.
+  const [said, setSaid] = useState<{ text: string; key: number } | null>(null);
+  const say = (text: string) => setSaid((now) => ({ text, key: (now?.key ?? 0) + 1 }));
   const summary = summarise(week);
   const thisWeek = isWithin(todayIn(zone), week.startDate, week.endDate);
   // The heading is the week's own name; without one it is "This week" or its dates. The dates are said once
@@ -164,11 +168,25 @@ function WeekView({ week, zone }: { week: Week; zone: string }) {
             variant="quiet"
             disabled={setClosed.isPending}
             aria-busy={setClosed.isPending}
-            onClick={() => setClosed.mutate(!week.isClosed)}
+            onClick={() => {
+              const closing = !week.isClosed;
+              setClosed.mutate(closing, {
+                // F-12: a closed week still takes new entries.
+                onSuccess: () =>
+                  say(closing ? 'Week closed. You can still add to it.' : 'Week reopened.'),
+              });
+            }}
           >
             {week.isClosed ? 'Reopen week' : 'Close week'}
           </Button>
         </div>
+        <p role="status" className="text-small empty:hidden">
+          {said && (
+            <span key={said.key} className="animate-fade-in">
+              {said.text}
+            </span>
+          )}
+        </p>
         {setClosed.isError && (
           <p role="alert" className="text-small text-danger">
             {problemMessage(setClosed.error)}
@@ -176,7 +194,13 @@ function WeekView({ week, zone }: { week: Week; zone: string }) {
         )}
       </div>
       {opening > 0 && (
-        <EditWeek key={opening} week={week} open={renaming} onClose={() => setRenaming(false)} />
+        <EditWeek
+          key={opening}
+          week={week}
+          open={renaming}
+          onClose={() => setRenaming(false)}
+          onSaved={() => say('Week saved.')}
+        />
       )}
     </section>
   );
@@ -302,7 +326,17 @@ const TITLE_ERROR = 'A week’s name is at most 200 characters.';
  * Edit week (F-12): its name and its soundtrack (D-35, task 4.15). A name left empty calls the week by its dates
  * again. Both go on every save, since the PUT is a full replace (D-26).
  */
-function EditWeek({ week, open, onClose }: { week: Week; open: boolean; onClose: () => void }) {
+function EditWeek({
+  week,
+  open,
+  onClose,
+  onSaved,
+}: {
+  week: Week;
+  open: boolean;
+  onClose: () => void;
+  onSaved: () => void;
+}) {
   const [title, setTitle] = useState(week.title ?? '');
   const [soundtrack, setSoundtrack] = useState(week.soundtrack);
   const rename = useEditWeek(week);
@@ -322,7 +356,15 @@ function EditWeek({ week, open, onClose }: { week: Week; open: boolean; onClose:
       error={rename.isError && !fieldError ? problemMessage(rename.error) : null}
       onSubmit={() => {
         if (title.trim().length > 200) return;
-        rename.mutate({ title, soundtrack }, { onSuccess: onClose });
+        rename.mutate(
+          { title, soundtrack },
+          {
+            onSuccess: () => {
+              onClose();
+              onSaved();
+            },
+          },
+        );
       }}
     >
       <Field

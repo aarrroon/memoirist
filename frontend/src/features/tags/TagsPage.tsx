@@ -62,6 +62,7 @@ export function TagsPage() {
               </Button>
               <Button
                 variant="quiet"
+                tone="danger"
                 aria-label={`Delete ${tag.name}`}
                 onClick={() => deleting.show(tag)}
                 className="shrink-0"
@@ -217,7 +218,7 @@ function DeleteTag({
           </AlertDialogCancel>
           <AlertDialogAction asChild>
             <Button
-              className="border-danger text-danger"
+              variant="danger"
               disabled={remove.isPending}
               aria-busy={remove.isPending}
               onClick={(event) => {

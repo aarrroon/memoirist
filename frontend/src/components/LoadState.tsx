@@ -1,5 +1,7 @@
 import { RefreshCw } from 'lucide-react';
+import type { ComponentProps } from 'react';
 import { problemMessage } from '../api/problem';
+import { useFocusMainWhenGone } from '../lib/dialog';
 import { useDelayed } from '../lib/useDelayed';
 import { Button } from './ui/button';
 
@@ -42,14 +44,34 @@ export function ListLoading({ label, rows = 3 }: { label: string; rows?: number 
   );
 }
 
+/**
+ * *Try again* (F-14). When it works, it goes, with the block around it: focus then goes to the screen, #main, instead
+ * of falling to <body> (task 4.23, UX-01, decision 15). It is its own component so it notices its own removal.
+ */
+export function RetryButton({
+  onRetry,
+  ...props
+}: { onRetry: () => void } & Omit<ComponentProps<typeof Button>, 'onClick'>) {
+  const pressed = useFocusMainWhenGone();
+  return (
+    <Button
+      onClick={() => {
+        pressed();
+        onRetry();
+      }}
+      {...props}
+    />
+  );
+}
+
 export function LoadError({ error, onRetry }: { error: unknown; onRetry: () => void }) {
   return (
     <div role="alert" className="flex flex-col items-start gap-4">
       <p className="text-body text-ink-2">{problemMessage(error)}</p>
-      <Button onClick={onRetry}>
+      <RetryButton onRetry={onRetry}>
         <RefreshCw size={20} aria-hidden />
         Try again
-      </Button>
+      </RetryButton>
     </div>
   );
 }

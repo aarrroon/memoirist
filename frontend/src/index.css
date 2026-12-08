@@ -47,6 +47,7 @@
   --accent: #8f6614;
   --on-accent: #ffffff;
   --danger: #b42318;
+  --on-danger: #ffffff;
   --scrim: rgb(17 17 17 / 0.48);
   --band: #111111;
   --on-band: #ffffff;
@@ -69,6 +70,7 @@
   --accent: #e3c06a;
   --on-accent: #161616;
   --danger: #f97066;
+  --on-danger: #161616;
   --scrim: rgb(0 0 0 / 0.6);
   --band: #292929;
   --on-band: #ededed;
@@ -234,6 +236,7 @@
   --color-accent: var(--accent);
   --color-on-accent: var(--on-accent);
   --color-danger: var(--danger);
+  --color-on-danger: var(--on-danger);
   --color-scrim: var(--scrim);
   --color-band: var(--band);
   --color-on-band: var(--on-band);

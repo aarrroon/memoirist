@@ -37,7 +37,7 @@ Settled choices for memoirist, and the questions still open.
 | D-27 | The README wins on what and when; this file wins on how | 2026-10-27 | |
 | D-28 | Closing a week or an Era writes its summary; closing an Era is a ritual | 2026-10-27 | 2026-10-28 |
 | D-29 | Search by word and by feeling | 2026-10-27 | 2026-10-28 |
-| D-30 | Deleted entries wait 30 days in Recently deleted | 2026-10-27 | |
+| D-30 | Deleted entries wait 30 days in Recently deleted | 2026-10-27 | 2026-12-08 |
 | D-31 | Build order: groups before the AI biographer; installing at launch | 2026-10-28 | |
 | D-32 | Bringing people back: On this day, a yearly letter and a weekly email | 2026-10-28 | 2026-11-24 |
 | D-33 | Loot Drop extras: suggested dates, a reply to past you and a first letter | 2026-10-28 | 2026-12-04 |
@@ -47,8 +47,8 @@ Settled choices for memoirist, and the questions still open.
 | D-37 | App lock | 2026-10-28 | |
 | D-38 | Product metrics: counts only, never content | 2026-10-28 | |
 | D-39 | Hard topics and the AI | 2026-10-28 | |
-| D-40 | One design system for the frontend: one spacing scale, two typefaces at most, one accent colour | 2026-11-14 | 2026-11-24 |
-| D-41 | The design: Starlight refined, phone first, in black, white and gold | 2026-11-24 | |
+| D-40 | One design system for the frontend: one spacing scale, two typefaces at most, one accent colour | 2026-11-14 | 2026-12-05 |
+| D-41 | The design: Starlight refined, phone first, in black, white and gold | 2026-11-24 | 2026-12-05 |
 | D-42 | Page limits are enforced with a `400`, never clamped | 2026-11-24 | |
 | D-43 | Smaller copies of photos, made in the browser | 2026-11-26 | 2026-12-08 |
 | D-44 | Motion: quiet, with two signature moments | 2026-12-02 | 2026-12-03 |
@@ -391,6 +391,7 @@ Answers to the gaps G-01 to G-07 found while drafting [USER_FLOWS.md](USER_FLOWS
 - **A sealed entry stays sealed** in Recently deleted: the list shows only its memory date and unlock date (D-10). Deleting a sealed entry is still always allowed.
 - **Empty entries are erased at once:** an entry with no title, caption or media, such as one whose uploads all failed (D-23), skips Recently deleted.
 - **Only whole entries:** removing a photo or voice note from an entry is an edit and takes effect at once.
+- **Undo:** right after a delete, a toast says "Moved to Recently deleted" with *Undo*, which calls the same `POST /entries/{id}/restore` (the overnight UX run's decision 20, built in task 4.23). A toast with an action stays 10 seconds, pauses while hovered or focused, and has a close button (decision 19). An empty entry was erased at once (above), so its toast says only "Deleted.", with no *Undo*.
 - Every other request about a deleted entry returns `404`, as if it were gone. A create that reuses its `id` returns `409 conflict` (D-12).
 - Deleting the account erases everything at once, Recently deleted included (Q3).
 
@@ -496,7 +497,7 @@ This applies to every AI feature from Phase 4 on: summaries, profiles, Help me t
 The frontend has one design system. Three limits hold whatever the look turns out to be:
 - **One spacing scale:** 4, 8, 12, 16, 24, 32, 48 and 64 px, for every padding, margin and gap.
 - **Two typefaces at most:** one for text and the interface, and at most one more for titles.
-- **One accent colour** in each theme. Everything else is neutral, and photos carry the colour. A Loot Drop uses the accent, not a second colour.
+- **One accent colour** in each theme. Everything else is neutral, and photos carry the colour. A Loot Drop uses the accent, not a second colour. The `danger` red is not a second accent: it marks only an error message, a destructive action and its confirmation (task 4.23, below).
 
 How it works:
 - **Tokens:** every colour, font, text size, weight, radius and shadow is a token in `@theme` in `frontend/src/index.css`. Components use tokens only: no hex values, font names or one-off sizes.
@@ -512,11 +513,12 @@ How it works:
 - Spotify's brand rules allow its mark in green, black or white. memoirist uses black or white, so the accent stays the only colour.
 - shadcn/ui components (D-13) are rewritten to these tokens when they are copied in.
 - Two things the audit found were left as open questions: smaller copies of photos (settled in D-43) and stored photo sizes (settled in D-17).
+- **Destructive actions are red** (the user's answer on 2026-12-04, the overnight UX run's decision 61, built in task 4.23). The user pressed Delete by accident because nothing marked it as destructive. Every trigger that starts a destructive action (Delete, *Erase now*, *Delete Era*, *Delete template*, *Delete tag*, capture's *Delete the entry*) is `--danger` text, in a menu too, and every destructive confirmation's button (Delete, Erase, Discard) is filled `--danger` with `--on-danger` text. Until then `danger` coloured only errors and the confirmation's words. `--on-danger` is a new token pair (white on `#B42318` in light, 6.57:1; `#161616` on `#F97066` in dark, 6.50:1), checked by `tokens.test.ts`, and the design check (`audit.mjs`) leaves a page's own `--danger` out of its count of accent hues.
 
 ## D-41 The design: Starlight refined
 memoirist's look is design 12, *Starlight refined* ([`docs/design/explorations/round-3/`](design/explorations/round-3/)), chosen by the user on 2026-11-24 after three rounds of mockups. [`docs/design/DESIGN.md`](design/DESIGN.md) holds every value; this entry says what was chosen.
 - **Phone first.** Most use will be on phones, so every screen is designed at 375 px first and the laptop follows it.
-- **Colour:** Black, white and gold, with gold as the one accent (D-40): actions, focus, the selected item and Loot Drops. Dark mode is charcoal, not black, with off-white text and a softer gold. Light or dark follows the phone's setting, and *You* (settings) has a switch: match phone, light or dark. The choice is kept on the device.
+- **Colour:** Black, white and gold, with gold as the one accent (D-40): actions, focus, the selected item and Loot Drops. Dark mode is charcoal, not black, with off-white text and a softer gold. Light or dark follows the phone's setting, and *You* (settings) has a switch: match phone, light or dark. The choice is kept on the device. Red (`--danger`) marks errors and destructive actions only: a destructive trigger's words, and the filled button that confirms it (task 4.23, D-40).
 - **Type:** Newsreader for titles only (entry, screen and Era titles, and the countdown), Instrument Sans for everything else, entry text included.
 - **The feed:**
   - Photos run edge to edge and swipe left and right, with dots below. The first photo keeps its own shape between 4:5 and 1.91:1, and the rest of the swipe are cropped to it (D-17 stores the sizes). The entry view shows every photo whole.
