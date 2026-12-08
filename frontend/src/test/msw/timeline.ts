@@ -143,6 +143,8 @@ export function toRow(journal: TimelineJournal, entry: StoredEntry): TimelineRow
     isLocked: sealed,
     dateUnknown: false,
     deletedAt: null,
+    // Only On this day signs a picture (task 4.26): the timeline's rows never carry one, sealed or not.
+    thumbnailUrl: null,
   };
   if (sealed) {
     return {

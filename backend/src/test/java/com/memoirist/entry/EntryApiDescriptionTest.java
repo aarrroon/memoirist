@@ -123,6 +123,7 @@ class EntryApiDescriptionTest extends EntryApiTest {
                         "photoCount",
                         "voiceNoteCount",
                         "firstMediaKind",
+                        "thumbnailUrl",
                         "tags",
                         "createdAt",
                         "unlockDate",

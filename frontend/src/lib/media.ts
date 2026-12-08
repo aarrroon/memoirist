@@ -13,6 +13,12 @@ export function formatLength(seconds: number): string | null {
   return `${Math.floor(whole / 60)}:${String(whole % 60).padStart(2, '0')}`;
 }
 
+/** A voice note's stored length in seconds (task 4.26: the recorder's measure, sent with the upload), or null for a
+ *  note from before then, whose player still finds its length on the first Play (task 4.7). */
+export function storedSeconds(media: Pick<Media, 'durationMs'>): number | null {
+  return media.durationMs == null ? null : media.durationMs / 1000;
+}
+
 /** Which copy of a photo a screen draws (D-43): the thumbnail for anything small, the screen copy for the swipe and
  *  an Era page's cover, the original only in the entry view, where photos are shown whole. */
 export type PictureSize = 'thumbnail' | 'screen' | 'original';

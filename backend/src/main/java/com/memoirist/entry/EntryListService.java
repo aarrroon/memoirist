@@ -147,7 +147,12 @@ public class EntryListService {
         OnThisDay.Lookup lookup = OnThisDay.lookupFor(today);
         List<Entry> found = entries.findOnThisDay(
                 userId, lookup.month().getValue(), lookup.days(), lookup.before(), now, Limit.of(ON_THIS_DAY_SIZE));
-        return summaries(found, userId, now);
+        // Each row brings its first picture's thumbnail for the strip's tile (task 4.26). The media are loaded for the
+        // counts already, and signing a URL is local work, so the cost stays four statements.
+        fetchListsOfOpenEntries(found, userId, now);
+        return found.stream()
+                .map(entry -> mapper.toSummaryWithThumbnail(entry, now))
+                .toList();
     }
 
     /**
@@ -188,6 +193,12 @@ public class EntryListService {
      * entry's media and tags are never read, and a page of nothing but Loot Drops runs neither query.
      */
     private List<EntrySummaryResponse> summaries(List<Entry> page, UUID userId, Instant now) {
+        fetchListsOfOpenEntries(page, userId, now);
+        return page.stream().map(entry -> mapper.toSummary(entry, now)).toList();
+    }
+
+    /** The two queries of {@link #summaries}: the media and the tags of the page's open entries, never a sealed one's. */
+    private void fetchListsOfOpenEntries(List<Entry> page, UUID userId, Instant now) {
         List<UUID> openIds = page.stream()
                 .filter(entry -> !EntrySeal.isSealed(entry, now))
                 .map(Entry::getId)
@@ -196,6 +207,5 @@ public class EntryListService {
             entries.fetchMediaOfOpenEntriesByIds(openIds, userId, now);
             entries.fetchTagsOfOpenEntriesByIds(openIds, userId, now);
         }
-        return page.stream().map(entry -> mapper.toSummary(entry, now)).toList();
     }
 }

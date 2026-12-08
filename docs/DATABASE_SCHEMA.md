@@ -20,6 +20,7 @@
 | R | `db/seed-local/R__seed_dev_user.sql` | 1 | Applied (Sprint 2, task 2.3); `local` and `test` profiles only |
 | V2 | `V2__media_dimensions.sql` | 1 | Applied (Sprint 4, task 4.5): `media.width` and `media.height` (D-17); a copy of the SQL below |
 | V3 | `V3__media_copies.sql` | 1 | Applied (Sprint 4, task 4.18): `media.thumbnail_key` and `media.screen_key` (D-43); a copy of the SQL below |
+| V4 | `V4__media_duration.sql` | 1 | Applied (Sprint 4, task 4.26): `media.duration_ms`, a voice note's length; a copy of the SQL below |
 | next | `V{n}__auth_and_sharing.sql` | 2 | Draft below |
 | next | `V{n}__yearly_letter.sql` | 2 | Draft below (D-32) |
 | next | `V{n}__product_events.sql` | 2 | Draft below (D-38) |
@@ -127,6 +128,7 @@ Carousel items (images and voice notes) belonging to an entry.
 | height | INTEGER | NULL, > 0. As `width`. `chk_media_dimensions`: both are set or both are `NULL`. Added by V2 |
 | thumbnail_key | VARCHAR(512) | NULL UNIQUE. The object key of the photo's thumbnail, 480 px on its longest side, made by the browser at upload: `users/{userId}/entries/{entryId}/{mediaId}-thumbnail.{ext}` (D-43). `NULL` for a voice note, a photo no bigger than a thumbnail, and rows from before V3. Added by V3 |
 | screen_key | VARCHAR(512) | NULL UNIQUE. As `thumbnail_key`, for the screen copy (inside 1000 × 1250 px since task 4.22, 1600 px before) (`…-screen.{ext}`). `chk_media_copies_images_only`: only a row whose `media_type` is `image/…` has either key. Erasing reads all three keys of every row before the cascade (`MediaRepository.findObjectKeysByEntryId`). Added by V3 |
+| duration_ms | INTEGER | NULL. A voice note's length in milliseconds, as the browser's recorder measured it and sent with the upload (task 4.26; the service allows 1 to 86,400,000). `NULL` for every picture, for notes from before V4 and for an upload that sent none. `chk_media_duration`: `NULL`, or more than 0 on a row whose `media_type` is `audio/…`. Added by V4 |
 | uploaded_at | TIMESTAMPTZ | NOT NULL DEFAULT NOW() |
 
 At most 20 media items per entry (service check, D-17). The checks of an upload are in API_CONTRACT (Media).
@@ -318,6 +320,16 @@ ALTER TABLE media
     ADD COLUMN screen_key VARCHAR(512) UNIQUE,
     ADD CONSTRAINT chk_media_copies_images_only CHECK (
         (thumbnail_key IS NULL AND screen_key IS NULL) OR media_type LIKE 'image/%'
+    );
+```
+
+### V4 SQL: `V4__media_duration.sql`
+Task 4.26 (REVIEW.md #45). A voice note's length, sent by the browser with the upload as `durationMs`, so the note's row can say "0:05" before its file is fetched. The server never reads the audio to check it. Notes from before V4 keep `NULL` and the player finds their length when it plays (task 4.7). `SchemaConstraintsTest` holds a photo with a length and a voice note of 0 ms; `MediaDurationTest` covers the upload end to end.
+```sql
+ALTER TABLE media
+    ADD COLUMN duration_ms INTEGER,
+    ADD CONSTRAINT chk_media_duration CHECK (
+        duration_ms IS NULL OR (duration_ms > 0 AND media_type LIKE 'audio/%')
     );
 ```
 

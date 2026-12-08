@@ -50,8 +50,8 @@ class MediaController {
             description = "A multipart form with the file, and optionally where to put it and what it is. The"
                     + " type is the Content-Type of the file part: JPEG, PNG or WebP images, WebM, MP4 or MP3"
                     + " audio. At most 25 MB per file and 20 items per entry. A photo or diary page may bring its"
-                    + " smaller copies (D-43): thumbnail (480 px) and screen (1600 px), each a JPEG, PNG or WebP"
-                    + " image.")
+                    + " smaller copies (D-43): thumbnail (480 px) and screen (inside 1000 x 1250 px), each a JPEG,"
+                    + " PNG or WebP image. A voice note may bring its length in milliseconds (durationMs).")
     // The form's parts are read as separate parameters (see MediaUploadForm), so springdoc is told the body's shape
     // here.
     @io.swagger.v3.oas.annotations.parameters.RequestBody(
@@ -64,8 +64,9 @@ class MediaController {
             responseCode = "400",
             description = "validation-failed with fieldErrors: file (missing, empty, or the entry already has 20"
                     + " items), purpose (not PHOTO or PAGE_SCAN), displayOrder (negative, or past the end),"
-                    + " thumbnail or screen (empty, or sent with a voice note);"
-                    + " or malformed-request (a bad id, displayOrder that isn't a whole number)")
+                    + " thumbnail or screen (empty, or sent with a voice note), durationMs (not between 1 and"
+                    + " 86400000, or sent with a picture);"
+                    + " or malformed-request (a bad id, displayOrder or durationMs that isn't a whole number)")
     @ApiResponse(
             responseCode = "404",
             description = "not-found: no such entry, it is another user's, or it is in Recently deleted")
@@ -82,8 +83,9 @@ class MediaController {
             @Parameter(hidden = true) @RequestParam(name = "thumbnail", required = false) MultipartFile thumbnail,
             @Parameter(hidden = true) @RequestParam(name = "screen", required = false) MultipartFile screen,
             @Parameter(hidden = true) @RequestParam(name = "displayOrder", required = false) Integer displayOrder,
-            @Parameter(hidden = true) @RequestParam(name = "purpose", required = false) String purpose) {
-        return media.upload(entryId, file, thumbnail, screen, displayOrder, purpose);
+            @Parameter(hidden = true) @RequestParam(name = "purpose", required = false) String purpose,
+            @Parameter(hidden = true) @RequestParam(name = "durationMs", required = false) Integer durationMs) {
+        return media.upload(entryId, file, thumbnail, screen, displayOrder, purpose, durationMs);
     }
 
     @PutMapping("/entries/{entryId}/media/order")

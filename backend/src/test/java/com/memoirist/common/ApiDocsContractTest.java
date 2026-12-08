@@ -241,6 +241,16 @@ class ApiDocsContractTest extends RecentlyDeletedApiTest {
                 .isTrue();
         assertThat(allowsNull(map(properties(schemas, "MediaResponse").get("fileUrl")), schemas))
                 .isFalse();
+        // Task 4.26: a picture, or a voice note sent without one, has no length; a row without a picture, and every
+        // list but On this day, has no thumbnail. An Era's photo and voice-note counts are always numbers.
+        assertThat(allowsNull(map(properties(schemas, "MediaResponse").get("durationMs")), schemas))
+                .isTrue();
+        assertThat(allowsNull(map(properties(schemas, "EntrySummaryResponse").get("thumbnailUrl")), schemas))
+                .isTrue();
+        assertThat(allowsNull(map(properties(schemas, "EraDetailResponse").get("photoCount")), schemas))
+                .isFalse();
+        assertThat(allowsNull(map(properties(schemas, "EraDetailResponse").get("voiceNoteCount")), schemas))
+                .isFalse();
     }
 
     private static Map<String, Object> properties(Map<String, Object> schemas, String name) {
@@ -420,6 +430,32 @@ class ApiDocsContractTest extends RecentlyDeletedApiTest {
         assertThat(photo).containsEntry("thumbnailUrl", null).containsEntry("screenUrl", null);
         assertThat(copied.get("thumbnailUrl")).isInstanceOf(String.class);
         assertThat(copied.get("screenUrl")).isInstanceOf(String.class);
+        // And a voice note with its length (task 4.26): a number, where the photos above have null.
+        Object timed = JsonPath.read(
+                bodyText(upload(user, open, bytes(1024, 7), "audio/webm", Map.of("durationMs", "5000"))
+                        .expectStatus()
+                        .isCreated()),
+                "$");
+        check(
+                problems,
+                "POST /entries/{id}/media with a length",
+                timed,
+                answerSchema(docs, "post", "/api/v1/entries/{entryId}/media", "201"),
+                schemas);
+        assertThat(photo).containsEntry("durationMs", null);
+        assertThat(JsonPath.<Integer>read(timed, "$.durationMs")).isEqualTo(5000);
+        // On this day with a picture: the thumbnail is a string, where every other list's rows have null.
+        String pictured = entryOn(user, "2025-11-03", "A year ago, with a photo");
+        uploadPhotoWithCopies(user, pictured);
+        Object strip = answer(user, "/api/v1/entries/on-this-day");
+        check(
+                problems,
+                "GET /entries/on-this-day with a picture",
+                strip,
+                schemaOf(docs, "get", "/api/v1/entries/on-this-day"),
+                schemas);
+        assertThat(JsonPath.<List<Object>>read(strip, "$[*].thumbnailUrl"))
+                .anySatisfy(url -> assertThat(url).isInstanceOf(String.class));
 
         assertThat(problems).as("where the API and /v3/api-docs disagree").isEmpty();
         // The data really covered the cases the checks are for.

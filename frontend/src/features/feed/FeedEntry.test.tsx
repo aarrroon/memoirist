@@ -147,6 +147,26 @@ describe('an entry with only a voice note', () => {
     expect(screen.getByRole('button', { name: 'Play voice note' })).toBeInTheDocument();
     expect(screen.queryByRole('group')).not.toBeInTheDocument();
   });
+
+  // Task 4.26 (FT-12): the length the recorder measured comes back from the server, so the row says it before Play.
+  test('says its stored length, "0:05", before it is played, and the slider knows it', () => {
+    show(entry('e', '2026-11-24', { media: [voiceNote('v', 'e', 0, 5_200)] }));
+
+    expect(screen.getByText('0:05')).toHaveClass('text-meta');
+    const slider = screen.getByRole('slider', { name: 'Position in voice note' });
+    expect(slider).toHaveAttribute('aria-valuetext', '0:00 of 0:05');
+    expect(slider).not.toHaveAttribute('aria-disabled', 'true');
+  });
+
+  test('a note from before lengths were stored shows none until it plays', () => {
+    show(entry('e', '2026-11-24', { media: [voiceNote('v', 'e')] }));
+
+    expect(screen.queryByText(/^\d+:\d\d$/)).not.toBeInTheDocument();
+    expect(screen.getByRole('slider', { name: 'Position in voice note' })).toHaveAttribute(
+      'aria-valuetext',
+      'Length not known until it plays',
+    );
+  });
 });
 
 describe('a mixed entry: three photos, a title, a caption and a voice note', () => {

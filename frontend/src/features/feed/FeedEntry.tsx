@@ -6,7 +6,7 @@ import { Swipe } from '../../components/Swipe';
 import { VoiceNote } from '../../components/VoiceNote';
 import { cn } from '../../lib/cn';
 import type { EntryLinkState } from '../../lib/entryLinks';
-import { isPicture as isImage } from '../../lib/media';
+import { isPicture as isImage, storedSeconds } from '../../lib/media';
 import { useArriving } from '../../lib/motion';
 import { useUiStore } from '../../stores/ui';
 import { hasText } from '../../lib/tiptap';
@@ -261,6 +261,7 @@ function EntryBody({
             <div key={note.id} className={aboveTitleReach}>
               <VoiceNote
                 src={note.fileUrl}
+                seconds={storedSeconds(note)}
                 name={
                   notes.length > 1 ? `voice note ${index + 1} of ${notes.length}` : 'voice note'
                 }

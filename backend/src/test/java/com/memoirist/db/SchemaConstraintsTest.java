@@ -144,6 +144,19 @@ class SchemaConstraintsTest {
                                 + " screen_key) VALUES (" + ENTRY + ", 'users/dev/note.webm', 'audio/webm', 1, 1024,"
                                 + " 'users/dev/note-screen.jpg')",
                         "chk_media_copies_images_only"),
+                // V4 (task 4.26): only a voice note has a length, and a length is at least 1 ms.
+                Arguments.of(
+                        "a photo with a length",
+                        "INSERT INTO media (entry_id, object_key, media_type, display_order, file_size_bytes,"
+                                + " duration_ms) VALUES (" + ENTRY + ", 'users/dev/timed.jpg', 'image/jpeg', 1, 1024,"
+                                + " 5000)",
+                        "chk_media_duration"),
+                Arguments.of(
+                        "a voice note zero milliseconds long",
+                        "INSERT INTO media (entry_id, object_key, media_type, display_order, file_size_bytes,"
+                                + " duration_ms) VALUES (" + ENTRY + ", 'users/dev/empty.webm', 'audio/webm', 1, 1024,"
+                                + " 0)",
+                        "chk_media_duration"),
                 // The two UNIQUE constraints that V1 declares inline get Postgres's default names, not
                 // uq_<table>_<cols> (journal 2.3, section 4). If a later migration renames them, this test says so.
                 Arguments.of(

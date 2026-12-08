@@ -13,7 +13,7 @@ import { Button } from '../../components/ui/button';
 import { entryDisplayTitle } from '../../lib/displayTitle';
 import { fileProblem, isImageType, MAX_FILES } from '../../lib/files';
 import { markFirstLetterWritten } from '../../lib/firstLetter';
-import { pictureUrl } from '../../lib/media';
+import { pictureUrl, storedSeconds } from '../../lib/media';
 import { markArriving } from '../../lib/motion';
 import { readPhotoDay, usableDay } from '../../lib/photoDate';
 import { canRecord } from '../../lib/recording';
@@ -153,6 +153,8 @@ const uploadedItem = (m: Entry['media'][number]): TrayItem => ({
   status: 'uploaded',
   mediaId: m.id,
   error: null,
+  // A voice note's stored length (task 4.26), so Edit shows it before Play; undefined for a picture or an old note.
+  seconds: storedSeconds(m) ?? undefined,
 });
 
 export function CaptureForm({

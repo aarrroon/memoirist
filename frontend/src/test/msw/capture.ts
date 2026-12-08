@@ -54,7 +54,12 @@ const problem = (status: number, suffix: string, fieldErrors?: Record<string, st
 /** What each upload's form held, in the order the forms were built (uploads go one at a time). */
 /** One part of an upload as the form held it. */
 type SentPart = { name: string; type: string; size: number };
-const sentForms: (SentPart & { purpose: string; thumbnail?: SentPart; screen?: SentPart })[] = [];
+const sentForms: (SentPart & {
+  purpose: string;
+  thumbnail?: SentPart;
+  screen?: SentPart;
+  durationMs?: string;
+})[] = [];
 let watching = false;
 
 /** Notes the file and purpose put in each FormData, so the upload handler can see them without reading the body. */
@@ -80,6 +85,8 @@ function watchForms() {
         last[key] = { name: filename ?? '', type: value.type, size: value.size };
       }
       if (key === 'purpose' && typeof value === 'string' && last) last.purpose = value;
+      // A voice note's length (task 4.26), sent as a whole number of milliseconds.
+      if (key === 'durationMs' && typeof value === 'string' && last) last.durationMs = value;
       append.apply(this, args);
     },
   });
@@ -218,7 +225,7 @@ export function fakeBackend() {
       // The multipart body isn't read here: under jsdom, reading a body that holds a file fails ("Premature close",
       // Vitest's bridge from jsdom's Blob to Node's). The form capture built is read from watchForms() instead.
       const file = sentForms.shift() ?? { name: '', type: '', size: 0, purpose: '' };
-      const { purpose, thumbnail, screen } = file;
+      const { purpose, thumbnail, screen, durationMs } = file;
       state.calls.push({
         method: 'POST',
         path: `/entries/${String(params.id)}/media`,
@@ -228,6 +235,7 @@ export function fakeBackend() {
           type: file.type,
           ...(thumbnail ? { thumbnail } : {}),
           ...(screen ? { screen } : {}),
+          ...(durationMs !== undefined ? { durationMs } : {}),
         },
       });
       uploads++;
@@ -253,6 +261,8 @@ export function fakeBackend() {
         screenUrl: screen
           ? `http://localhost:8333/memoirist/new-${mediaCount}-screen.jpg?X-Amz-Signature=test`
           : null,
+        // As the server stores it (task 4.26): the length sent, or null.
+        durationMs: durationMs === undefined ? null : Number(durationMs),
       };
       state.entries.set(found.id, { ...found, media: [...found.media, media] });
       return HttpResponse.json(media, { status: 201 });

@@ -22,6 +22,13 @@ final class UploadRules {
     static final int MAX_ITEMS_PER_ENTRY = 20;
 
     /**
+     * The longest voice-note length the server stores, in milliseconds: a day (task 4.26). The app's recorder stops at
+     * 20 minutes; the limit only keeps nonsense (a negative or absurd number) out of the column, without tying the API
+     * to one client's recorder.
+     */
+    static final int MAX_DURATION_MS = 24 * 60 * 60 * 1000;
+
+    /**
      * The D-17 allow-list, and the extension each type is stored under. The extension comes from this table, never from
      * the client's file name, so a name like {@code ../../x.jpg} can't reach the object key.
      */

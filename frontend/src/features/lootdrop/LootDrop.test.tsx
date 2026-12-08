@@ -324,6 +324,7 @@ const openedRow = (
   photoCount: 0,
   voiceNoteCount: 0,
   firstMediaKind: null,
+  thumbnailUrl: null,
   tags: [],
   createdAt: '2025-10-27T09:00:00Z',
   unlockDate: '2026-11-23T22:00:00Z',

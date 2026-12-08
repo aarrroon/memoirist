@@ -558,7 +558,7 @@ The overnight UX run on 2026-12-02 walked the whole Phase 1 app with five review
     - `audit.mjs` on `/entries`, `/eras`, an Era, a week, `/settings` and an offline screen at both widths, in light and dark. The Timeline's layout shift is 0.01 or less (was 0.063), the week's Era link is 44 px tall, and the last chip ends 16 px from the edge when scrolled to the end.
     - Reduced motion: the outline swaps at once. A clip of an outline turning into the feed.
 
-- [ ] **4.26 What the server adds: On this day pictures, Era counts and voice-note lengths** (backend)
+- [x] **4.26 What the server adds: On this day pictures, Era counts and voice-note lengths** (backend)
   - **Read:** D-10, D-30, D-32, D-36, D-43, design.md §6, API_CONTRACT (On this day, Eras, Media), DATABASE_SCHEMA (`media`), the `/new-endpoint`, `/new-migration` and `/sync-docs` skills, REVIEW.md #29, #45 and #46, decision 22.
   - **Do:** contract first, in API_CONTRACT and DATABASE_SCHEMA, then the code.
     - **On this day** (BM-04, `/new-endpoint`): each row of `GET /entries/on-this-day` gains the first photo's presigned `thumbnailUrl`, built by `EntryMapper.toSummary` (`@Schema(nullable = true)`, `null` for a voice note or a text-only entry). The row draws it in its 40 px tile, keeping the icon as the fallback; fix the stale comment in `OnThisDay.tsx`.

@@ -196,6 +196,44 @@ describe('Era page', () => {
     ).toEqual(['/eras/era-gra', '/eras/era-jap']);
   });
 
+  // Task 4.26 (UX-19, REVIEW.md #46): the server counts the photos and voice notes of the same entries as the weeks,
+  // leaving out sealed entries and entries in Recently deleted in the query itself (backend EraMediaCountsTest).
+  test('the stats row shows weeks, entries, photos and voice notes, each in the right number', async () => {
+    server.use(
+      http.get('*/api/v1/eras/era-bru', () =>
+        HttpResponse.json(detailOf(brunswick, weeks, { photoCount: 1312, voiceNoteCount: 1 })),
+      ),
+    );
+    renderApp('/eras/era-bru');
+    await screen.findByRole('heading', { level: 1, name: 'The Brunswick Years' });
+
+    const figures = screen.getByText('25').parentElement!.parentElement!;
+    expect(Array.from(figures.children).map((stat) => stat.textContent)).toEqual([
+      '25weeks',
+      '49entries',
+      '1,312photos',
+      '1voice note',
+    ]);
+  });
+
+  test('a kind the Era has none of is left out of the stats, as on a week’s page', async () => {
+    server.use(
+      http.get('*/api/v1/eras/era-bru', () =>
+        HttpResponse.json(detailOf(brunswick, weeks, { photoCount: 1, voiceNoteCount: 0 })),
+      ),
+    );
+    renderApp('/eras/era-bru');
+    await screen.findByRole('heading', { level: 1, name: 'The Brunswick Years' });
+
+    const figures = screen.getByText('25').parentElement!.parentElement!;
+    expect(Array.from(figures.children).map((stat) => stat.textContent)).toEqual([
+      '25weeks',
+      '49entries',
+      '1photo',
+    ]);
+    expect(screen.queryByText(/voice note/)).not.toBeInTheDocument();
+  });
+
   test('an Era with no week to show says so instead of listing empty weeks', async () => {
     server.use(http.get('*/api/v1/eras/era-gra', () => HttpResponse.json(detailOf(grampians, []))));
     renderApp('/eras/era-gra');

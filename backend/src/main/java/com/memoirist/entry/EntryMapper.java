@@ -3,10 +3,13 @@ package com.memoirist.entry;
 import com.memoirist.entry.dto.EntryResponse;
 import com.memoirist.entry.dto.EntrySummaryResponse;
 import com.memoirist.entry.dto.EntryTagResponse;
+import com.memoirist.media.Media;
+import com.memoirist.media.MediaKind;
 import com.memoirist.media.MediaMapper;
 import com.memoirist.media.MediaSummary;
 import com.memoirist.tag.Tag;
 import java.time.Instant;
+import java.util.Comparator;
 import java.util.List;
 import java.util.UUID;
 import org.springframework.stereotype.Component;
@@ -14,7 +17,8 @@ import org.springframework.stereotype.Component;
 /**
  * <b>The only place an {@link Entry} becomes a response.</b> Create, read, update, seal, the feed (3.7), week detail,
  * share links (Phase 2) and group views (Phase 3) all call {@link #toResponse}, and every list row (the all-entries
- * timeline, the Opened strip, Recently deleted and On this day) calls {@link #toSummary}, so the rule that
+ * timeline, the Opened strip and Recently deleted) calls {@link #toSummary}, or for On this day, whose rows show a
+ * picture, {@link #toSummaryWithThumbnail} (task 4.26), so the rule that
  * keeps a sealed Loot Drop secret (D-10, non-negotiable 4) is written once. {@code EntryMapperIsTheOnlyPathTest} fails
  * if another source file builds an {@link EntryResponse} or an {@link EntrySummaryResponse}.
  *
@@ -84,10 +88,19 @@ public class EntryMapper {
      * little slower.
      */
     public EntrySummaryResponse toSummary(Entry entry, Instant now) {
-        return EntrySeal.isSealed(entry, now) ? sealedSummary(entry) : openSummary(entry);
+        return EntrySeal.isSealed(entry, now) ? sealedSummary(entry) : openSummary(entry, false);
     }
 
-    private EntrySummaryResponse openSummary(Entry entry) {
+    /**
+     * The same row with a picture: On this day's 40 px tile shows the entry's first picture (task 4.26, REVIEW.md #29).
+     * The seal decides first, exactly as in {@link #toSummary}, so a sealed entry gets no URL however it got here (On
+     * this day never lists one, D-32). The other lists stay as they were, signing nothing: none of them draws a picture.
+     */
+    public EntrySummaryResponse toSummaryWithThumbnail(Entry entry, Instant now) {
+        return EntrySeal.isSealed(entry, now) ? sealedSummary(entry) : openSummary(entry, true);
+    }
+
+    private EntrySummaryResponse openSummary(Entry entry, boolean withThumbnail) {
         MediaSummary media = MediaSummary.of(entry.getMedia());
         return new EntrySummaryResponse(
                 entry.getId(),
@@ -98,6 +111,7 @@ public class EntryMapper {
                 media.photoCount(),
                 media.voiceNoteCount(),
                 media.firstKind(),
+                withThumbnail ? firstPictureUrl(entry) : null,
                 tagsOf(entry),
                 entry.getCreatedAt(),
                 entry.getUnlockDate(),
@@ -117,12 +131,26 @@ public class EntryMapper {
                 null, // photoCount
                 null, // voiceNoteCount
                 null, // firstMediaKind
+                null, // thumbnailUrl
                 List.of(), // tags
                 entry.getCreatedAt(),
                 entry.getUnlockDate(),
                 true,
                 entry.isDateUnknown(),
                 entry.getDeletedAt());
+    }
+
+    /**
+     * The first picture's small URL, or {@code null} when the entry has no picture (only voice notes, or nothing). A
+     * diary page is a picture too, as in the row's {@code photoCount}. "First" is the lowest {@code displayOrder}, as
+     * in {@link MediaSummary}, not the head of a list whose order a query decided.
+     */
+    private String firstPictureUrl(Entry entry) {
+        return entry.getMedia().stream()
+                .filter(item -> MediaKind.of(item) != MediaKind.VOICE_NOTE)
+                .min(Comparator.comparingInt(Media::getDisplayOrder))
+                .map(mediaMapper::thumbnailUrl)
+                .orElse(null);
     }
 
     /** The entry's tags in the order of {@code GET /tags}, so a client sees the same sequence everywhere. */

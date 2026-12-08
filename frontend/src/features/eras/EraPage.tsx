@@ -83,12 +83,24 @@ function EraView({ era }: { era: EraDetail }) {
           {era.description && <p className="text-body whitespace-pre-line">{era.description}</p>}
           {/* Its soundtrack (DESIGN.md §4 Title band, D-35, task 4.15), in the band's own ink. */}
           {era.soundtrack && <SoundtrackPlayer uri={era.soundtrack} onBand />}
+          {/* Weeks, entries, photos and voice notes (DESIGN.md §4 Title band; task 4.26, REVIEW.md #46). The server
+              counts the photos and voice notes of the same entries as the weeks, without sealed or deleted ones
+              (D-10, D-30). As on a week's page, a kind the Era has none of is left out rather than shown as 0. */}
           <div className="flex divide-x divide-on-band-2">
             <Stat
               figure={era.weeklyLogs.length}
               label={era.weeklyLogs.length === 1 ? 'week' : 'weeks'}
             />
             <Stat figure={entries} label={entries === 1 ? 'entry' : 'entries'} />
+            {era.photoCount > 0 && (
+              <Stat figure={era.photoCount} label={era.photoCount === 1 ? 'photo' : 'photos'} />
+            )}
+            {era.voiceNoteCount > 0 && (
+              <Stat
+                figure={era.voiceNoteCount}
+                label={era.voiceNoteCount === 1 ? 'voice note' : 'voice notes'}
+              />
+            )}
           </div>
         </div>
       </div>
@@ -160,6 +172,8 @@ function WeekRow({ week }: { week: EraWeek }) {
     >
       <span className="min-w-0">{name}</span>
       <span aria-hidden className="h-0 min-w-4 flex-1 border-b-2 border-dotted border-control" />
+      {/* A space between the name and the count, so the visible words read "16–22 November 1 entry", as the label
+          says them (axe's label-content-name-mismatch, WCAG 2.5.3; task 4.26, as SealedCard in task 4.20). */}{' '}
       <span className="shrink-0 text-small text-ink-2">{count}</span>
     </Link>
   );

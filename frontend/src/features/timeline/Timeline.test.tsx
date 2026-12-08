@@ -197,6 +197,7 @@ function row(id: string, entryDate: string, title: string) {
     photoCount: 0,
     voiceNoteCount: 0,
     firstMediaKind: null,
+    thumbnailUrl: null,
     tags: [],
     createdAt: `${entryDate}T00:00:00Z`,
     unlockDate: null,

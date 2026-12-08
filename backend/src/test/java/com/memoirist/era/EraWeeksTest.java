@@ -446,8 +446,8 @@ class EraWeeksTest {
                     .as("8 weeks and 56 entries cost as many queries as 1 week and 1 entry")
                     .hasSize(smallSelects);
         }
-        // The Era, its weeks, and the grouped count.
-        assertThat(smallSelects).isEqualTo(3);
+        // The Era, its weeks, the grouped count, and the photo and voice-note count (task 4.26).
+        assertThat(smallSelects).isEqualTo(4);
     }
 
     // A week's Eras (the week endpoints arrive in task 3.7; WeekEras is what they will call)

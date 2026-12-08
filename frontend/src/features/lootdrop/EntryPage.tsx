@@ -17,7 +17,7 @@ import { Button } from '../../components/ui/button';
 import { VoiceNote } from '../../components/VoiceNote';
 import { displayTitle, entryDisplayTitle } from '../../lib/displayTitle';
 import { fromOnThisDay, readEntryLinkState } from '../../lib/entryLinks';
-import { isPicture } from '../../lib/media';
+import { isPicture, storedSeconds } from '../../lib/media';
 import { hasText } from '../../lib/tiptap';
 import {
   formatDay,
@@ -192,6 +192,7 @@ function OpenEntry({ entry, zone, now }: { entry: Entry; zone: string; now: Date
         <VoiceNote
           key={note.id}
           src={note.fileUrl}
+          seconds={storedSeconds(note)}
           name={notes.length > 1 ? `voice note ${index + 1} of ${notes.length}` : 'voice note'}
         />
       ))}

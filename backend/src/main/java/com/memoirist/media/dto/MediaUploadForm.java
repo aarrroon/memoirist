@@ -19,6 +19,8 @@ import io.swagger.v3.oas.annotations.media.Schema;
  * @param screen the photo's 1600 px copy (D-43), as for {@code thumbnail}
  * @param displayOrder where to put it, 0 for first; left out, it goes last
  * @param purpose {@code PHOTO} (the default) or {@code PAGE_SCAN}, a photo of a paper diary page, which must be an image
+ * @param durationMs a voice note's length in milliseconds, as the recorder measured it (task 4.26): 1 to 86,400,000,
+ *     sent only with a voice note; left out, the note has no stored length
  */
 @Schema(name = "MediaUploadForm")
 public record MediaUploadForm(
@@ -38,4 +40,7 @@ public record MediaUploadForm(
                 allowableValues = {"PHOTO", "PAGE_SCAN"},
                 defaultValue = "PHOTO",
                 requiredMode = Schema.RequiredMode.NOT_REQUIRED)
-        String purpose) {}
+        String purpose,
+
+        @Schema(minimum = "1", maximum = "86400000", requiredMode = Schema.RequiredMode.NOT_REQUIRED)
+        Integer durationMs) {}

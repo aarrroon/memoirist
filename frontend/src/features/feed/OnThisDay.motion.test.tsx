@@ -55,6 +55,7 @@ const rows: EntrySummary[] = [
     photoCount: 0,
     voiceNoteCount: 0,
     firstMediaKind: null,
+    thumbnailUrl: null,
     tags: [],
     createdAt: '2025-11-24T00:00:00Z',
     unlockDate: null,

@@ -38,8 +38,13 @@ export function eraWeek(
   return { id, title: null, startDate, endDate, isClosed: false, entryCount };
 }
 
-export function detailOf(era: Era, weeklyLogs: EraWeek[]): EraDetail {
-  return { ...era, weeklyLogs };
+/** An Era as GET /eras/{id} sends it. `media` is its photo and voice-note counts (task 4.26), none by default. */
+export function detailOf(
+  era: Era,
+  weeklyLogs: EraWeek[],
+  media: { photoCount: number; voiceNoteCount: number } = { photoCount: 0, voiceNoteCount: 0 },
+): EraDetail {
+  return { ...era, weeklyLogs, ...media };
 }
 
 /** Latest start first, as GET /eras sends them. Grampians and Japan sit inside Brunswick. */

@@ -224,6 +224,7 @@ class EntryListTest extends EntryListApiTest {
                         "photoCount",
                         "voiceNoteCount",
                         "firstMediaKind",
+                        "thumbnailUrl",
                         "tags",
                         "createdAt",
                         "unlockDate",

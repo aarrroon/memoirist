@@ -5,6 +5,7 @@ import com.memoirist.common.CreateResult;
 import com.memoirist.common.NotFoundException;
 import com.memoirist.common.ValidationFailedException;
 import com.memoirist.entry.EntryCountByWeek;
+import com.memoirist.entry.EntryMediaCounts;
 import com.memoirist.entry.EntryRepository;
 import com.memoirist.entry.EntrySeal;
 import com.memoirist.era.dto.EraCreateRequest;
@@ -126,8 +127,9 @@ public class EraService {
 
     /**
      * One Era with the weeks its dates overlap, newest first, each with the number of its entries that fall inside
-     * the Era's dates (D-22). Three small queries, whatever the number of weeks or entries: the weeks, a grouped
-     * count that leaves out sealed entries (D-10) and entries in Recently deleted (D-30), and the cover.
+     * the Era's dates (D-22), and the photos and voice notes of those entries (task 4.26). Four small queries,
+     * whatever the number of weeks or entries: the weeks, a grouped count that leaves out sealed entries (D-10) and
+     * entries in Recently deleted (D-30), the media count with the same rules, and the cover.
      *
      * <p>A week with no entry to show is left out, as the feed leaves it out (D-22, decided 2026-11-24, task 4.9):
      * every entry it has is outside the Era's dates, sealed or in Recently deleted. The count already leaves those
@@ -145,7 +147,10 @@ public class EraService {
         List<WeeklyLog> held = weeks.findOverlapping(userId, era.getStartDate(), era.getEndDate()).stream()
                 .filter(week -> counts.getOrDefault(week.getId(), 0L) > 0)
                 .toList();
-        return EraMapper.toDetail(era, covers.of(era, userId, now), held, counts);
+        // The stats row's photos and voice notes (task 4.26): one more grouped count over the same entries, with the
+        // seal in the query, so the four figures always describe the same entries.
+        EntryMediaCounts media = entries.countOpenMediaInDates(userId, era.getStartDate(), era.getEndDate(), now);
+        return EraMapper.toDetail(era, covers.of(era, userId, now), held, counts, media);
     }
 
     /**

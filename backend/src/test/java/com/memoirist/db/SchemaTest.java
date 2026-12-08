@@ -37,13 +37,14 @@ class SchemaTest {
                         "V1__core_schema.sql",
                         "V2__media_dimensions.sql",
                         "V3__media_copies.sql",
+                        "V4__media_duration.sql",
                         "R__seed_dev_user.sql");
         assertThat(jdbc.sql("SELECT count(*) FROM flyway_schema_history WHERE NOT success")
                         .query(Long.class)
                         .single())
                 .isZero();
 
-        assertThat(flyway.info().current().getVersion().getVersion()).isEqualTo("3");
+        assertThat(flyway.info().current().getVersion().getVersion()).isEqualTo("4");
         assertThat(flyway.info().pending()).isEmpty();
     }
 
@@ -113,6 +114,7 @@ class SchemaTest {
             media,         uploaded_at,       timestamp with time zone,    NO,
             media,         width,             integer,                     YES,
             media,         height,            integer,                     YES,
+            media,         duration_ms,       integer,                     YES,
             entry_tags,    source,            character varying,           NO,       10
             """)
     void columnHasTheTypeTheSchemaDocSays(String table, String column, String type, String nullable, Integer length) {

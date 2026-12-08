@@ -59,13 +59,16 @@ export async function deleteEntry(id: string): Promise<void> {
 /**
  * POST /entries/{id}/media as multipart. No `displayOrder`: the server appends, and capture puts the final order
  * with reorderMedia afterwards (API_CONTRACT §Media). A diary page goes up as PAGE_SCAN (D-20). A photo's smaller
- * copies (D-43, task 4.18) travel in the same request as the parts `thumbnail` and `screen`, each only when made.
+ * copies (D-43, task 4.18) travel in the same request as the parts `thumbnail` and `screen`, each only when made. A
+ * voice note recorded here brings its length in whole milliseconds as `durationMs` (task 4.26); the server refuses
+ * one on a picture, so it is sent only when given.
  */
 export async function uploadMedia(
   entryId: string,
   file: Blob,
   purpose: MediaPurpose,
   copies: PhotoCopies = {},
+  durationMs?: number,
 ): Promise<Media> {
   return unwrap(
     await api.POST('/api/v1/entries/{entryId}/media', {
@@ -80,6 +83,7 @@ export async function uploadMedia(
         if (copies.thumbnail) form.append('thumbnail', copies.thumbnail, copies.thumbnail.name);
         if (copies.screen) form.append('screen', copies.screen, copies.screen.name);
         form.append('purpose', purpose);
+        if (durationMs !== undefined) form.append('durationMs', String(durationMs));
         return form;
       },
     }),

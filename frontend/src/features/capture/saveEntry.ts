@@ -96,6 +96,21 @@ export function picturesFirst(items: TrayItem[]): TrayItem[] {
   ];
 }
 
+/** The longest length the server stores: a day in milliseconds (API_CONTRACT §Media, task 4.26). */
+const MAX_DURATION_MS = 24 * 60 * 60 * 1000;
+
+/**
+ * A voice note's length as the upload sends it (task 4.26): whole milliseconds, at least 1, at most a day, or
+ * undefined for a picture, a note with no measured length, or a measure that isn't a finite number. The server
+ * refuses a length on a picture or outside its range, and one bad length must not fail the whole note.
+ */
+export function recordedMs(item: Pick<TrayItem, 'mediaType' | 'seconds'>): number | undefined {
+  if (isImageType(item.mediaType) || item.seconds === undefined || !Number.isFinite(item.seconds)) {
+    return undefined;
+  }
+  return Math.min(MAX_DURATION_MS, Math.max(1, Math.round(item.seconds * 1000)));
+}
+
 // A retry shrinks a photo only once: the copy is kept with the picked file, for the purpose it was shrunk for.
 const shrunk = new WeakMap<File, { purpose: MediaPurpose; file: File }>();
 
@@ -199,7 +214,14 @@ export async function saveEntry(input: SaveInput, onItem: ItemUpdate): Promise<S
         continue;
       }
       // The thumbnail and the screen copy are made from the file as it is sent, and go up with it (D-43).
-      const media = await uploadMedia(entry.id, file, item.purpose, await preparedCopies(file));
+      // A voice note brings the length its recorder measured, so its row can say "0:05" at once (task 4.26).
+      const media = await uploadMedia(
+        entry.id,
+        file,
+        item.purpose,
+        await preparedCopies(file),
+        recordedMs(item),
+      );
       onItem(item.key, { status: 'uploaded', mediaId: media.id, error: null });
       order.push(media.id);
     } catch (error) {

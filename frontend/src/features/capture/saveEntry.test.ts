@@ -285,6 +285,35 @@ describe('saveEntry with smaller copies', () => {
     expect(decode).not.toHaveBeenCalled();
   });
 
+  // Task 4.26 (FT-12): the recorder's measure goes up with the note, so its row says "0:05" without fetching the file.
+  test('a voice note sends its recorded length in whole milliseconds; a photo sends none', async () => {
+    const voice: TrayItem = {
+      ...photo('v'),
+      file: new File([new Uint8Array(100)], 'v.webm', { type: 'audio/webm' }),
+      mediaType: 'audio/webm',
+      seconds: 5.2004,
+    };
+    await saveEntry(input({ items: [photo('p'), voice] }), noop);
+    const uploads = backend.state.calls.filter((c) => c.path.endsWith('/media'));
+    expect(uploads[0]?.body).not.toHaveProperty('durationMs');
+    expect(uploads[1]?.body).toMatchObject({ durationMs: '5200' });
+    expect(backend.state.entries.get('client-1')?.media.map((m) => m.durationMs)).toEqual([
+      null,
+      5200,
+    ]);
+  });
+
+  test('a voice note whose length was never measured goes up without one', async () => {
+    const voice: TrayItem = {
+      ...photo('v'),
+      file: new File([new Uint8Array(100)], 'v.webm', { type: 'audio/webm' }),
+      mediaType: 'audio/webm',
+      seconds: Number.POSITIVE_INFINITY,
+    };
+    await saveEntry(input({ items: [voice] }), noop);
+    expect(backend.state.calls[1]?.body).not.toHaveProperty('durationMs');
+  });
+
   test('a retry after a failed upload makes the copies only once', async () => {
     const decode = decodesTo(2560, 1920);
     const item = photo('again');

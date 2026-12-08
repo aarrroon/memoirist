@@ -17,6 +17,10 @@ vi.mock('browser-image-compression', () => ({ default: (file: File) => Promise.r
 
 const NOW = new Date('2026-11-24T12:47:00Z');
 
+// The length the recorder measured, sent in whole milliseconds (task 4.26). Real time passes in these tests, so any
+// positive count will do. Typed unknown: an asymmetric matcher is `any` to TypeScript.
+const WHOLE_MS: unknown = expect.stringMatching(/^[1-9]\d*$/);
+
 let backend: ReturnType<typeof fakeBackend>;
 let supported: string[];
 let getUserMedia: ReturnType<typeof vi.fn>;
@@ -113,6 +117,7 @@ describe('recording a voice note', { timeout: 15_000 }, () => {
       purpose: 'PHOTO',
       name: 'voice-note.webm',
       type: 'audio/webm;codecs=opus',
+      durationMs: WHOLE_MS,
     });
     // The new entry is in the feed with its voice note row, and its display title says what it is (D-24).
     const thisWeek = await screen.findByRole('region', { name: 'This week · 2 entries' });
@@ -133,7 +138,12 @@ describe('recording a voice note', { timeout: 15_000 }, () => {
     expect(stopped).toEqual(['track']);
     const uploads = backend.state.calls.filter((c) => c.path.endsWith('/media'));
     expect(uploads.map((c) => c.body)).toEqual([
-      { purpose: 'PHOTO', name: 'voice-note.webm', type: 'audio/webm;codecs=opus' },
+      {
+        purpose: 'PHOTO',
+        name: 'voice-note.webm',
+        type: 'audio/webm;codecs=opus',
+        durationMs: WHOLE_MS,
+      },
     ]);
     const thisWeek = await screen.findByRole('region', { name: 'This week · 2 entries' });
     expect(within(thisWeek).getByRole('button', { name: 'Play voice note' })).toBeVisible();
