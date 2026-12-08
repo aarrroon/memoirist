@@ -551,8 +551,10 @@ The overnight UX run on 2026-12-02 walked the whole Phase 1 app with five review
     - **Eras:** an Era's dates stay together, and so does its length (UX-17).
     - **Week:** the "In New job" line is a 44 px row (UX-18).
     - **Accessibility:** a Playwright spec runs 4.20's axe helper on `/entries`, `/eras`, an Era, a week, `/settings` and the offline screen (decision 44).
+    - **The first letter stays gone** (your answer, 2026-12-08): the letter-to-future-you card (4.22) also hides when the journal already holds a sealed or opened Loot Drop, so anyone who wrote a letter before 4.22 never sees it again. Check it with data the feed already has (the sealed cards and the Opened row), or the smallest query that never counts or shows a sealed entry's content (D-10); in `lib/firstLetter.ts`.
   - **Done when:**
     - The axe helper passes on every screen listed above at both widths.
+    - Component tests: the letter card is hidden when the feed holds a sealed Loot Drop, hidden when the Opened row holds one, and shown in a journal with neither (until written or skipped).
     - Component tests: one *Try again* recovers the Timeline when both its queries failed; the fade shows only after the outline; the Timeline's foot row waits for the list.
     - Component tests: no Recently deleted row on the Timeline at laptop width; on a phone, the row is last and shows only after the last page.
     - `audit.mjs` on `/entries`, `/eras`, an Era, a week, `/settings` and an offline screen at both widths, in light and dark. The Timeline's layout shift is 0.01 or less (was 0.063), the week's Era link is 44 px tall, and the last chip ends 16 px from the edge when scrolled to the end.
