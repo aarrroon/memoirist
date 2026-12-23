@@ -339,6 +339,8 @@ Left out: #17, #18, #21, #35 and #36 (decisions 24 to 27), Ctrl+Enter (28), thre
 
 **To change it:** "Keep preparing at Save, but in the worker".
 
+**Changed by decision 44 (task 4.24):** the worker part was replaced: our own module worker, called through comlink, runs the whole preparation (shrink and copies), so the library's worker and `libURL` aren't used, and comlink is a new library. The main-thread fallback that yields between photos stays. See decision 88.
+
 ---
 
 ### 19. A toast with an action stays 10 seconds
@@ -1435,3 +1437,194 @@ Decisions 59 to 63 come from your own feedback on 2026-12-04, after using the ap
 - Outside the task's own list.
 
 **To change it:** remove `isolate` in `frontend/src/features/feed/FeedEntry.tsx`.
+
+---
+
+### 88. (task 4.24) Run photo preparation in our own worker, through comlink
+**The question:** how should photo preparation run off the main thread?
+
+**What was chosen:** our own module worker (`prepare.worker.ts`), called through comlink's `wrap` and `expose` (decision 44), not browser-image-compression's own worker with `libURL` (decision 18's first plan). Our worker runs the whole preparation, the shrink and the copies (D-43), and Vite bundles it from the app's own origin. The library already compresses directly when it finds itself in a worker.
+
+**Pros**
+- The shrink and the copies both run off the page.
+- Vite bundles the worker from our origin (design.md §6).
+- A typed API.
+
+**Cons**
+- A worker file of 58 kB.
+- comlink is a new dependency (Apache-2.0).
+
+**To change it:** `startWorker()` in `frontend/src/features/capture/prepare.ts`; remove comlink from `package.json`, D-13 and TECH_STACK §3.
+
+---
+
+### 89. (task 4.24) Move a photo's bytes to the worker, never copy them
+**The question:** how do a photo's bytes cross to the worker?
+
+**What was chosen:** as `ArrayBuffer`s in comlink's transfer list, both ways, so they are moved, not copied. The original `File` stays on the page for the fallback, because only a copy of its bytes was sent.
+
+**Pros**
+- No copy of 2 to 12 MB per photo.
+
+**Cons**
+- Each send needs a fresh `arrayBuffer()`.
+- A transferred buffer is detached on the sending side.
+
+**To change it:** the send path in `prepare.ts` and `sentFile.ts`.
+
+---
+
+### 90. (task 4.24) Prepare one photo at a time, in the order picked
+**The question:** how many photos should be prepared at once?
+
+**What was chosen:** one at a time, in pick order. A decoded 12 MP photo is about 48 MB, so a large pick decoded at once could run a phone out of memory, and one worker can't run two in parallel anyway.
+
+**Pros**
+- Keeps phone memory low.
+- The first photo is ready first.
+
+**Cons**
+- Slower on laptops with many cores.
+
+**To change it:** the queue in `prepare.ts`.
+
+---
+
+### 91. (task 4.24) Two uploads at a time, with our own limit
+**The question:** how many uploads should run at once?
+
+**What was chosen:** two, through our own `createLimit` (`lib/limit.ts`), not `p-limit`. The photo dump files two entries at a time, and they share one limit of two uploads.
+
+**Pros**
+- Faster than one at a time, without flooding a phone's connection.
+- No new dependency.
+
+**Cons**
+- Two creates at once rely on D-12's client ids and the week's `ON CONFLICT DO NOTHING`.
+
+**To change it:** `createLimit(2)` in `saveEntry.ts` and `PhotoDump.tsx`.
+
+---
+
+### 92. (task 4.24) Photo dump opens the picker in the same tap
+**The question:** how does *Photo dump* open the file picker in one tap?
+
+**What was chosen:** a hidden file input in the shell (`DumpPickerInput`), clicked inside the Write menu's tap, with `dumpPicks.ts` handing the files to the lazy dump sheet. A browser opens a picker only during a tap, and the sheet loads after the tap is over.
+
+**Pros**
+- One tap (DW-08).
+- Works on Safari, which needs a user gesture.
+
+**Cons**
+- 0.24 kB more in the feed's first JavaScript (198.29 of 200 kB at the build).
+
+**To change it:** `WriteMenu.tsx`, `DumpPickerInput.tsx` and `dumpPicks.ts`.
+
+---
+
+### 93. (task 4.24) Leave a photo out of the dump from its options
+**The question:** how is a wrong photo taken out of the dump's plan?
+
+**What was chosen:** an options popover on each plan thumbnail with *Leave out*, until filing starts. Focus moves to the next photo, else the previous one, else *Choose photos*.
+
+**Pros**
+- A 44 px target.
+- The same pattern as capture's tile options.
+
+**Cons**
+- Two taps instead of a small ×.
+
+**To change it:** `DumpThumbnail` in `PhotoDump.tsx`.
+
+---
+
+### 94. (task 4.24) The words while saving and filing
+**The question:** what does the screen say while photos save?
+
+**What was chosen:** "Saving… n of m photos" (or voice notes, or files) in capture's header; *Waiting*, *Uploading* or *Saved* under each tile, only while saving. The dump says "Preparing n of m photos…", then "m photos", then "Filing n of m photos…".
+
+**Pros**
+- Answers BM-08: progress you can see.
+
+**Cons**
+- More text during a save.
+
+**To change it:** `sendingLine` and `itemState` in `saveEntry.ts`, the dump's status line in `PhotoDump.tsx`, and DESIGN.md §4.
+
+---
+
+### 95. (task 4.24) No *Preparing* label on capture's tiles before Save
+**The question:** should a capture tile say *Preparing* while its photo is in the worker?
+
+**What was chosen:** no. Preparation is invisible until Save catches a photo that isn't ready, which then shows *Waiting*. Most photos are ready long before Save.
+
+**Pros**
+- A calm tray while typing.
+
+**Cons**
+- You can't see that a photo is still being prepared.
+
+**To change it:** `itemState` in `saveEntry.ts` and `MediaTray.tsx`.
+
+---
+
+### 96. (task 4.24) The first-run screen's Photo dump opens the picker too
+**The question:** should the first-run screen's *Photo dump* button also open the picker in its tap?
+
+**What was chosen:** yes, like the Write menu, so the same tap does the same thing everywhere (DW-08).
+
+**Pros**
+- The same behaviour everywhere.
+
+**Cons**
+- `FeedStates.tsx` now depends on `dumpPicks.ts`.
+
+**To change it:** `FeedStates.tsx`.
+
+---
+
+### 97. (task 4.24) Focus after *Keep editing* goes back to the control that asked
+**The question:** where does focus go after Escape on the dump's "Leave these photos out?" question, then *Keep editing*?
+
+**What was chosen:** back to the control that had focus when Escape asked (`askedFrom` in `CaptureView.tsx`). The keyboard walk found Radix returning it to `<body>` when the question came from a plan photo's options button (decision 15).
+
+**Pros**
+- Focus is never lost.
+
+**Cons**
+- None found.
+
+**To change it:** `CaptureView.tsx`.
+
+---
+
+### 98. (task 4.24) The long tasks after Save: fixed in this task after the review
+**The question:** fix the remaining long tasks after Save (the feed drawing again after the save's refetches) in this task?
+
+**What was chosen:** the build said no and recorded the Done-when item as not met, to keep the change to capture and the dump and avoid an unmeasured change to the feed. The spec review made that a blocker, so the review fix did it in this task: `keepSignedUrls` as the feed's `structuralSharing`, memoised `FeedEntry` and `WeekSection`, deferred weeks (`useShownWeeks`, drawn at once on a seal or a removal), the landing's layout reads a frame later, and a few smaller moves. The longest task after Save or *File them* went from 233 to 378 ms to 73 to 177 ms at 4x CPU.
+
+**Pros**
+- The Done-when item is met.
+- The feed draws only the entries that changed after any refetch, not only after a save.
+
+**Cons**
+- More code in the feed's first chunk (198.99 of 200 kB after the fix).
+- Two exceptions to the deferred draw to keep in mind (a seal, D-10; a removal, decision 15).
+
+**To change it:** `src/api/signedUrls.ts`, `useShownWeeks` in `FeedPage.tsx`, and the `memo` on `FeedEntry` and `WeekSection`.
+
+---
+
+### 99. (task 4.24) The swipe starts Embla late only on the feed
+**The question:** the review fix hands the swipe's node to Embla in `startTransition`, so Embla starts after the first paint. On the entry view opened at a later photo, that painted the first, unloaded slide for two frames before the jump (measured at 4x CPU). Keep the late start everywhere?
+
+**What was chosen:** no. The swipe hands its node over at once when it opens at a later photo (only the entry view does), and in a transition otherwise (the feed, always at photo 1, where the late start keeps Embla's layout read out of the save's commit). Measured afterwards: no frame at photo 1 in three runs.
+
+**Pros**
+- The entry view opens straight at the tapped photo, as in task 4.22.
+- The feed keeps the shorter task after Save.
+
+**Cons**
+- Two paths for one hand-over.
+
+**To change it:** `setViewport` in `frontend/src/components/Swipe.tsx`.

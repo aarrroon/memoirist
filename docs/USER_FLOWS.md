@@ -98,7 +98,7 @@ flowchart TD
 3. They optionally write a caption and change the date.
 4. On save, in this order (D-10, TECH_STACK §3):
    1. create the entry (`POST /entries`, client `id`)
-   2. upload each item (`POST /entries/{id}/media`), showing progress per item
+   2. upload each item (`POST /entries/{id}/media`), two at a time, showing progress per item: the header says "Saving… 2 of 5 photos" and each thumbnail *Waiting*, *Uploading* or *Saved*. Photos were shrunk and given their copies when they were picked, off the page's thread, so Save only uploads (task 4.24, D-43)
    3. set the final order (`PUT /entries/{id}/media/order`)
 5. The entry appears in the feed with its carousel in the chosen order.
 
@@ -425,9 +425,9 @@ flowchart TD
 **Starts from:** a *photo dump* action next to *new entry*.
 
 **Happy path**
-1. The user picks many photos at once.
-2. The app reads each photo's own date before shrinking it, and shows the photos grouped by day: "12 Oct · 14 photos", "13 Oct · 25 photos".
-3. They choose *file them*. The app creates one backdated entry per day with no caption (`POST /entries` with `entryDate` and a client `id`), then uploads each day's photos (`POST /entries/{id}/media`), showing progress.
+1. The user picks many photos at once. The tap on *Photo dump* opens the photo picker and the sheet together; *Choose photos* stays in the sheet for when nothing was picked (task 4.24).
+2. The app reads each photo's own date before shrinking it, and shows the photos grouped by day: "12 Oct · 14 photos", "13 Oct · 25 photos". While the plan shows, the photos are prepared (shrunk, with their copies) and the count says so: "Preparing 3 of 6 photos…". A wrong pick can be taken out with its thumbnail's *Leave out*.
+3. They choose *file them*. The app creates one backdated entry per day with no caption (`POST /entries` with `entryDate` and a client `id`), two entries at a time, then uploads each day's photos (`POST /entries/{id}/media`), two at a time across the dump, with the count moving as each is filed.
 4. The entries appear in their weeks, ready to caption later. A toast names the weeks they landed in, with *go there* (D-23): "Filed 3 entries across 2 weeks, starting 10–16 June 2019", naming the year when it isn't this year (task 4.23).
 
 **Edge cases**
@@ -436,6 +436,8 @@ flowchart TD
 | More than 20 photos on one day | That day becomes two or more entries of up to 20 (D-17) | — |
 | A photo has no date | It goes into one entry dated today, with a *date unknown, fix it* badge until the user changes the date (F-05, D-34) | `POST /entries` with `dateUnknown: true`; a `PUT` with a new `entryDate` clears it |
 | An upload fails | That photo waits in a retry list; retrying reuses the entry's `id`, so nothing is duplicated (D-12) | `POST /entries` replay → `200` |
+| A photo was picked by mistake | Its thumbnail's options button offers *Leave out*, until filing starts; focus moves to the next photo (task 4.24) | — |
+| The picker is cancelled | The sheet stays open with *Choose photos* | — |
 | HEIC, video or another unsupported file | That file is marked *not supported*; the rest carry on (D-17) | `415` |
 | A day falls inside an Era | Its entry is in that Era automatically (D-22) | — |
 

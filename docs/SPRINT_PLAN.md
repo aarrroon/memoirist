@@ -523,7 +523,7 @@ The overnight UX run on 2026-12-02 walked the whole Phase 1 app with five review
     - Reduced motion: a deleted entry is removed at once. Clips of a delete with Undo, and of a restore.
     - `audit.mjs` on `/`, `/eras`, a week, `/recently-deleted`, `/templates` and a sealed Loot Drop page at both widths, in light and dark. The budget passes.
 
-- [ ] **4.24 Photos: ready while you type, and a quicker photo dump**
+- [x] **4.24 Photos: ready while you type, and a quicker photo dump**
   - **Read:** D-12, D-17, D-34, D-43, design.md §6, `lib/files.ts`, `saveEntry.ts` and `PhotoDump.tsx`, comlink's `wrap`, `expose` and `transfer` and Vite's module workers (context7), browser-image-compression in a worker (OffscreenCanvas), REVIEW.md #4 and #22, decisions 18 and 44.
   - **Do:**
     - **Prepared when picked** (DW-05): shrink each photo and make its copies as soon as it joins capture's tray, keep the result on the tray item, and redo it only if it is marked as a diary page. Save then only uploads.

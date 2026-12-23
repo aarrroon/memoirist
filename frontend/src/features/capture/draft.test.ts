@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, test } from 'vitest';
-import { clearDraft, readDraft, writeDraft, type Draft } from './draft';
+import { clearDraft, readDraft, storedDraftClientId, writeDraft, type Draft } from './draft';
 
 // The draft in local storage (D-23): it comes back after a reload, and anything that isn't a draft is ignored.
 
@@ -59,5 +59,15 @@ describe('the capture draft', () => {
       JSON.stringify({ ...draft, userId: 'someone-else' }),
     );
     expect(readDraft()).toEqual(draft);
+  });
+
+  test('gives just the stored client id to a save, or null when there is none to read (task 4.24 review)', () => {
+    expect(storedDraftClientId()).toBeNull();
+    writeDraft(draft);
+    expect(storedDraftClientId()).toBe(draft.clientId);
+    localStorage.setItem('memoirist.capture-draft', '{not json');
+    expect(storedDraftClientId()).toBeNull();
+    localStorage.setItem('memoirist.capture-draft', JSON.stringify({ clientId: 42 }));
+    expect(storedDraftClientId()).toBeNull();
   });
 });

@@ -80,6 +80,26 @@ export function readDraft(): Draft | null {
   }
 }
 
+/**
+ * Only the stored draft's client id, without checking the rest (task 4.24 review): a save asks just whose draft is
+ * stored before clearing it, and the full check (zod's first parse) cost 70 ms at 4x CPU in the save's long task. The
+ * id is only compared, never used, so an unchecked value can do no harm.
+ */
+export function storedDraftClientId(): string | null {
+  try {
+    const raw = localStorage.getItem(STORAGE_KEY);
+    if (raw === null) return null;
+    const parsed: unknown = JSON.parse(raw);
+    const clientId =
+      typeof parsed === 'object' && parsed !== null && 'clientId' in parsed
+        ? parsed.clientId
+        : null;
+    return typeof clientId === 'string' ? clientId : null;
+  } catch {
+    return null;
+  }
+}
+
 export function writeDraft(draft: Draft): void {
   try {
     localStorage.setItem(STORAGE_KEY, JSON.stringify(draft));

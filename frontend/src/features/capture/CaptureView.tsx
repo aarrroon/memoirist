@@ -104,6 +104,9 @@ export default function CaptureView({
   // so Radix's own return (to the control that asked) stands.
   const focusWriting = useRef<(() => void) | null>(null);
   const discarding = useRef(false);
+  // Task 4.24's keyboard walk: Escape on the dump asks from whatever had focus (a photo's options button), and
+  // Radix's own return then left focus on <body>. Keep editing goes back to that control instead.
+  const askedFrom = useRef<HTMLElement | null>(null);
 
   // The photo dump keeps no draft (task 4.13: picked files can't go into local storage), so closing it must leave a
   // New entry draft alone.
@@ -117,6 +120,8 @@ export default function CaptureView({
   const requestClose = (dirty: boolean) => {
     if (dirty) {
       discarding.current = false;
+      askedFrom.current =
+        document.activeElement instanceof HTMLElement ? document.activeElement : null;
       setAsking(true);
     } else {
       // Nothing worth keeping: an empty draft shouldn't come back next time.
@@ -192,8 +197,20 @@ export default function CaptureView({
   // focus left inside it would fall to <body> for the 200 ms of its exit. A save's entry takes focus after the exit.
   const content = useRef<HTMLDivElement>(null);
   const question = useRef<HTMLDivElement>(null);
+  // Task 4.24 review (SPRINT_PLAN 4.24 Done when: no long task over 200 ms after Save): moving focus makes the browser
+  // work out the page's styles at once, and in the same task as the close it cost 80 to 130 ms at 4x CPU, inside the
+  // save's longest task. Just after the next paint, those styles are already worked out, so the move costs almost
+  // nothing. Focus waits one frame in the leaving sheet, whose draft has ended. Reopened before then: nothing moves.
   useEffect(() => {
-    if (!open) returnFocus(content.current, question.current);
+    if (open) return;
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const frame = requestAnimationFrame(() => {
+      timer = setTimeout(() => returnFocus(content.current, question.current), 0);
+    });
+    return () => {
+      cancelAnimationFrame(frame);
+      clearTimeout(timer);
+    };
   }, [open]);
 
   const confirm = (
@@ -209,6 +226,9 @@ export default function CaptureView({
           } else if (focusWriting.current) {
             event.preventDefault();
             focusWriting.current();
+          } else if (askedFrom.current?.isConnected) {
+            event.preventDefault();
+            askedFrom.current.focus();
           }
         }}
       >

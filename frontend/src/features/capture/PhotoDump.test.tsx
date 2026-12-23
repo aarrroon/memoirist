@@ -1,4 +1,4 @@
-import { screen, waitFor, within } from '@testing-library/react';
+import { fireEvent, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { http, HttpResponse } from 'msw';
 import { afterEach, beforeAll, beforeEach, describe, expect, test, vi } from 'vitest';
@@ -14,8 +14,49 @@ import { readDraft, writeDraft } from './draft';
 // photos are real JPEG bytes with an EXIF date (test/exif.ts), so the real exifr reads them, as in the browser. Each
 // test names the Done-when item of SPRINT_PLAN 4.13 it proves.
 
-// Shrinking needs a canvas, which jsdom lacks: the file goes up as it was picked.
-vi.mock('browser-image-compression', () => ({ default: (file: File) => Promise.resolve(file) }));
+// Shrinking needs a canvas, which jsdom lacks: the file goes up as it was picked. A test can hold each photo's
+// preparation (task 4.24) to watch the count move one photo at a time.
+const preparing = vi.hoisted(() => ({ held: false, waiting: [] as (() => void)[] }));
+vi.mock('browser-image-compression', () => ({
+  default: (file: File) =>
+    preparing.held
+      ? new Promise<File>((done) => preparing.waiting.push(() => done(file)))
+      : Promise.resolve(file),
+}));
+
+// The real date reader (exifr), which a test can hold, to read one photo's date while another is already prepared.
+const dating = vi.hoisted(() => ({ held: false, waiting: [] as (() => void)[] }));
+vi.mock('../../lib/photoDate', async (importOriginal) => {
+  const real = await importOriginal<typeof import('../../lib/photoDate')>();
+  return {
+    ...real,
+    readPhotoDay: async (...args: Parameters<typeof real.readPhotoDay>) => {
+      if (dating.held) await new Promise<void>((go) => dating.waiting.push(go));
+      return real.readPhotoDay(...args);
+    },
+  };
+});
+
+// Uploads held for a while before they are sent, counting how many are under way at once (task 4.24: two at a time).
+// The fake backend can't answer late itself: under jsdom a multipart request whose answer waits ends in "Premature
+// close".
+const uploading = vi.hoisted(() => ({ wait: 0, now: 0, most: 0 }));
+vi.mock('../../api/entries', async (importOriginal) => {
+  const real = await importOriginal<typeof import('../../api/entries')>();
+  return {
+    ...real,
+    uploadMedia: async (...args: Parameters<typeof real.uploadMedia>) => {
+      uploading.now++;
+      uploading.most = Math.max(uploading.most, uploading.now);
+      try {
+        if (uploading.wait > 0) await new Promise((done) => setTimeout(done, uploading.wait));
+        return await real.uploadMedia(...args);
+      } finally {
+        uploading.now--;
+      }
+    },
+  };
+});
 
 // 23:47 on Tuesday 24 November 2026 in Melbourne, as in capture's tests. Only Date is faked.
 const NOW = new Date('2026-11-24T12:47:00Z');
@@ -31,10 +72,16 @@ beforeEach(() => {
   vi.setSystemTime(NOW);
   backend = fakeBackend();
   server.use(...backend.handlers);
+  Object.assign(uploading, { wait: 0, now: 0, most: 0 });
 });
 
 afterEach(() => {
   vi.useRealTimers();
+  // Let go of anything a test held, so the next test's photos aren't queued behind it (prepare.ts runs one at a time).
+  preparing.held = false;
+  preparing.waiting.splice(0).forEach((release) => release());
+  dating.held = false;
+  dating.waiting.splice(0).forEach((release) => release());
   useUiStore.setState({ capture: null });
   localStorage.clear();
 });
@@ -55,6 +102,17 @@ const created = () =>
     .filter((c) => c.method === 'POST' && c.path === '/entries')
     .map((c) => c.body as Record<string, unknown>);
 const uploads = () => backend.state.calls.filter((c) => c.path.endsWith('/media'));
+
+/** Each entry's uploads, in the order they were sent. */
+const uploadsByEntry = () => {
+  const byEntry = new Map<string, string[]>();
+  for (const call of uploads()) {
+    const names = byEntry.get(call.path) ?? [];
+    names.push((call.body as { name: string }).name);
+    byEntry.set(call.path, names);
+  }
+  return [...byEntry.values()];
+};
 
 const fileThem = (sheet: HTMLElement) => within(sheet).getByRole('button', { name: 'File them' });
 
@@ -82,7 +140,8 @@ describe('photo dump', { timeout: 20_000 }, () => {
     expect(within(friday).getByText('2 photos')).toBeVisible();
     expect(within(sheet).getByRole('region', { name: 'Saturday 24 October' })).toBeVisible();
     expect(within(sheet).getByRole('region', { name: 'Monday 26 October' })).toBeVisible();
-    expect(within(sheet).getByText('4 photos')).toBeVisible();
+    // The count says how many are prepared, then how many there are (task 4.24).
+    expect(await within(sheet).findByText('4 photos')).toBeVisible();
 
     await user.click(fileThem(sheet));
     await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
@@ -93,17 +152,33 @@ describe('photo dump', { timeout: 20_000 }, () => {
     expect(created().some((b) => 'dateUnknown' in b)).toBe(false);
     const entries = [...backend.state.entries.values()];
     expect(entries.map((e) => e.media.length)).toEqual([2, 1, 1]);
-    expect(uploads().map((c) => (c.body as { name: string }).name)).toEqual([
-      'peak.jpg',
-      'fire.jpg',
-      'rocks.jpg',
-      'drive.jpg',
-    ]);
+    // Entries file two at a time since task 4.24, so the calls interleave; each entry's photos keep their order.
+    expect(uploadsByEntry()).toEqual(
+      expect.arrayContaining([['peak.jpg', 'fire.jpg'], ['rocks.jpg'], ['drive.jpg']]),
+    );
     // The toast names the weeks they landed in (F-19 step 4); "in 2 weeks" read as two weeks from now (UX-13).
     expect(
       await screen.findByText('Filed 3 entries across 2 weeks, starting 19–25 October'),
     ).toBeVisible();
     expect(screen.getByRole('button', { name: 'Go there' })).toBeVisible();
+  });
+
+  // SPRINT_PLAN 4.24 "Filed entries on screen rise in": every entry the dump filed is marked to rise in once. How it
+  // rises, and that it doesn't move under reduced motion, is FeedEntry's (FeedEntry.test.tsx) and e2e/motion.spec.ts.
+  test('marks every entry it filed to rise in once on the feed (task 4.24, DESIGN.md §7)', async () => {
+    const marked = new Set<string>();
+    const stop = useUiStore.subscribe((s) => s.arriving.forEach((id) => marked.add(id)));
+    const { user, sheet } = await openDump();
+    await pick(user, sheet, [
+      datedPhoto('rocks.jpg', '2026:10:24 07:15:00'),
+      datedPhoto('drive.jpg', '2026:10:26 12:00:00'),
+    ]);
+    expect(await within(sheet).findByText('2 photos')).toBeVisible();
+    await user.click(fileThem(sheet));
+    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
+    stop();
+    expect([...marked].sort()).toEqual([...backend.state.entries.keys()].sort());
+    expect(marked.size).toBe(2);
   });
 
   test('a week from another year names its year in the toast (task 4.23, UX-13)', async () => {
@@ -274,6 +349,136 @@ describe('photo dump', { timeout: 20_000 }, () => {
     await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
     expect(created()).toHaveLength(0);
     expect(readDraft()?.title).toBe('Half written');
+  });
+
+  test('Photo dump opens the picker in the same tap, and the photos picked fill the plan (task 4.24, DW-08)', async () => {
+    const click = vi.spyOn(HTMLInputElement.prototype, 'click');
+    const user = userEvent.setup();
+    renderApp('/');
+    await user.click((await screen.findAllByRole('button', { name: 'Write' }))[0] as HTMLElement);
+    await user.click(await screen.findByRole('menuitem', { name: 'Photo dump' }));
+    const [input] = screen.getAllByLabelText('Photos for a photo dump');
+    expect(click.mock.contexts).toContain(input);
+    click.mockRestore();
+
+    // What the picker hands back reaches the sheet, loaded or not.
+    // The picker is the browser's own window, so the choice arrives as a change alone: no click lands on the page
+    // (user.upload would click the input, outside the modal sheet, and close it).
+    fireEvent.change(input as HTMLInputElement, {
+      target: { files: [datedPhoto('peak.jpg', '2026:10:23 16:00:00')] },
+    });
+    const sheet = await screen.findByRole('dialog', { name: 'Photo dump' }, { timeout: 10_000 });
+    expect(await within(sheet).findByRole('region', { name: 'Friday 23 October' })).toBeVisible();
+    expect(within(sheet).queryByRole('button', { name: 'Choose photos' })).not.toBeInTheDocument();
+  });
+
+  test('Leave out takes a photo out of the plan and puts focus on the next one (task 4.24, FT-15)', async () => {
+    const { user, sheet } = await openDump();
+    await pick(user, sheet, [
+      datedPhoto('a.jpg', '2026:10:23 10:00:00'),
+      datedPhoto('wrong.jpg', '2026:10:23 11:00:00'),
+      datedPhoto('c.jpg', '2026:10:23 12:00:00'),
+    ]);
+    await user.click(
+      await within(sheet).findByRole('button', {
+        name: 'Photo 2 of 3, Friday 23 October. Options',
+      }),
+    );
+    await user.click(await screen.findByRole('button', { name: 'Leave out' }));
+
+    const next = await within(sheet).findByRole('button', {
+      name: 'Photo 2 of 2, Friday 23 October. Options',
+    });
+    await waitFor(() => expect(next).toHaveFocus());
+    expect(await within(sheet).findByText('2 photos', { selector: '[aria-live]' })).toBeVisible();
+
+    await user.click(fileThem(sheet));
+    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
+    expect(uploads().map((c) => (c.body as { name: string }).name)).toEqual(['a.jpg', 'c.jpg']);
+  });
+
+  test('leaving out the last photo puts focus on Choose photos', async () => {
+    const { user, sheet } = await openDump();
+    await pick(user, sheet, [datedPhoto('only.jpg', '2026:10:23 10:00:00')]);
+    await user.click(
+      await within(sheet).findByRole('button', {
+        name: 'Photo 1 of 1, Friday 23 October. Options',
+      }),
+    );
+    await user.click(await screen.findByRole('button', { name: 'Leave out' }));
+    const choose = await within(sheet).findByRole('button', { name: 'Choose photos' });
+    await waitFor(() => expect(choose).toHaveFocus());
+    expect(fileThem(sheet)).toBeDisabled();
+  });
+
+  test('the count moves as each photo is prepared, before anything is filed (task 4.24, DW-09)', async () => {
+    const { user, sheet } = await openDump();
+    preparing.held = true;
+    await pick(user, sheet, [
+      datedPhoto('a.jpg', '2026:10:23 10:00:00'),
+      datedPhoto('b.jpg', '2026:10:23 11:00:00'),
+    ]);
+    const status = (text: string) => within(sheet).findByText(text, { selector: '[aria-live]' });
+    expect(await status('Preparing 0 of 2 photos…')).toBeVisible();
+
+    // One photo at a time: the second waits for the first.
+    await waitFor(() => expect(preparing.waiting).toHaveLength(1));
+    preparing.waiting.shift()?.();
+    expect(await status('Preparing 1 of 2 photos…')).toBeVisible();
+
+    await waitFor(() => expect(preparing.waiting).toHaveLength(1));
+    preparing.waiting.shift()?.();
+    expect(await status('2 photos')).toBeVisible();
+    expect(uploads()).toHaveLength(0);
+  });
+
+  test('the count reaches every photo, even when one could be ready before the rest of the pick is read', async () => {
+    const { user, sheet } = await openDump();
+    dating.held = true;
+    await pick(user, sheet, [
+      datedPhoto('a.jpg', '2026:10:23 10:00:00'),
+      datedPhoto('b.jpg', '2026:10:23 11:00:00'),
+    ]);
+    // a's date is read; b's is still being read, long enough for a to be prepared had it started.
+    await waitFor(() => expect(dating.waiting).toHaveLength(1));
+    dating.waiting.shift()?.();
+    await waitFor(() => expect(dating.waiting).toHaveLength(1));
+    await new Promise((done) => setTimeout(done, 100));
+    dating.held = false;
+    dating.waiting.shift()?.();
+    // Every photo is counted once prepared: the plain total, not "Preparing 1 of 2" for ever.
+    expect(await within(sheet).findByText('2 photos', { selector: '[aria-live]' })).toBeVisible();
+  });
+
+  test('files two uploads at a time across its entries, and a retry reuses each client id (task 4.24, D-12)', async () => {
+    const { user, sheet } = await openDump();
+    uploading.wait = 100;
+    backend.state.failUploads.add(3);
+    await pick(user, sheet, [
+      datedPhoto('a.jpg', '2026:10:20 10:00:00'),
+      datedPhoto('b.jpg', '2026:10:21 10:00:00'),
+      datedPhoto('c.jpg', '2026:10:22 10:00:00'),
+      datedPhoto('d.jpg', '2026:10:22 11:00:00'),
+    ]);
+    expect(await within(sheet).findByText('4 photos', { selector: '[aria-live]' })).toBeVisible();
+
+    await user.click(fileThem(sheet));
+    expect(await within(sheet).findByText(/Filing [0-3] of 4 photos…/)).toBeVisible();
+    expect(
+      await within(sheet).findByText(
+        '1 photo didn’t upload. The rest are filed. Try again to send it.',
+      ),
+    ).toBeVisible();
+    expect(uploading.most).toBe(2);
+
+    await user.click(within(sheet).getByRole('button', { name: 'Try again' }));
+    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
+    // Three entries, one per day; the retried one was posted again with the id it was first made with.
+    expect(backend.state.entries.size).toBe(3);
+    const ids = created().map((b) => b.id);
+    expect(new Set(ids).size).toBe(3);
+    expect(ids).toHaveLength(4);
+    expect(uploads()).toHaveLength(5);
   });
 
   test('the badge never shows on a sealed entry, even one whose date is unknown (D-10)', async () => {

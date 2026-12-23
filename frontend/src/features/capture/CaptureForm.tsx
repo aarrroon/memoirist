@@ -39,12 +39,13 @@ import { sealProblem } from '../lootdrop/sealProblem';
 import { DeleteEntryDialog } from '../deleted/DeleteEntryDialog';
 import { DateChip } from './DateChip';
 import { DateSuggestion } from './DateSuggestion';
-import { clearDraft, readDraft, writeDraft, type Draft } from './draft';
+import { clearDraft, readDraft, storedDraftClientId, writeDraft, type Draft } from './draft';
 import { editValues } from './editEntry';
 import { EntryEditor } from './Editor';
 import { useEntryEditor } from './editorSetup';
 import { MediaTray } from './MediaTray';
-import { picturesFirst, saveEntry, type SaveResult, type TrayItem } from './saveEntry';
+import { preparePicture } from './prepare';
+import { picturesFirst, saveEntry, sendingLine, type SaveResult, type TrayItem } from './saveEntry';
 import { SoundtrackField } from '../music/SoundtrackField';
 import { TagPicker } from './TagPicker';
 import { TemplateChip } from './TemplateChip';
@@ -393,8 +394,9 @@ export function CaptureForm({
     if (editing) return;
     // Only this form's own draft (task 4.20 close-out): a seal waits for its refetches, so it can end after the user
     // discarded this capture and began another, whose draft is the one stored now and must stay.
-    const stored = readDraft();
-    if (!stored || stored.clientId === clientId) clearDraft();
+    // Only the id is read, not the whole draft checked (task 4.24 review: the check was 70 ms of the save's long task).
+    const stored = storedDraftClientId();
+    if (stored === null || stored === clientId) clearDraft();
   };
   useEffect(() => {
     if (!open || draftEnded.current || editing) return;
@@ -437,20 +439,24 @@ export function CaptureForm({
         continue;
       }
       const file = picked;
-      // Its own date, read now: shrinking drops it (D-34). An undated photo has no say in the offer (4.13 review fix).
+      // Its own date, read now, before it is prepared: shrinking drops it (D-34). An undated photo has no say in the
+      // offer (4.13 review fix).
       if (image) {
         const day = usableDay(await readPhotoDay(file, zone), todayIn(zone));
         if (day) days.add(day);
       }
       const previewUrl = URL.createObjectURL(file);
       urls.current.add(previewUrl);
+      // Diary page marks every photo it adds as a page (D-20); New entry adds photos.
+      const purpose = kindOfDraft === 'page' && image ? 'PAGE_SCAN' : 'PHOTO';
       const item: TrayItem = {
         key: nextKey(),
         file,
+        // Task 4.24 (DW-05): prepared now, in the worker, while the user types, so Save only uploads.
+        prepared: image ? preparePicture(file, purpose) : undefined,
         previewUrl,
         mediaType: file.type,
-        // Diary page marks every photo it adds as a page (D-20); New entry adds photos.
-        purpose: kindOfDraft === 'page' && isImageType(file.type) ? 'PAGE_SCAN' : 'PHOTO',
+        purpose,
         status: 'waiting',
         mediaId: null,
         error: null,
@@ -520,11 +526,15 @@ export function CaptureForm({
     setItems((list) => list.filter((i) => i.key !== key));
   };
 
+  // A diary page is shrunk more gently (D-20), so the mark prepares it again; marking it back as a photo reuses the
+  // first result (prepare.ts keeps one per purpose).
   const togglePage = (key: string) =>
     setItems((list) =>
-      list.map((i) =>
-        i.key === key ? { ...i, purpose: i.purpose === 'PAGE_SCAN' ? 'PHOTO' : 'PAGE_SCAN' } : i,
-      ),
+      list.map((i) => {
+        if (i.key !== key) return i;
+        const purpose = i.purpose === 'PAGE_SCAN' ? 'PHOTO' : 'PAGE_SCAN';
+        return { ...i, purpose, prepared: i.file ? preparePicture(i.file, purpose) : i.prepared };
+      }),
     );
 
   // Save, and Seal it (task 4.8): a seal is the last step of the same save (D-10, frontend.md: create → upload →
@@ -809,6 +819,18 @@ export function CaptureForm({
           ? 'Diary page'
           : 'New entry';
   const failedCount = items.filter((i) => i.status === 'failed').length;
+  // Task 4.24 (BM-08, F-03 step 4.2): while a save runs, the files it sends, so the header counts them and each tile
+  // says Waiting, Uploading or Saved.
+  const sending = useMemo(
+    () =>
+      new Set(
+        save.isPending && save.variables
+          ? save.variables.tray.filter((i) => i.file && i.status !== 'uploaded').map((i) => i.key)
+          : [],
+      ),
+    [save.isPending, save.variables],
+  );
+  const savingLine = sendingLine(items.filter((i) => sending.has(i.key)));
 
   const writing = (
     <div className="flex flex-col gap-4">
@@ -899,6 +921,7 @@ export function CaptureForm({
         onRemove={removeItem}
         onTogglePage={togglePage}
         onRetry={() => void saveNow(null)}
+        sending={sending}
       />
       {fileMessages.length > 0 && (
         <ul role="alert" className="flex flex-col gap-1 text-small text-danger">
@@ -985,7 +1008,7 @@ export function CaptureForm({
           {/* A draft from an earlier day says when it was really written (task 4.20, DW-06). */}
           <p className="text-center text-meta text-ink-2" aria-live="polite">
             {save.isPending
-              ? 'Saving…'
+              ? savingLine
               : draftSavedAt && dirty && !editing
                 ? draftLabel(draftSavedAt, zone)
                 : ''}
