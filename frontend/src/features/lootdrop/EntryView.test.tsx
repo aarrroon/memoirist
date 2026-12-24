@@ -131,6 +131,12 @@ describe('the entry view', { timeout: 20_000 }, () => {
   test('Edit is at the top, before the photos; Delete is last, after the foot line (decision 59)', async () => {
     renderApp('/entries/entry-untitled');
     const edit = await screen.findByRole('button', { name: 'Edit' });
+    // Task 4.27: Edit is the screen's one quiet action in the shell's bar, right after the back link.
+    const [bar] = screen.getAllByRole('banner');
+    expect([...(bar?.querySelectorAll('a, button') ?? [])].map((c) => c.textContent)).toEqual([
+      'Journal',
+      'Edit',
+    ]);
     const photos = screen.getByRole('group', { name: /Photos/ });
     const foot = await screen.findByRole('link', { name: 'the week of 16–22 November' });
     const remove = screen.getByRole('button', { name: 'Delete entry' });
@@ -140,12 +146,12 @@ describe('the entry view', { timeout: 20_000 }, () => {
       Boolean(a.compareDocumentPosition(b) & Node.DOCUMENT_POSITION_FOLLOWING);
     expect(follows(edit, photos)).toBe(true);
     expect(follows(foot, remove)).toBe(true);
-    // Edit and Delete are the only actions: Delete is no longer the lone one under the text.
+    // Delete is the page's own last action, no longer the lone one under the text; Edit is in the bar above it.
     expect(
       within(screen.getByRole('main'))
         .getAllByRole('button')
         .map((b) => b.textContent),
-    ).toEqual(expect.arrayContaining(['Edit', 'Delete entry']));
+    ).toEqual(expect.arrayContaining(['Delete entry']));
   });
 
   test('Delete entry asks first, then the Journal opens with focus on it and a toast offers Undo (task 4.23)', async () => {

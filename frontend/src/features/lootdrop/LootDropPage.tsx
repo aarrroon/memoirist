@@ -32,7 +32,8 @@ const SealPanel = lazy(() => import('./SealPanel'));
  * with the part already travelled lit, "Written 25 Oct 2026" under the star and "You" under the end; the countdown in
  * `display`; the opening moment once, in `title`; a line saying nobody can open or change it before then; *Extend the
  * seal* and *Delete*. Nothing else: the entry it holds is redacted by the server (D-10), and this page is only given
- * its dates. On a laptop it is one block, at most 640 px wide, centred (design.md §10).
+ * its dates. On a laptop it is one block, at most 640 px wide, centred (design.md §10): `data-centred` tells the shell
+ * to let go of the column's width, so the block centres in the space right of the side nav (task 4.27, UX-07).
  */
 export function LootDropPage({
   entry,
@@ -82,7 +83,7 @@ export function LootDropPage({
 
   return (
     <Page title="Loot Drop" hideTitle>
-      <div className="flex flex-col gap-8 lg:mx-auto lg:w-full lg:max-w-160">
+      <div data-centred className="flex flex-col gap-8 lg:mx-auto lg:w-full lg:max-w-160">
         <figure className="flex flex-col gap-2">
           <TravellingStar
             fraction={fraction}

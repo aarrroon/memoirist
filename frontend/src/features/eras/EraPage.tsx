@@ -3,6 +3,7 @@ import { Link, useParams } from 'react-router';
 import { useEra, useEras, type EraDetail, type EraWeek } from '../../api/eras';
 import { useMe } from '../../api/users';
 import { ListLoading, LoadError } from '../../components/LoadState';
+import { ShellAction } from '../../components/shell/ShellAction';
 import { Button } from '../../components/ui/button';
 import { pictureUrl } from '../../lib/media';
 import { eraLength, formatEraDates, formatWeekRange, todayIn } from '../../lib/time';
@@ -53,6 +54,13 @@ function EraView({ era }: { era: EraDetail }) {
   return (
     <section className="flex flex-col gap-8">
       <title>{`${era.title} · memoirist`}</title>
+      {/* Edit is the screen's one quiet action, at the right of the shell's bar, as in the round 3 mockup (task 4.27,
+          DESIGN.md §4 Shell); it sat in the title band, beside the name, before. */}
+      <ShellAction>
+        <Button variant="quiet" onClick={() => setEditing(true)}>
+          Edit
+        </Button>
+      </ShellAction>
       {/* The cover is the photo's screen copy (D-43, task 4.18). DESIGN.md §4 puts it beside the band on a laptop, but
           at half the column (about 320 px) even the 1600 px screen copy is 5x the width it is drawn at, over
           design.md §6's 2x limit, so the cover stays above the band at every width (unattended 4.9 fix, kept in
@@ -72,12 +80,7 @@ function EraView({ era }: { era: EraDetail }) {
         <div
           className={`flex flex-col gap-4 bg-band px-4 py-8 text-on-band md:px-6 ${era.cover ? 'md:rounded-b-lg' : 'md:rounded-lg'}`}
         >
-          <div className="flex items-start justify-between gap-4">
-            <h1 className="font-display text-display">{era.title}</h1>
-            <Button variant="quiet" className="text-on-band" onClick={() => setEditing(true)}>
-              Edit
-            </Button>
-          </div>
+          <h1 className="font-display text-display">{era.title}</h1>
           <p className="text-small text-on-band-2">
             {formatEraDates(era.startDate, era.endDate)}
             {length && ` · ${length}`}

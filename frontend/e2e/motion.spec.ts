@@ -31,12 +31,18 @@ interface Seen {
   startedAt: number;
   /** The element it runs on, when that is an entry in the feed (`data-entry-id`), else null. */
   entryId: string | null;
+  /** Task 4.27: it runs on the screen's container, <main>'s one child, the shell's entrance for a new screen. */
+  screen: boolean;
+  /** Task 4.27: it runs on the shell's bars or side nav (a <header> or <nav> outside <main>, or inside one). */
+  shell: boolean;
 }
 
 interface MotionRecord {
   animations: Seen[];
   /** Each watched element's `transform`, one sample a frame while it is visible. */
   transforms: Record<string, string[]>;
+  /** Task 4.27: the screen's container (<main>'s one child), one sample a frame: its `transform` and `translate`. */
+  screen: string[];
 }
 
 declare global {
@@ -49,7 +55,7 @@ declare global {
 
 /** Runs in the page before its own scripts: watches every frame until the page goes. */
 function watchMotion() {
-  const record: MotionRecord = { animations: [], transforms: {} };
+  const record: MotionRecord = { animations: [], transforms: {}, screen: [] };
   window.__motion = record;
   const seen = new WeakSet<Animation>();
   const watched = '[role="menu"], [role="dialog"], [role="alertdialog"], [data-sonner-toast]';
@@ -76,6 +82,12 @@ function watchMotion() {
         startedAt: Number(animation.startTime ?? document.timeline.currentTime ?? 0),
         entryId:
           effect.target instanceof Element ? effect.target.getAttribute('data-entry-id') : null,
+        screen: effect.target instanceof Element && effect.target.parentElement?.id === 'main',
+        // A screen's own <header> (the week's) sits inside <main> and isn't the shell's.
+        shell:
+          effect.target instanceof Element &&
+          !effect.target.closest('main') &&
+          effect.target.closest('header, nav') !== null,
         properties: [...properties],
       });
     }
@@ -90,6 +102,11 @@ function watchMotion() {
       const name = `${element.getAttribute('role') ?? 'toast'} ${element.getAttribute('aria-label') ?? element.textContent?.slice(0, 24) ?? ''}`;
       // As a matrix, so `none` and the identity matrix (the same place, written two ways) compare equal.
       (record.transforms[name] ??= []).push(new DOMMatrixReadOnly(style.transform).toString());
+    }
+    const screen = document.getElementById('main')?.firstElementChild;
+    if (screen) {
+      const style = getComputedStyle(screen);
+      record.screen.push(`${new DOMMatrixReadOnly(style.transform).toString()} ${style.translate}`);
     }
     requestAnimationFrame(tick);
   };
@@ -805,5 +822,124 @@ test.describe('On this day (task 4.22)', () => {
     const heights = new Set(frames.map((frame) => Math.round(frame.height)));
     expect(heights.size).toBeGreaterThan(2);
     expect(animations.filter((seen) => seen.name !== 'twinkle' && seen.end > 300)).toEqual([]);
+  });
+});
+
+/** The shell's bar: the phone's top bar, or the laptop's back-link row (task 4.27). */
+const shellBar = (page: Page) => page.getByRole('banner').first();
+
+/**
+ * Task 4.27 (MO-10, DESIGN.md §7 "Forward" and "Back"): the feed, then a week from its line, then "← Journal", which
+ * goes back in history. Waits after each step, so each entrance is over. Creates nothing.
+ */
+async function feedToWeekAndBack(page: Page) {
+  await page.goto('/');
+  const week = page.locator('main a[href^="/weeks/"]').first();
+  await expect(week).toBeVisible();
+  await week.click();
+  await expect(page).toHaveURL(/\/weeks\/[0-9a-f-]{36}$/);
+  await expect(page.locator('main a[href^="/entries/"]').first()).toBeVisible();
+  await page.waitForTimeout(400);
+  await shellBar(page).getByRole('link', { name: 'Journal' }).click();
+  await expect(page).toHaveURL(/\/$/);
+  await expect(week).toBeVisible();
+  await page.waitForTimeout(400);
+}
+
+test.describe('moving between screens (task 4.27)', () => {
+  test('forward the new screen rises, Back only fades, the bars stay still, all within 300 ms', async ({
+    page,
+  }) => {
+    await feedToWeekAndBack(page);
+    const { animations, screen } = await motionSeen(page);
+    // The first screen of the visit played nothing; then one entrance per screen change.
+    const entrances = animations.filter((seen) => seen.screen);
+    expect(entrances.map((seen) => seen.name)).toEqual(['rise-in', 'fade-in']);
+    expect(entrances[0]?.properties.sort()).toEqual(['opacity', 'transform']);
+    expect(entrances[1]?.properties).toEqual(['opacity']);
+    expect(entrances.map((seen) => seen.end)).toEqual([200, 150]);
+    // The screen was seen moving, then at rest with nothing left transformed (fill-mode backwards).
+    expect(new Set(screen).size).toBeGreaterThan(1);
+    expect(screen.at(-1)).toBe('matrix(1, 0, 0, 1, 0, 0) none');
+    // The top bar, the tab bar and the side nav never move.
+    expect(animations.filter((seen) => seen.shell).filter(moves)).toEqual([]);
+    expect(animations.filter((seen) => seen.name !== 'twinkle' && seen.end > 300)).toEqual([]);
+  });
+
+  test('with reduced motion a screen change starts no animation, and the screen never moves', async ({
+    page,
+  }) => {
+    await page.emulateMedia({ reducedMotion: 'reduce' });
+    await feedToWeekAndBack(page);
+    const { animations, screen } = await motionSeen(page);
+    expect(animations.filter((seen) => seen.screen)).toEqual([]);
+    expect(animations.filter(moves).filter((seen) => seen.end > 1)).toEqual([]);
+    expect(new Set(screen).size, [...new Set(screen)].join(' ; ')).toBe(1);
+  });
+
+  test('a tap straight after a screen change acts at once, while the new screen is still rising', async ({
+    page,
+  }) => {
+    // Once there and back, so the week's code and data are loaded and the next visit draws it in the first frame.
+    await feedToWeekAndBack(page);
+    // The next screen's entrance is held at its middle frame (100 of its 200 ms), so the tap surely lands during it
+    // however busy the machine is: racing a 200 ms clock from outside the page failed on a loaded laptop. The tap is
+    // a real one, by position, and the page writes down the screen's state at the moment it arrives.
+    await page.evaluate(() => {
+      const main = document.getElementById('main');
+      if (!main) throw new Error('No <main>');
+      const hold = new MutationObserver(() => {
+        const entrance = main.firstElementChild?.getAnimations() ?? [];
+        if (entrance.length === 0) return;
+        for (const animation of entrance) {
+          animation.pause();
+          animation.currentTime = 100;
+        }
+        hold.disconnect();
+      });
+      hold.observe(main, { childList: true });
+      document.addEventListener(
+        'click',
+        () => {
+          const screen = main.firstElementChild;
+          if (!(screen instanceof HTMLElement)) return;
+          const style = getComputedStyle(screen);
+          (window as unknown as { __tap: object }).__tap = {
+            entrance: screen
+              .getAnimations()
+              .map((animation) => (animation as CSSAnimation).animationName),
+            opacity: Number(style.opacity),
+            risen: new DOMMatrixReadOnly(style.transform).m42,
+            pointerEvents: style.pointerEvents,
+            inert: screen.closest('[inert]') !== null,
+          };
+        },
+        { capture: true },
+      );
+    });
+
+    await page.locator('main a[href^="/weeks/"]').first().click();
+    const row = page.locator('main a[href^="/entries/"]').first();
+    await expect(row).toBeVisible();
+    // By position, as a finger lands: Playwright's own click would wait for the row to stop moving.
+    const box = await row.boundingBox();
+    if (!box) throw new Error('The week has no entry row');
+    await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2);
+
+    // The tap arrived mid-rise: half faded in and still below its place, with nothing turning input off.
+    const tap = (await page.evaluate(() => (window as unknown as { __tap?: object }).__tap)) as {
+      entrance: string[];
+      opacity: number;
+      risen: number;
+      pointerEvents: string;
+      inert: boolean;
+    };
+    expect(tap.entrance).toEqual(['rise-in']);
+    expect(tap.opacity).toBeGreaterThan(0);
+    expect(tap.opacity).toBeLessThan(1);
+    expect(tap.risen).toBeGreaterThan(0);
+    expect(tap).toMatchObject({ pointerEvents: 'auto', inert: false });
+    // And it acted at once: the entry opens without waiting for the held entrance to end.
+    await expect(page).toHaveURL(/\/entries\/[0-9a-f-]{36}$/);
   });
 });
