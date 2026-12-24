@@ -6,8 +6,10 @@ import { useCreateTemplate, useTemplates, type Template } from '../../api/templa
 import { ListLoading, LoadError } from '../../components/LoadState';
 import { Page } from '../../components/Page';
 import { Button } from '../../components/ui/button';
+import { cn } from '../../lib/cn';
 import { useDialog } from '../../lib/dialog';
 import { templateSummary } from '../../lib/templateDoc';
+import { useOutline } from '../../lib/useDelayed';
 import { startersToOffer } from './starters';
 import { TemplateForm } from './TemplateForm';
 
@@ -20,6 +22,9 @@ export function TemplatesPage() {
   // A template's form stays in the page while it fades out (lib/dialog.ts, DESIGN.md §7).
   const editing = useDialog<Template>();
   useOpenFromLink(templates.data, editing.show, setCreating);
+  // Task 4.25 (REVIEW.md #32, #34): the one *Can't reach memoirist* block, and the list fades in over its outline,
+  // only if the outline was drawn, as on every other list screen.
+  const outline = useOutline(templates.isPending);
   return (
     <Page
       title="Templates"
@@ -31,11 +36,11 @@ export function TemplatesPage() {
       }
     >
       {templates.isPending ? (
-        <ListLoading label="Opening your templates…" />
+        <ListLoading label="Opening your templates…" show={outline.show} />
       ) : templates.isError ? (
-        <LoadError error={templates.error} onRetry={() => void templates.refetch()} />
+        <LoadError error={templates.error} />
       ) : (
-        <div className="flex flex-col gap-8">
+        <div className={cn('flex flex-col gap-8', outline.reveal)}>
           <section aria-labelledby="templates-yours" className="flex flex-col gap-4">
             <h2 id="templates-yours" className="font-display text-title">
               Yours

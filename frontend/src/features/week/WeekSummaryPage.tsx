@@ -8,6 +8,7 @@ import { useEditWeek, useSetWeekClosed, useWeek } from '../../api/weeks';
 import { Field, FormDialog } from '../../components/FormDialog';
 import { ListLoading, LoadError, NotHere } from '../../components/LoadState';
 import { StarMark } from '../../components/TravellingStar';
+import { Unseen } from '../../components/Unseen';
 import { Button } from '../../components/ui/button';
 import { cn } from '../../lib/cn';
 import { useOpening } from '../../lib/dialog';
@@ -250,33 +251,41 @@ function Thumbnails({ thumbnails }: { thumbnails: Thumbnail[] }) {
   );
 }
 
-/** A week bar (DESIGN.md §4 Rows): the day, the display title (D-24), the media counts, and a chevron. */
+/**
+ * A week bar (DESIGN.md §4 Rows): the day, the display title (D-24), the media counts, and a chevron.
+ *
+ * Named from its own words, as the Timeline's rows (task 4.25): "Quiet day, Tuesday 24 November, 1 photo". The short
+ * day column is hidden from screen readers and the full date said after the title instead; until 4.25 an
+ * `aria-label` said the same in its own order, so "Tue" on screen wasn't in the name (axe's
+ * label-content-name-mismatch, WCAG 2.5.3) and voice control couldn't count on what it showed.
+ */
 function EntryBar({ entry }: { entry: Entry }) {
   const title = entryDisplayTitle(entry) ?? 'Entry';
   const { pictures, voiceNotes } = mediaCounts(entry);
-  const counts = [
-    pictures > 0 && plural(pictures, 'photo', 'photos'),
-    voiceNotes > 0 && plural(voiceNotes, 'voice note', 'voice notes'),
-  ].filter(Boolean);
   return (
-    <Link
-      to={`/entries/${entry.id}`}
-      aria-label={[title, formatDay(entry.entryDate), ...counts].join(', ')}
-      className="hover-row flex min-h-14 items-center gap-4 py-2"
-    >
-      <span className="w-14 shrink-0 text-small text-ink-2">{barDay(entry.entryDate)}</span>
-      <span className="line-clamp-2 min-w-0 flex-1 text-body">{title}</span>
+    <Link to={`/entries/${entry.id}`} className="hover-row flex min-h-14 items-center gap-4 py-2">
+      <span aria-hidden className="w-14 shrink-0 text-small text-ink-2">
+        {barDay(entry.entryDate)}
+      </span>
+      <span className="line-clamp-2 min-w-0 flex-1 text-body">
+        {title}
+        <Unseen>{`, ${formatDay(entry.entryDate)}`}</Unseen>
+      </span>
       <span className="flex shrink-0 items-center gap-3 text-small text-ink-2">
         {pictures > 0 && (
           <span className="flex items-center gap-1">
             <Image size={16} aria-hidden />
-            {pictures}
+            <Unseen>,</Unseen>
+            {` ${pictures} `}
+            <Unseen>{pictures === 1 ? 'photo' : 'photos'}</Unseen>
           </span>
         )}
         {voiceNotes > 0 && (
           <span className="flex items-center gap-1">
             <Mic size={16} aria-hidden />
-            {voiceNotes}
+            <Unseen>,</Unseen>
+            {` ${voiceNotes} `}
+            <Unseen>{voiceNotes === 1 ? 'voice note' : 'voice notes'}</Unseen>
           </span>
         )}
         <ChevronRight size={16} aria-hidden />
@@ -298,18 +307,25 @@ function SealedBar({
 }) {
   const opens = entry.unlockDate ? `Opens ${formatShortDay(dayIn(entry.unlockDate, zone))}` : null;
   return (
-    <Link
-      to={`/entries/${entry.id}`}
-      aria-label={['Loot Drop', formatDay(entry.entryDate), opens].filter(Boolean).join(', ')}
-      className="hover-row flex min-h-14 items-center gap-4 py-2"
-    >
-      <span className="w-14 shrink-0 text-small text-ink-2">{barDay(entry.entryDate)}</span>
+    // Named from its own words, as EntryBar: "Loot Drop, Saturday 24 October, Opens 25 Oct 2027" (task 4.25).
+    <Link to={`/entries/${entry.id}`} className="hover-row flex min-h-14 items-center gap-4 py-2">
+      <span aria-hidden className="w-14 shrink-0 text-small text-ink-2">
+        {barDay(entry.entryDate)}
+      </span>
       <span className="flex min-w-0 flex-1 items-center gap-2 text-body">
         <StarMark size={16} className="text-accent" />
-        Loot Drop
+        <span>
+          Loot Drop
+          <Unseen>{`, ${formatDay(entry.entryDate)}`}</Unseen>
+        </span>
       </span>
       <span className="flex shrink-0 items-center gap-3 text-small text-ink-2">
-        {opens}
+        {opens && (
+          <span>
+            <Unseen>,</Unseen>
+            {` ${opens}`}
+          </span>
+        )}
         <ChevronRight size={16} aria-hidden />
       </span>
     </Link>

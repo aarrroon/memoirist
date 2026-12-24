@@ -175,7 +175,11 @@ describe('Era page', () => {
     expect(
       await screen.findByRole('heading', { level: 1, name: 'The Brunswick Years' }),
     ).toBeVisible();
-    expect(screen.getByText('2 Mar 2024 – now · 2 years, 8 months')).toBeVisible();
+    // The dates and the length are each one span that never wraps (task 4.25, UX-17); the line reads as one.
+    const dates = screen.getByText('2 Mar 2024 – now');
+    expect(dates.parentElement).toHaveTextContent('2 Mar 2024 – now · 2 years, 8 months');
+    expect(dates).toHaveClass('whitespace-nowrap');
+    expect(screen.getByText('2 years, 8 months')).toHaveClass('whitespace-nowrap');
     expect(
       screen.getByText('Five of us, one bathroom, a lemon tree that never fruits.'),
     ).toBeVisible();

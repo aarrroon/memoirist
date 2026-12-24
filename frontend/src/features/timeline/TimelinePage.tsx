@@ -10,6 +10,7 @@ import { Page } from '../../components/Page';
 import { StarMark } from '../../components/TravellingStar';
 import { Button } from '../../components/ui/button';
 import { Chip } from '../../components/ui/chip';
+import { Unseen } from '../../components/Unseen';
 import { cn } from '../../lib/cn';
 import { displayTitle } from '../../lib/displayTitle';
 import { dayIn, formatDay, formatShortDay, timelineDay } from '../../lib/time';
@@ -268,15 +269,6 @@ function Empty({ line, action }: { line: string; action: ReactNode }) {
       {action}
     </div>
   );
-}
-
-/**
- * Words a screen reader says as part of a row's name, which the screen shows another way (task 4.25). Never starting
- * or ending with a space: a name is built from each element's words trimmed, so the spaces live in the visible text
- * beside it (`{` ${photos} `}`), where a line's leading and trailing spaces aren't drawn.
- */
-function Unseen({ children }: { children: string }) {
-  return <span className="sr-only">{children}</span>;
 }
 
 /** The row's date column (DESIGN.md §4 Rows): "28 Oct" in `title` over "Wed" in `meta`. */

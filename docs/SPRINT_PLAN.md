@@ -540,7 +540,7 @@ The overnight UX run on 2026-12-02 walked the whole Phase 1 app with five review
     - The build's chunk list shows comlink and the worker outside the feed's first JavaScript, and a component test covers the main-thread fallback when the worker fails to start.
     - Playwright F-03 and F-19 pass. A clip of a dump filing. The budget passes.
 
-- [ ] **4.25 Lists and screens: the small fixes**
+- [x] **4.25 Lists and screens: the small fixes**
   - **Read:** DESIGN.md §6 and §7, design.md §1 and §9, USER_FLOWS F-14, REVIEW.md #32, #34, #38 to #41, #43 and #47.
   - **Do:**
     - **One *Can't reach memoirist* block** on every screen: its title, line and *Try again* (DESIGN.md §6), with no heading such as "Week" while nothing is known. *Try again* refetches every failed query on the screen (UX-12, UX-15).
