@@ -13,7 +13,7 @@ Settled choices for memoirist, and the questions still open.
 | D-03 | SeaweedFS locally, Cloudflare R2 in production | 2026-10-25 | 2026-10-31 |
 | D-04 | PostgreSQL 17 everywhere | 2026-10-25 | 2026-10-28 |
 | D-05 | Entry content is TipTap JSON plus derived plain text | 2026-10-25 | 2026-10-28 |
-| D-06 | Templates attach to entries, not weeks; starter templates | 2026-10-25 | 2026-10-28 |
+| D-06 | Templates attach to entries, not weeks; written as rich text; starter templates | 2026-10-25 | 2026-12-10 |
 | D-07 | Store UTC; each user has a timezone (default Melbourne) | 2026-10-25 | |
 | D-08 | Weeks are created automatically (Monday–Sunday) | 2026-10-25 | 2026-10-28 |
 | D-09 | Entries have a memory date: backdated, never future, not before 1900 | 2026-10-25 | 2026-10-27 |
@@ -96,9 +96,12 @@ Locally the image is `pgvector/pgvector:pg17`; production is Neon on Postgres 17
 - Storing HTML would allow stored XSS on Phase 2 public share pages.
 - In Phase 5, inline images store a `mediaId`, never a URL, so expiring presigned links never get baked into content.
 
-## D-06 Templates attach to entries; starter templates
-- `entries.template_id` references the template used. Choosing a template inserts its subheadings into the editor as headings, above any text already written (D-23).
-- When the entry is saved, template headings the user left empty are removed, so skipping a prompt leaves nothing behind.
+## D-06 Templates attach to entries; written as rich text; starter templates
+- `entries.template_id` references the template used.
+- **A template is rich text** (task 4.29, the UX run's decision 63): a TipTap document in `templates.content_json`, written in the same editor as an entry (headings, lists, bold, italic, links) and checked by the same rules and 200 KB limit (D-05). Its headings are its prompts. It replaced a list of plain-text prompts (`subheadings`); migration V5 turned each old prompt into one level-2 heading.
+- Choosing a template inserts its content into the editor as written, above any text already written (D-23). A heading with nothing of its own under it gets an empty line to write on.
+- When the entry is saved, template headings the user left empty are removed, so skipping a prompt leaves nothing behind. A template's own lists or words under a heading count as an answer and stay.
+- When a template is saved, headings with no words are dropped, so an empty prompt is never stored.
 - Editing or deleting a template later never changes existing entries. `weekly_logs` has no template column.
 - **Starter templates (Phase 1):** the Templates screen offers a small gallery of ready-made templates: *Trip day*, *Spiralling check-in*, *Night out*, *Letter to future me* and *My week*. One tap adds an editable copy to the user's own templates with `POST /templates`. The gallery lives in the app, so it needs no table and can change without a migration.
 

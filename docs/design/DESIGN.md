@@ -172,7 +172,7 @@ One SVG file in `frontend/src/assets/` (design.md §5), drawn on a 240 × 96 gri
 | Opened Loot Drop | `/entries/:id` once opened | `#opened` | *Reply to past you* |
 | Write | a sheet or dialog | `#write`, `#write-seal` | §4 Write |
 | Photo dump | a sheet | `#dump` | Grouped by day, three across; *Date unknown* with *Change date*; *File them* (F-19) |
-| Templates | `/templates` | `#templates` | Yours; the starter gallery with *Add* on each |
+| Templates | `/templates` | `#templates` | Yours, each row its name over its prompts joined by " · " (at most two lines); the starter gallery with *Add* on each. New template and Edit template are a dialog with the name and the template's text in capture's editor and toolbar (task 4.29): a new one opens on an empty heading with no line below it (the template editor has no trailing paragraph, so a tap anywhere in the box writes a prompt), and a hint under it says "Each heading is a prompt. In an entry, a prompt left empty goes when you save." `?template=<id>` or `?template=new` opens the form from a link |
 | You (settings) | `/settings` | `#you` | Display name, timezone, birthday; Appearance; Tags, Templates, Recently deleted |
 | Recently deleted | `/recently-deleted` | `#deleted` | "Erased on 26 Nov"; *Restore* and *Erase now*; a sealed one shows only its dates and *Restore, still sealed* |
 | First run | `/` with no entries | `#empty` | "Your journal starts here", *Write your first entry* (primary), *Photo dump*, and the first letter, sealed for a month (D-33), which stays below the first entry once there is one, until it is written or skipped (task 4.22) |

@@ -1,17 +1,26 @@
 import type { TemplateFields } from '../../api/templates';
+import { headingsDoc } from '../../lib/templateDoc';
 
 // The starter gallery (D-06, task 4.9). It lives in the app, not the database, so it can change without a
 // migration; adding one makes the user's own copy with POST /templates, which they can then change however they
-// like. Names from D-06; the prompts are the round 3 mockup's (DESIGN.md §6 `#templates`).
+// like. Names from D-06; the prompts are the round 3 mockup's (DESIGN.md §6 `#templates`). Since task 4.29 each is a
+// TipTap document with one heading per prompt, the shape a template is stored in.
 export const STARTERS: readonly TemplateFields[] = [
-  { name: 'Trip day', subheadings: ['Best moment', 'What I want to remember'] },
+  { name: 'Trip day', contentJson: headingsDoc('Best moment', 'What I want to remember') },
   {
     name: 'Spiralling check-in',
-    subheadings: ['What is on my mind', 'What I can control', 'One kind thing for tomorrow'],
+    contentJson: headingsDoc(
+      'What is on my mind',
+      'What I can control',
+      'One kind thing for tomorrow',
+    ),
   },
-  { name: 'Night out', subheadings: ['Who was there', 'The best bit'] },
-  { name: 'Letter to future me', subheadings: ['Dear future me', 'What I hope has changed'] },
-  { name: 'My week', subheadings: ['The highlight', 'What I would do again'] },
+  { name: 'Night out', contentJson: headingsDoc('Who was there', 'The best bit') },
+  {
+    name: 'Letter to future me',
+    contentJson: headingsDoc('Dear future me', 'What I hope has changed'),
+  },
+  { name: 'My week', contentJson: headingsDoc('The highlight', 'What I would do again') },
 ];
 
 /** A name compared as the user would: ignoring case and spaces at the ends. */

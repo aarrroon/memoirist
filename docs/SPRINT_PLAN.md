@@ -573,7 +573,7 @@ The overnight UX run on 2026-12-02 walked the whole Phase 1 app with five review
     - `./gradlew build` ends in `BUILD SUCCESSFUL`, and `/sync-docs` finds no drift.
     - `audit.mjs` on `/` (with a memory on this day) and an Era page at both widths, in light and dark. The budget passes.
 
-- [ ] **4.29 Templates written as rich text** (backend; your feedback, decision 63. Built after 4.26 and before 4.27, so the two backend tasks sit together)
+- [x] **4.29 Templates written as rich text** (backend; your feedback, decision 63. Built after 4.26 and before 4.27, so the two backend tasks sit together)
   - **Read:** D-05, D-06, D-23, D-26, README Phase 1 (templates, with a starter gallery), API_CONTRACT (Templates), DATABASE_SCHEMA (`templates`), `TemplateForm.tsx`, `starters.ts` and capture's template insertion, the `/new-migration`, `/new-endpoint`, `/record-decision` and `/sync-docs` skills.
   - **Do:** contract first, in API_CONTRACT and DATABASE_SCHEMA, then the code.
     - **The data:** a new migration (the next free number after 4.26's) adds `templates.content_json` (JSONB, not null), fills it from each row's `subheadings` as one `heading` node per prompt in SQL, then drops `subheadings`. The content is validated exactly like an entry's (the TipTap allow-list of D-05, StarterKit and Link only, and its size limit).

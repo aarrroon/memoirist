@@ -21,6 +21,7 @@
 | V2 | `V2__media_dimensions.sql` | 1 | Applied (Sprint 4, task 4.5): `media.width` and `media.height` (D-17); a copy of the SQL below |
 | V3 | `V3__media_copies.sql` | 1 | Applied (Sprint 4, task 4.18): `media.thumbnail_key` and `media.screen_key` (D-43); a copy of the SQL below |
 | V4 | `V4__media_duration.sql` | 1 | Applied (Sprint 4, task 4.26): `media.duration_ms`, a voice note's length; a copy of the SQL below |
+| V5 | `V5__template_content.sql` | 1 | Applied (Sprint 4, task 4.29): `templates.content_json`, a template as rich text, filled from `subheadings`, which it drops (D-06); a copy of the SQL below |
 | next | `V{n}__auth_and_sharing.sql` | 2 | Draft below |
 | next | `V{n}__yearly_letter.sql` | 2 | Draft below (D-32) |
 | next | `V{n}__product_events.sql` | 2 | Draft below (D-38) |
@@ -71,7 +72,7 @@ A user-named chapter of life. It holds every week its dates overlap and shows th
 | id | UUID | PK |
 | user_id | UUID | NOT NULL → users ON DELETE CASCADE |
 | name | VARCHAR(100) | NOT NULL |
-| subheadings | JSONB | NOT NULL DEFAULT '[]'. Array of strings (up to 20 items, each up to 200 characters, enforced when the request is read, task 3.4: the limits are constants on `Template`). CHECK that it is an array |
+| content_json | JSONB | NOT NULL DEFAULT `{"type": "doc", "content": [{"type": "paragraph"}]}` (the empty editor's document). A TipTap document (D-05, D-06): its headings are the template's prompts. What it may hold and its 200 KB limit are checked by the service with an entry's rules (`EntryContentValidator`, task 4.29). `chk_templates_content_doc`: an object whose `type` is `doc`. Added by V5, which filled it from `subheadings` and dropped that column |
 | created_at, updated_at | TIMESTAMPTZ | |
 
 ### `weekly_logs`
@@ -333,6 +334,45 @@ ALTER TABLE media
     );
 ```
 
+### V5 SQL: `V5__template_content.sql`
+Task 4.29 (the UX run's decision 63, D-06). A template becomes rich text: a TipTap document written in the same editor as an entry and checked by the same rules (D-05), instead of a list of plain-text prompts. It is a data migration as well as a schema change, because the table already has rows: the column is added nullable, filled in SQL, then made `NOT NULL`, and the old column goes last, all in one transaction, so a failure leaves V4's table as it was. Each prompt becomes one level-2 heading, in its order (`jsonb_array_elements_text ... WITH ORDINALITY` and `jsonb_agg ... ORDER BY`): the level the editor's Heading button makes and capture used for a prompt. A prompt of only spaces is left out, because a text node may not be empty; a template with no prompts gets the empty editor's document. `TemplateContentMigrationTest` migrates a schema to V4, writes templates in the old shape, runs V5 and checks each document against an entry's rules; `SchemaConstraintsTest` holds a document that isn't a `doc`.
+```sql
+ALTER TABLE templates ADD COLUMN content_json JSONB;
+
+UPDATE templates t
+SET content_json = jsonb_build_object(
+        'type', 'doc',
+        'content', COALESCE(
+            (
+                SELECT jsonb_agg(
+                           jsonb_build_object(
+                               'type', 'heading',
+                               'attrs', jsonb_build_object('level', 2),
+                               'content', jsonb_build_array(
+                                   jsonb_build_object('type', 'text', 'text', prompt.text)
+                               )
+                           )
+                           ORDER BY prompt.position
+                       )
+                FROM jsonb_array_elements_text(t.subheadings) WITH ORDINALITY AS prompt (text, position)
+                WHERE btrim(prompt.text) <> ''
+            ),
+            jsonb_build_array(jsonb_build_object('type', 'paragraph'))
+        )
+    );
+
+ALTER TABLE templates
+    ALTER COLUMN content_json SET DEFAULT '{"type": "doc", "content": [{"type": "paragraph"}]}'::jsonb,
+    ALTER COLUMN content_json SET NOT NULL,
+    ADD CONSTRAINT chk_templates_content_doc CHECK (
+        jsonb_typeof(content_json) = 'object' AND content_json ->> 'type' = 'doc'
+    );
+
+ALTER TABLE templates
+    DROP CONSTRAINT chk_templates_subheadings_array,
+    DROP COLUMN subheadings;
+```
+
 ### Local and test seed: `db/seed-local/R__seed_dev_user.sql`
 This is loaded only by the `local` and `test` profiles (D-11), so it never runs in production (`MigrationsTest` runs Flyway with the `prod` location alone and finds no users).
 
@@ -351,7 +391,7 @@ Each Phase 1 table has one JPA entity, in the feature package named in [TECH_STA
 |---|---|---|---|
 | `users` | `User` | `TimestampedEntity` | |
 | `eras` | `Era` | `TimestampedEntity` | `cover_media_id` is a plain `UUID` |
-| `templates` | `Template` | `TimestampedEntity` | `subheadings` is a `List<String>` with `@JdbcTypeCode(SqlTypes.JSON)` |
+| `templates` | `Template` | `TimestampedEntity` | `contentJson` is a Jackson `JsonNode` with `@JdbcTypeCode(SqlTypes.JSON)`, as on `Entry` (task 4.29); replaced whole on a `PUT`, never changed in place |
 | `weekly_logs` | `WeeklyLog` | `TimestampedEntity` | `is_closed` is the field `closed`; `start_date` and `end_date` are never updated; `@DynamicUpdate`, so an `UPDATE` writes only the columns that changed (the title and the closed flag are saved by separate requests and the row has no `@Version`) |
 | `entries` | `Entry` | `TimestampedEntity` | `content_json` is a Jackson 3 `JsonNode` (`@JdbcTypeCode(SqlTypes.JSON)`); `version` is `@Version` (D-23); `@SQLRestriction("deleted_at IS NULL")` hides Recently deleted entries (D-30); `media` and `tags` below |
 | `media` | `Media` | `BaseEntity` | No `created_at` or `updated_at` (D-12); `uploaded_at` is `@CreationTimestamp`; `entry` is a `LAZY` `@ManyToOne`; `purpose` and `media_type` are strings checked in the service; `width` and `height` are nullable `Integer`s set once from an `ImageSize` in the constructor (V2) |

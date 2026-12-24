@@ -372,6 +372,20 @@ describe('capture', { timeout: 15_000 }, () => {
     );
   });
 
+  test('a 413 shows one alert, under the text, and none in the footer (task 4.29 review)', async () => {
+    server.use(http.post('*/api/v1/entries', () => backend.problem(413, 'payload-too-large')));
+    const { user, sheet } = await openCapture();
+    await user.type(
+      within(sheet).getByRole('textbox', { name: 'Title (optional)' }),
+      'A very long day',
+    );
+    await user.click(saveButton(sheet));
+
+    const alert = await within(sheet).findByRole('alert');
+    expect(alert).toHaveTextContent('This entry is too long to save. Shorten the text.');
+    expect(within(sheet).getAllByRole('alert')).toHaveLength(1);
+  });
+
   test('a 409 entry-stale keeps the typed text and offers to load the latest version (D-23)', async () => {
     backend.state.entries.set(
       'entry-saved',

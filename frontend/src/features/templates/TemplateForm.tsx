@@ -1,5 +1,5 @@
-import { Plus, X } from 'lucide-react';
-import { useState, type ReactNode } from 'react';
+import type { JSONContent } from '@tiptap/react';
+import { useId, useState, type ReactNode } from 'react';
 import { ApiProblem, problemMessage } from '../../api/problem';
 import {
   useCreateTemplate,
@@ -19,15 +19,25 @@ import {
   AlertDialogTitle,
 } from '../../components/ui/dialog';
 import { useOpening } from '../../lib/dialog';
+import { PROMPT_LEVEL, templateForSave } from '../../lib/templateDoc';
+import { EntryEditor } from '../capture/Editor';
+import { useEntryEditor } from '../capture/editorSetup';
 
-const MAX_PROMPTS = 20;
 const NAME_ERROR = 'Give the template a name of at most 100 characters.';
-const PROMPT_ERROR = 'Each prompt is at most 200 characters.';
+const TEXT_ERROR = 'Something in the text can’t be saved.';
+const TOO_LONG = 'This template is too long to save. Shorten the text.';
+
+/** A new template opens on one empty prompt, so the first words typed are a heading (the form used to show one row). */
+const NEW_TEMPLATE: JSONContent = {
+  type: 'doc',
+  content: [{ type: 'heading', attrs: { level: PROMPT_LEVEL } }],
+};
 
 /**
- * New template, or a template of the user's (task 4.9, D-06): a name and up to 20 prompts, in order. Choosing it in
- * Write puts the prompts in as headings, and the ones left empty go when the entry is saved. Editing or deleting a
- * template never changes an entry that used it.
+ * New template, or a template of the user's (task 4.9, D-06): a name and rich text, written in capture's editor since
+ * task 4.29 (headings, lists, bold, italic, links). Its headings are the prompts. Choosing it in Write puts the text
+ * in above what is written, and prompts left empty go when the entry is saved. Editing or deleting a template never
+ * changes an entry that used it.
  */
 export function TemplateForm({
   template,
@@ -150,37 +160,35 @@ function TemplateFieldsDialog({
   mutation: ReturnType<typeof useCreateTemplate>;
   extra?: ReactNode;
 }) {
-  const [fields, setFields] = useState<TemplateFields>(() => ({
-    name: template?.name ?? '',
-    // A new template starts with one empty prompt row, so the form shows what a prompt is.
-    subheadings: template ? [...template.subheadings] : [''],
-  }));
+  const [name, setName] = useState(template?.name ?? '');
   const [nameError, setNameError] = useState<string>();
-  const [promptError, setPromptError] = useState<string>();
-
-  const setPrompt = (index: number, value: string) =>
-    setFields((now) => ({
-      ...now,
-      subheadings: now.subheadings.map((s, i) => (i === index ? value : s)),
-    }));
-  const removePrompt = (index: number) =>
-    setFields((now) => ({ ...now, subheadings: now.subheadings.filter((_, i) => i !== index) }));
-  const addPrompt = () => setFields((now) => ({ ...now, subheadings: [...now.subheadings, ''] }));
+  const [textError, setTextError] = useState<string>();
+  // Capture's editor (task 4.29, decision 63): the same toolbar and the same allow-list as an entry (D-05), so a
+  // template holds exactly what an entry can. The editor keeps its own document; it is read on Save.
+  const editor = useEntryEditor(
+    template ? template.contentJson : NEW_TEMPLATE,
+    () => setTextError(undefined),
+    'Template text',
+    true,
+  );
+  const labelId = useId();
+  const hintId = useId();
 
   const submit = () => {
-    const name = fields.name.trim();
-    const badName = name.length === 0 || name.length > 100;
-    const badPrompt = fields.subheadings.some((s) => s.trim().length > 200);
+    const badName = name.trim().length === 0 || name.trim().length > 100;
     setNameError(badName ? NAME_ERROR : undefined);
-    setPromptError(badPrompt ? PROMPT_ERROR : undefined);
-    if (badName || badPrompt) return;
+    setTextError(undefined);
+    if (badName) return;
+    const fields: TemplateFields = { name, contentJson: templateForSave(editor.getJSON()) };
     mutation.mutate(fields, {
       onSuccess: () => onOpenChange(false),
       onError: (error) => {
-        if (!(error instanceof ApiProblem) || !error.fieldErrors) return;
+        if (!(error instanceof ApiProblem)) return;
+        if (error.kind === 'payload-too-large') setTextError(TOO_LONG);
+        if (!error.fieldErrors) return;
         const keys = Object.keys(error.fieldErrors);
         if (keys.includes('name')) setNameError(NAME_ERROR);
-        if (keys.some((k) => k.startsWith('subheadings'))) setPromptError(PROMPT_ERROR);
+        if (keys.includes('contentJson')) setTextError(TEXT_ERROR);
       },
     });
   };
@@ -192,51 +200,31 @@ function TemplateFieldsDialog({
       title={title}
       onSubmit={submit}
       pending={mutation.isPending}
-      error={mutation.isError && !nameError && !promptError ? problemMessage(mutation.error) : null}
+      error={mutation.isError && !nameError && !textError ? problemMessage(mutation.error) : null}
       extra={extra}
     >
       <Field
         label="Name"
-        value={fields.name}
-        onChange={(name) => setFields((now) => ({ ...now, name }))}
+        value={name}
+        onChange={setName}
         maxLength={100}
         autoComplete="off"
         error={nameError}
       />
-      <fieldset className="flex flex-col gap-2">
-        <legend className="mb-2 text-small font-strong">Prompts</legend>
-        <ol className="flex flex-col gap-2">
-          {fields.subheadings.map((prompt, index) => (
-            // Prompts have no id of their own; the position is what the server keeps (the order matters).
-            <li key={index} className="flex items-center gap-2">
-              <input
-                aria-label={`Prompt ${index + 1}`}
-                value={prompt}
-                maxLength={200}
-                autoComplete="off"
-                onChange={(event) => setPrompt(index, event.target.value)}
-                className="min-h-11 w-full rounded-sm border border-control bg-page px-3 text-body text-ink"
-              />
-              <Button
-                variant="quiet"
-                aria-label={`Remove prompt ${index + 1}`}
-                onClick={() => removePrompt(index)}
-                className="size-11 shrink-0 px-0"
-              >
-                <X size={20} aria-hidden />
-              </Button>
-            </li>
-          ))}
-        </ol>
-        {promptError && <p className="text-small text-danger">{promptError}</p>}
-        {fields.subheadings.length < MAX_PROMPTS && (
-          <Button variant="quiet" className="self-start" onClick={addPrompt}>
-            <Plus size={20} aria-hidden />
-            Add a prompt
-          </Button>
-        )}
-        <p className="text-small text-ink-2">Empty prompts aren’t kept.</p>
-      </fieldset>
+      <div
+        role="group"
+        aria-labelledby={labelId}
+        aria-describedby={hintId}
+        className="flex flex-col gap-2"
+      >
+        <p id={labelId} className="text-small font-strong">
+          Text
+        </p>
+        <EntryEditor editor={editor} error={textError} hint="A prompt, like Best moment" />
+        <p id={hintId} className="text-small text-ink-2">
+          Each heading is a prompt. In an entry, a prompt left empty goes when you save.
+        </p>
+      </div>
     </FormDialog>
   );
 }

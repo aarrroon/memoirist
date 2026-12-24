@@ -53,6 +53,12 @@ describe('the capture draft', () => {
     expect(readDraft()).toEqual(many);
   });
 
+  test('keeps a prompt longer than 200 characters, now that a template heading has no limit (task 4.29)', () => {
+    const long = { ...draft, prompts: ['Why '.repeat(80).trim()] };
+    writeDraft(long);
+    expect(readDraft()).toEqual(long);
+  });
+
   test('drops keys it doesn’t know', () => {
     localStorage.setItem(
       'memoirist.capture-draft',

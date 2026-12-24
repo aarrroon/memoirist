@@ -200,6 +200,12 @@ class ApiDocsContractTest extends RecentlyDeletedApiTest {
                     .as(schema)
                     .isEqualTo(List.of(Map.of("$ref", "#/components/schemas/TipTapDocument"), Map.of("type", "null")));
         }
+        // A template's document is never null (task 4.29), so it points straight at the same schema.
+        for (String schema : List.of("TemplateResponse", "TemplateCreateRequest", "TemplateUpdateRequest")) {
+            assertThat(map(map(map(schemas.get(schema)).get("properties")).get("contentJson")))
+                    .as(schema)
+                    .isEqualTo(Map.of("$ref", "#/components/schemas/TipTapDocument"));
+        }
     }
 
     @Test

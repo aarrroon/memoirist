@@ -44,7 +44,7 @@ class MigrationsTest {
         MigrateResult result = flyway(schema, SCHEMA_ONLY).migrate();
 
         // The versioned migrations, and nothing repeatable: the seed lives in a location prod never loads.
-        assertThat(result.migrationsExecuted).isEqualTo(4);
+        assertThat(result.migrationsExecuted).isEqualTo(5);
         assertThat(jdbc().sql("SELECT count(*) FROM %s.users".formatted(schema))
                         .query(Long.class)
                         .single())
@@ -54,7 +54,8 @@ class MigrationsTest {
                         "V1__core_schema.sql",
                         "V2__media_dimensions.sql",
                         "V3__media_copies.sql",
-                        "V4__media_duration.sql");
+                        "V4__media_duration.sql",
+                        "V5__template_content.sql");
     }
 
     @Test
@@ -64,13 +65,14 @@ class MigrationsTest {
         MigrateResult result = flyway(schema, SCHEMA_ONLY, DEV_SEED).migrate();
 
         // The versioned migrations first, then the repeatable seed, whatever the file names sort like.
-        assertThat(result.migrationsExecuted).isEqualTo(5);
+        assertThat(result.migrationsExecuted).isEqualTo(6);
         assertThat(appliedScripts(schema))
                 .containsExactly(
                         "V1__core_schema.sql",
                         "V2__media_dimensions.sql",
                         "V3__media_copies.sql",
                         "V4__media_duration.sql",
+                        "V5__template_content.sql",
                         "R__seed_dev_user.sql");
         assertThat(jdbc().sql("SELECT email FROM %s.users WHERE id = :id".formatted(schema))
                         .param("id", DEV_USER_ID)

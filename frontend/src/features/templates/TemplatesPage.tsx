@@ -1,11 +1,13 @@
 import { ChevronRight, Plus } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
+import { useSearchParams } from 'react-router';
 import { problemMessage } from '../../api/problem';
 import { useCreateTemplate, useTemplates, type Template } from '../../api/templates';
 import { ListLoading, LoadError } from '../../components/LoadState';
 import { Page } from '../../components/Page';
 import { Button } from '../../components/ui/button';
 import { useDialog } from '../../lib/dialog';
+import { templateSummary } from '../../lib/templateDoc';
 import { startersToOffer } from './starters';
 import { TemplateForm } from './TemplateForm';
 
@@ -17,6 +19,7 @@ export function TemplatesPage() {
   const [creating, setCreating] = useState(false);
   // A template's form stays in the page while it fades out (lib/dialog.ts, DESIGN.md §7).
   const editing = useDialog<Template>();
+  useOpenFromLink(templates.data, editing.show, setCreating);
   return (
     <Page
       title="Templates"
@@ -50,7 +53,7 @@ export function TemplatesPage() {
                       onClick={() => editing.show(template)}
                       className="flex min-h-14 w-full items-center gap-4 py-3 text-left"
                     >
-                      <TemplateText name={template.name} prompts={template.subheadings} />
+                      <TemplateText name={template.name} content={template.contentJson} />
                       <ChevronRight size={20} aria-hidden className="shrink-0 text-ink-2" />
                     </button>
                   </li>
@@ -76,13 +79,40 @@ export function TemplatesPage() {
   );
 }
 
-function TemplateText({ name, prompts }: { name: string; prompts: readonly string[] }) {
+/**
+ * `?template=<id>` (or `new`) opens that template's form from a link (task 4.29), as `?write=entry` opens capture: the
+ * design check can only load a URL. The parameter goes at once, so Back doesn't open the form again.
+ */
+function useOpenFromLink(
+  own: readonly Template[] | undefined,
+  show: (template: Template) => void,
+  setCreating: (creating: boolean) => void,
+) {
+  const [params, setParams] = useSearchParams();
+  const asked = params.get('template');
+  useEffect(() => {
+    if (!asked || !own) return;
+    const found = own.find((template) => template.id === asked);
+    if (found) show(found);
+    else if (asked === 'new') setCreating(true);
+    setParams(
+      (current) => {
+        current.delete('template');
+        return current;
+      },
+      { replace: true },
+    );
+  }, [asked, own, show, setCreating, setParams]);
+}
+
+// Task 4.29: a template is rich text, so its row says its prompts (its headings), or the start of its words when it
+// has none, in at most two lines.
+function TemplateText({ name, content }: { name: string; content: unknown }) {
+  const summary = templateSummary(content);
   return (
     <span className="flex min-w-0 flex-1 flex-col">
       <span className="text-body font-strong">{name}</span>
-      <span className="text-small text-ink-2">
-        {prompts.length > 0 ? prompts.join(' · ') : 'No prompts'}
-      </span>
+      <span className="line-clamp-2 text-small text-ink-2">{summary || 'No prompts'}</span>
     </span>
   );
 }
@@ -131,7 +161,7 @@ function StarterGallery({ own }: { own: readonly Template[] }) {
         <ul className="flex flex-col divide-y divide-line border-y border-line">
           {offer.map((starter) => (
             <li key={starter.name} className="flex min-h-14 items-center gap-4 py-3">
-              <TemplateText name={starter.name} prompts={starter.subheadings} />
+              <TemplateText name={starter.name} content={starter.contentJson} />
               <Button
                 aria-label={`Add ${starter.name}`}
                 disabled={create.isPending}
