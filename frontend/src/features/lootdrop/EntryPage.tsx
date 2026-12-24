@@ -9,7 +9,7 @@ import { ApiProblem, problemMessage } from '../../api/problem';
 import { templatesQuery } from '../../api/templates';
 import { useMe } from '../../api/users';
 import { useWeek } from '../../api/weeks';
-import { RetryButton } from '../../components/LoadState';
+import { LoadError, NotHere } from '../../components/LoadState';
 import { Page } from '../../components/Page';
 import { RichText } from '../../components/RichText';
 import { Swipe } from '../../components/Swipe';
@@ -57,27 +57,12 @@ export function EntryPage() {
 
   if (entry.isError || me.isError) {
     const error = entry.error ?? me.error;
-    const missing = error instanceof ApiProblem && error.kind === 'not-found';
-    return (
-      <Page title={missing ? 'Not here' : 'Can’t reach memoirist'}>
-        <p className="text-body text-ink-2">{problemMessage(error)}</p>
-        {missing ? (
-          <Link to="/" className="flex min-h-11 items-center text-body font-strong text-accent">
-            Go to your journal
-          </Link>
-        ) : (
-          <RetryButton
-            className="self-start"
-            onRetry={() => {
-              void entry.refetch();
-              void me.refetch();
-            }}
-          >
-            Try again
-          </RetryButton>
-        )}
-      </Page>
-    );
+    // Task 4.25 (REVIEW.md #47): an entry that isn't the user's (or was erased) says so; anything else is the one
+    // *Can't reach memoirist* block, as the screen's heading, whose *Try again* refetches whichever query failed.
+    if (error instanceof ApiProblem && error.kind === 'not-found') {
+      return <NotHere line={problemMessage(error)} />;
+    }
+    return <LoadError error={error} heading="h1" />;
   }
   if (!entry.data || !me.data) {
     return (

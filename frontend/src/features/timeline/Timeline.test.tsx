@@ -3,6 +3,7 @@ import userEvent from '@testing-library/user-event';
 import { http, HttpResponse } from 'msw';
 import { describe, expect, test } from 'vitest';
 import type { TimelinePage } from '../../api/timeline';
+import { devUser } from '../../test/msw/handlers';
 import { server } from '../../test/msw/server';
 import { timelineHandlers, timelineJournal, type SeenRequest } from '../../test/msw/timeline';
 import { renderApp } from '../../test/render';
@@ -23,11 +24,17 @@ function serve() {
   return { journal, seen, listRequests };
 }
 
-const rowNames = () =>
-  screen
-    .getAllByRole('link')
-    .filter((link) => link.getAttribute('href')?.startsWith('/entries/'))
-    .map((link) => link.getAttribute('aria-label'));
+/** Each entry row's accessible name, in order: since task 4.25 it is computed from the row's words, not an aria-label. */
+const rowNames = () => {
+  const names: string[] = [];
+  screen.getAllByRole('link', {
+    name: (name, link) => {
+      if (link.getAttribute('href')?.startsWith('/entries/')) names.push(name);
+      return true;
+    },
+  });
+  return names;
+};
 
 describe('the Timeline (F-16)', () => {
   test('lists every entry newest first under month headings, with display titles, counts and tags', async () => {
@@ -66,8 +73,11 @@ describe('the Timeline (F-16)', () => {
     expect(within(sealed).getByText('25 Oct')).toBeVisible();
     // Its tags (Work, Surprise) and its photo count never show on the row.
     expect(within(sealed).queryByText(/Work|Surprise/)).toBeNull();
-    // The row holds exactly its date, the star's words and the opening date.
-    expect(sealed.textContent).toBe('25 OctSunLoot DropOpens 25 Oct 2027');
+    // The row holds exactly its date, the star's words and the opening date, and (since task 4.25) the hidden words of
+    // its name, which say the memory date in full.
+    expect(sealed.textContent).toBe(
+      '25 OctSunLoot Drop, Sunday 25 October 2026, Opens 25 Oct 2027',
+    );
     expect(sealed).toHaveAttribute('href', '/entries/entry-sealed');
     // Nothing of the sealed, the deleted or the other user's entry is anywhere on the screen.
     expect(document.body.textContent).not.toMatch(SECRETS);
@@ -184,6 +194,171 @@ describe('the Timeline (F-16)', () => {
     );
     renderApp('/entries');
     expect(await screen.findByRole('button', { name: 'Write your first entry' })).toBeVisible();
+  });
+});
+
+// Task 4.25: the small fixes. The stand-in journal still holds the sealed Loot Drop, the Recently deleted entry and
+// Bob's entry, and SECRETS is checked wherever the list is drawn.
+describe('the Timeline’s states (task 4.25)', () => {
+  const OFFLINE = { timeout: 15_000 };
+  const main = () => within(screen.getByRole('main'));
+
+  /** Two pages of one row each, the first held until the test lets it go. */
+  function twoPages() {
+    let release: () => void = () => undefined;
+    const answered = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    const pages: TimelinePage[] = [
+      {
+        items: [row('p1', '2026-10-28', 'First page')],
+        page: 0,
+        size: 50,
+        totalItems: 2,
+        totalPages: 2,
+      },
+      {
+        items: [row('p2', '2026-10-02', 'Second page')],
+        page: 1,
+        size: 50,
+        totalItems: 2,
+        totalPages: 2,
+      },
+    ];
+    server.use(
+      http.get('*/api/v1/entries', async ({ request }) => {
+        const index = Number(new URL(request.url).searchParams.get('page'));
+        if (index === 0) await answered;
+        return HttpResponse.json(pages[index]);
+      }),
+    );
+    return { release };
+  }
+
+  // REVIEW.md #32 (UX-12): the first press used to refetch only the list, and the user query's error kept the block.
+  test(
+    'one Try again recovers the Timeline when both its queries failed',
+    { timeout: 40_000 },
+    async () => {
+      serve();
+      let online = false;
+      const offline = (ok: () => Response) => () => (online ? ok() : HttpResponse.error());
+      server.use(
+        http.get(
+          '*/api/v1/users/me',
+          offline(() => HttpResponse.json(devUser)),
+        ),
+        http.get(
+          '*/api/v1/entries',
+          offline(() =>
+            HttpResponse.json({
+              items: [row('r1', '2026-11-20', 'Back online')],
+              page: 0,
+              size: 50,
+              totalItems: 1,
+              totalPages: 1,
+            }),
+          ),
+        ),
+      );
+      const user = userEvent.setup();
+      renderApp('/entries');
+
+      const block = await screen.findByRole('alert', {}, OFFLINE);
+      expect(
+        within(block).getByRole('heading', { level: 2, name: 'Can’t reach memoirist' }),
+      ).toBeVisible();
+      // The screen's own heading stays: it doesn't depend on what failed.
+      expect(screen.getByRole('heading', { level: 1, name: 'Timeline' })).toBeVisible();
+
+      online = true;
+      await user.click(within(block).getByRole('button', { name: 'Try again' }));
+      expect(await screen.findByText('Back online', {}, OFFLINE)).toBeVisible();
+      expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+    },
+  );
+
+  // REVIEW.md #43 (MO-08) and decision 62: the row never sits under the outline, and only the last page ends with it.
+  test('the Recently deleted row waits for the list, and shows only after the last page, as its last row', async () => {
+    serve();
+    const { release } = twoPages();
+    const user = userEvent.setup();
+    renderApp('/entries');
+    expect(await screen.findByRole('heading', { level: 1, name: 'Timeline' })).toBeVisible();
+    const deletedRow = () => main().queryByRole('link', { name: 'Recently deleted' });
+    expect(deletedRow()).not.toBeInTheDocument();
+
+    release();
+    await screen.findByText('First page');
+    // More to come: the row waits.
+    expect(deletedRow()).not.toBeInTheDocument();
+
+    await user.click(screen.getByRole('button', { name: 'Show earlier entries' }));
+    await screen.findByText('Second page');
+    const link = deletedRow();
+    expect(link).toHaveAttribute('href', '/recently-deleted');
+    const links = main().getAllByRole('link');
+    expect(links[links.length - 1]).toBe(link);
+    expect(document.body.textContent).not.toMatch(SECRETS);
+  });
+
+  // Decision 62 (design.md §10: a rail never repeats the column). jsdom draws no CSS, so this checks the class the
+  // shell itself hides the tab bar with at `lg`; e2e/lists.spec.ts measures it at 1440 and 375 px.
+  test('on a laptop the row isn’t drawn: it is hidden from lg, where the side nav takes over', async () => {
+    serve();
+    renderApp('/entries');
+    await screen.findByText('Post-trip blues');
+    expect(main().getByRole('link', { name: 'Recently deleted' })).toHaveClass('lg:hidden');
+    // The phone's tab bar goes at the same breakpoint, so the row and the side nav never show together.
+    const tabBar = screen
+      .getAllByRole('navigation', { name: 'Main' })
+      .find((nav) => nav.classList.contains('fixed'));
+    expect(tabBar).toHaveClass('lg:hidden');
+  });
+
+  // REVIEW.md #34 (MO-11): the list fades in over its outline only when the outline was shown.
+  // A quick answer that simply appears is timing, proved with fake timers in lib/useDelayed.test.ts: here MSW's answer
+  // time depends on the machine's load.
+  test('the list fades in once its outline was shown', async () => {
+    serve();
+    const { release } = twoPages();
+    renderApp('/entries');
+    expect((await screen.findAllByTestId('outline-shape', {}, OFFLINE)).length).toBeGreaterThan(0);
+    release();
+    expect((await screen.findByText('First page')).closest('.animate-fade-in')).not.toBeNull();
+    expect(screen.queryByTestId('outline-shape')).not.toBeInTheDocument();
+  });
+
+  // DESIGN.md §7: under reduced motion the outline is swapped at once, with no fade at all.
+  test('under reduced motion the outline is swapped for the list at once', async () => {
+    const real = Object.getOwnPropertyDescriptor(window, 'matchMedia');
+    Object.defineProperty(window, 'matchMedia', {
+      configurable: true,
+      value: (query: string) => ({
+        matches: query === '(prefers-reduced-motion: reduce)',
+        media: query,
+        onchange: null,
+        addListener: () => undefined,
+        removeListener: () => undefined,
+        addEventListener: () => undefined,
+        removeEventListener: () => undefined,
+        dispatchEvent: () => false,
+      }),
+    });
+    try {
+      serve();
+      const { release } = twoPages();
+      renderApp('/entries');
+      expect((await screen.findAllByTestId('outline-shape', {}, OFFLINE)).length).toBeGreaterThan(
+        0,
+      );
+      release();
+      const first = await screen.findByText('First page');
+      expect(first.closest('.animate-fade-in')).toBeNull();
+      expect(screen.queryByTestId('outline-shape')).not.toBeInTheDocument();
+    } finally {
+      if (real) Object.defineProperty(window, 'matchMedia', real);
+    }
   });
 });
 

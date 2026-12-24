@@ -5,15 +5,17 @@ import { problemMessage } from '../../api/problem';
 import { useOpened } from '../../api/lootDrops';
 import { useOnThisDay } from '../../api/onThisDay';
 import { useMe } from '../../api/users';
-import { RetryButton } from '../../components/LoadState';
+import { LoadError, RetryButton } from '../../components/LoadState';
 import { Page } from '../../components/Page';
 import { Button } from '../../components/ui/button';
+import { cn } from '../../lib/cn';
 import { todayIn } from '../../lib/time';
+import { useOutline } from '../../lib/useDelayed';
 import { useNow } from '../../lib/useNow';
 import { OpenedRow } from '../lootdrop/OpenedRow';
 import { useUnlockWatch } from '../lootdrop/useUnlockWatch';
-import { useFirstLetterDone } from '../../lib/firstLetter';
-import { FeedEmpty, FeedError, FeedLoading, FirstLetter } from './FeedStates';
+import { holdsLootDrop, useFirstLetterDone } from '../../lib/firstLetter';
+import { FeedEmpty, FeedLoading, FirstLetter } from './FeedStates';
 import { groupFeed, type FeedSection } from './grouping';
 import { OnThisDay } from './OnThisDay';
 import { WeekSection } from './WeekSection';
@@ -54,28 +56,34 @@ export function FeedPage() {
   const { fetchNextPage } = feed;
   const loadMore = useCallback(() => void fetchNextPage(), [fetchNextPage]);
 
-  let body;
   // The Opened row is waited for too (a failure counts as nothing to show), so it never pushes the feed down after
   // the first paint: layout shift stays at 0.1 or less (design.md §6).
   // On this day is waited for in the same way: it sits above the first photo, so arriving late would push it down.
-  if (!feed.data || !me.data || opened.isPending || onThisDay.isPending) {
-    // Every date needs the user's timezone (non-negotiable 2), so the feed waits for both. The error screen is
-    // only for when nothing could be shown: a failed next page, or a failed refetch in the background, keeps the
-    // weeks already on screen (FeedFoot).
-    body =
-      feed.isError || me.isError ? (
-        <FeedError
-          error={feed.error ?? me.error ?? new Error()}
-          onRetry={() => {
-            if (me.isError) void me.refetch();
-            if (feed.isError) void feed.refetch();
-          }}
-        />
-      ) : (
-        <FeedLoading />
-      );
+  const waiting = !feed.data || !me.data || opened.isPending || onThisDay.isPending;
+  // Every date needs the user's timezone (non-negotiable 2), so the feed waits for both. The error screen is only for
+  // when nothing could be shown: a failed next page, or a failed refetch in the background, keeps the weeks already on
+  // screen (FeedFoot).
+  const failed = waiting && (feed.isError || me.isError);
+  // Task 4.25 (REVIEW.md #34, MO-11): the content fades in over the outline, only if the outline was drawn.
+  const outline = useOutline(waiting && !failed);
+
+  let body;
+  if (failed) {
+    // The one *Can't reach memoirist* block (task 4.25): its *Try again* refetches whichever of the two failed.
+    body = (
+      <div className="pt-8">
+        <LoadError error={feed.error ?? me.error} />
+      </div>
+    );
+  } else if (!feed.data || !me.data || opened.isPending || onThisDay.isPending) {
+    // `waiting` again, spelled out so TypeScript knows the data is there below.
+    body = <FeedLoading show={outline.show} />;
   } else if (weeks.length === 0) {
-    body = <FeedEmpty zone={me.data.timezone} now={now} />;
+    body = (
+      <div className={outline.reveal}>
+        <FeedEmpty zone={me.data.timezone} now={now} />
+      </div>
+    );
   } else {
     const hasOpened = (opened.data?.length ?? 0) > 0;
     const memories = onThisDay.data && onThisDay.data.length > 0 && (
@@ -84,8 +92,16 @@ export function FeedPage() {
     const firstWeekId = weeks[0]?.id;
     const firstEntryId = weeks[0]?.entries[0]?.id;
     // Task 4.22 (FT-07, decision 14): the first letter stays below the first entry until it is written or skipped.
+    // Task 4.25 (the user's answer, 2026-12-08): and never once the journal holds a sealed or opened Loot Drop, read
+    // from the sealed cards and opened entries loaded here and the Opened row (lib/firstLetter.ts, D-10).
     // Skip removes the button pressed, so focus goes to the entry just above it, without scrolling the reader away.
-    const letter = !letterDone && (
+    const offerLetter =
+      !letterDone &&
+      !holdsLootDrop(
+        weeks.flatMap((week) => week.entries),
+        opened.data?.length ?? 0,
+      );
+    const letter = offerLetter && (
       <FirstLetter
         zone={me.data.timezone}
         now={now}
@@ -108,7 +124,7 @@ export function FeedPage() {
         (hasOpened && memories) || letter || null
       );
     body = (
-      <div className="flex flex-col gap-8">
+      <div className={cn('flex flex-col gap-8', outline.reveal)}>
         {hasOpened ? <OpenedRow rows={opened.data ?? []} /> : memories}
         {groups.map((group) => (
           <section

@@ -10,8 +10,10 @@ import { Page } from '../../components/Page';
 import { StarMark } from '../../components/TravellingStar';
 import { Button } from '../../components/ui/button';
 import { Chip } from '../../components/ui/chip';
+import { cn } from '../../lib/cn';
 import { displayTitle } from '../../lib/displayTitle';
 import { dayIn, formatDay, formatShortDay, timelineDay } from '../../lib/time';
+import { useOutline } from '../../lib/useDelayed';
 import { useNow } from '../../lib/useNow';
 import { useUiStore } from '../../stores/ui';
 import { useUnlockWatch } from '../lootdrop/useUnlockWatch';
@@ -52,16 +54,27 @@ export function TimelinePage() {
       <TagFilter selected={tagId} onChoose={choose} />
       {/* Keyed by the filter, so the foot's observer and the scroll-to-chip start again for each list. */}
       <TimelineList key={tagId ?? 'all'} tagId={tagId} onClear={() => choose(null)} />
-      {/* Task 4.12 (F-18): Recently deleted is reached from You and from here, a row with a chevron at the foot. */}
-      <Link
-        to="/recently-deleted"
-        className="hover-row flex min-h-14 items-center gap-4 border-b border-line text-body"
-      >
-        <Trash2 size={20} aria-hidden className="shrink-0 text-ink-2" />
-        <span className="flex-1">Recently deleted</span>
-        <ChevronRight size={20} aria-hidden className="shrink-0 text-ink-2" />
-      </Link>
     </Page>
+  );
+}
+
+/**
+ * Task 4.12 (F-18): Recently deleted is reached from You and from here, a row with a chevron at the Timeline's foot.
+ * Task 4.25 (decision 62, REVIEW.md #43, MO-08): it is the very last row, drawn only once the last page has loaded,
+ * so it never sits under the outline and then drops (the Timeline's layout shift was 0.063); and only on a phone,
+ * because from `lg` the side nav's bottom item is Recently deleted already (design.md §10: a rail never repeats the
+ * column). `lg` is where the shell swaps the tab bar for the side nav, so the two can't disagree.
+ */
+function RecentlyDeletedRow() {
+  return (
+    <Link
+      to="/recently-deleted"
+      className="hover-row flex min-h-14 items-center gap-4 border-y border-line text-body lg:hidden"
+    >
+      <Trash2 size={20} aria-hidden className="shrink-0 text-ink-2" />
+      <span className="flex-1">Recently deleted</span>
+      <ChevronRight size={20} aria-hidden className="shrink-0 text-ink-2" />
+    </Link>
   );
 }
 
@@ -86,11 +99,14 @@ function TagFilter({
     selectedRef.current?.scrollIntoView({ block: 'nearest', inline: 'nearest' });
   }, [tagCount]);
 
+  // Task 4.25 (REVIEW.md #41, UX-20): the row ends with the gutter's 16 px (its end padding, which Chromium counts in
+  // what scrolls), and scroll-padding of the same 16 px at each end, so a chip brought into view by scrollIntoView
+  // (above) rests on the gutter instead of flush against the screen's edge, as it did before.
   return (
     <div
       role="group"
       aria-label="Filter by tag"
-      className="-mx-4 flex min-h-11 gap-2 overflow-x-auto px-4 md:mx-0 md:px-0 lg:flex-wrap"
+      className="-mx-4 flex min-h-11 scroll-px-4 gap-2 overflow-x-auto px-4 md:mx-0 md:scroll-px-0 md:px-0 lg:flex-wrap"
     >
       <Chip
         selected={selected === null}
@@ -131,47 +147,92 @@ function TimelineList({ tagId, onClear }: { tagId: string | null; onClear: () =>
   useUnlockWatch(sealed, now);
   const { fetchNextPage } = timeline;
   const loadMore = useCallback(() => void fetchNextPage(), [fetchNextPage]);
+  // Only a failure with nothing to show is the screen's: a failed next page, or a failed refetch behind rows already
+  // drawn, keeps them (ListFoot).
+  const timelineFailed = timeline.isError && !timeline.data;
+  const meFailed = me.isError && !me.data;
+  const outline = useOutline(!(timeline.data && me.data) && !timelineFailed && !meFailed);
 
-  if (timeline.isError && !timeline.data) {
-    // A tag that isn't the user's, or was deleted since the link was made, is 404 (API_CONTRACT §Entries).
-    if (timeline.error instanceof ApiProblem && timeline.error.kind === 'not-found') {
-      return (
-        <Empty
-          line="This tag isn’t in your journal any more."
-          action={<Button onClick={onClear}>Clear the filter</Button>}
-        />
-      );
-    }
-    return <LoadError error={timeline.error} onRetry={() => void timeline.refetch()} />;
-  }
-  if (me.isError) return <LoadError error={me.error} onRetry={() => void me.refetch()} />;
-  if (!timeline.data || !me.data) return <ListLoading label="Opening your timeline…" rows={6} />;
-
-  if (rows.length === 0) {
-    return tagId ? (
-      // DESIGN.md §7: an invitation, with the action that fills it.
+  // A tag that isn't the user's, or was deleted since the link was made, is 404 (API_CONTRACT §Entries).
+  if (
+    timelineFailed &&
+    timeline.error instanceof ApiProblem &&
+    timeline.error.kind === 'not-found'
+  ) {
+    return (
       <Empty
-        line="No entries with this tag yet."
+        line="This tag isn’t in your journal any more."
         action={<Button onClick={onClear}>Clear the filter</Button>}
       />
-    ) : (
-      <Empty
-        line="Every entry you write is listed here, newest first."
-        action={
-          <Button
-            variant="primary"
-            onClick={(event) => openCapture('entry', { opener: event.currentTarget })}
-          >
-            <Plus size={20} aria-hidden />
-            Write your first entry
-          </Button>
-        }
-      />
+    );
+  }
+  // Task 4.25 (REVIEW.md #32): one block for both queries; its *Try again* refetches whichever failed (api/retry.ts).
+  if (timelineFailed || meFailed) {
+    return <LoadError error={timelineFailed ? timeline.error : me.error} />;
+  }
+  if (!timeline.data || !me.data) {
+    return <ListLoading label="Opening your timeline…" rows={6} show={outline.show} />;
+  }
+
+  if (rows.length === 0) {
+    return (
+      <div className={cn('flex flex-col gap-8', outline.reveal)}>
+        {tagId ? (
+          // DESIGN.md §7: an invitation, with the action that fills it.
+          <Empty
+            line="No entries with this tag yet."
+            action={<Button onClick={onClear}>Clear the filter</Button>}
+          />
+        ) : (
+          <Empty
+            line="Every entry you write is listed here, newest first."
+            action={
+              <Button
+                variant="primary"
+                onClick={(event) => openCapture('entry', { opener: event.currentTarget })}
+              >
+                <Plus size={20} aria-hidden />
+                Write your first entry
+              </Button>
+            }
+          />
+        )}
+        <RecentlyDeletedRow />
+      </div>
     );
   }
 
   const zone = me.data.timezone;
   const total = timeline.data.pages[0]?.totalItems ?? rows.length;
+  // A section's space (32 px, design.md §1) between the list and the Recently deleted row.
+  return (
+    <div className={cn('flex flex-col gap-8', outline.reveal)}>
+      <TimelineRows total={total} months={months} zone={zone}>
+        <ListFoot
+          hasNextPage={timeline.hasNextPage}
+          isFetchingNextPage={timeline.isFetchingNextPage}
+          failed={timeline.isFetchNextPageError}
+          error={timeline.error}
+          fetchNextPage={loadMore}
+        />
+      </TimelineRows>
+      {!timeline.hasNextPage && <RecentlyDeletedRow />}
+    </div>
+  );
+}
+
+/** The rows under their month headings, then the list's foot. */
+function TimelineRows({
+  total,
+  months,
+  zone,
+  children,
+}: {
+  total: number;
+  months: ReturnType<typeof groupByMonth>;
+  zone: string;
+  children: ReactNode;
+}) {
   return (
     <div className="flex flex-col gap-4">
       <p role="status" className="sr-only">
@@ -195,13 +256,7 @@ function TimelineList({ tagId, onClear }: { tagId: string | null; onClear: () =>
           </ul>
         </section>
       ))}
-      <ListFoot
-        hasNextPage={timeline.hasNextPage}
-        isFetchingNextPage={timeline.isFetchingNextPage}
-        failed={timeline.isFetchNextPageError}
-        error={timeline.error}
-        fetchNextPage={loadMore}
-      />
+      {children}
     </div>
   );
 }
@@ -213,6 +268,15 @@ function Empty({ line, action }: { line: string; action: ReactNode }) {
       {action}
     </div>
   );
+}
+
+/**
+ * Words a screen reader says as part of a row's name, which the screen shows another way (task 4.25). Never starting
+ * or ending with a space: a name is built from each element's words trimmed, so the spaces live in the visible text
+ * beside it (`{` ${photos} `}`), where a line's leading and trailing spaces aren't drawn.
+ */
+function Unseen({ children }: { children: string }) {
+  return <span className="sr-only">{children}</span>;
 }
 
 /** The row's date column (DESIGN.md §4 Rows): "28 Oct" in `title` over "Wed" in `meta`. */
@@ -230,46 +294,51 @@ function RowDate({ day }: { day: string }) {
  * A Timeline row (DESIGN.md §4 Rows, D-24): the date, then the display title (title, else the preview line, else
  * *Photo* / *Diary page* / *Voice note*) over a line of media counts and tags. The whole row opens the entry, so the
  * tags are text here, not links (a link can't hold another); the chips above filter by them.
+ *
+ * Its name comes from its own words (task 4.25): "First team lunch, Wednesday 11 November 2026, 2 photos, tagged
+ * Work". The title, the counts and the tags are read where they are drawn, and hidden words (`sr-only`) give the bare
+ * numbers their meaning and stand in for the short date column. Until 4.25 an `aria-label` said the same in its own
+ * order, so the words on screen ("2", "Work") weren't a run of the name: axe's label-content-name-mismatch (WCAG 2.5.3,
+ * Label in Name) failed every row, and someone using voice control couldn't count on what they saw being the name.
  */
 function EntryRow({ row }: { row: TimelineRow }) {
   const title = displayTitle(row) ?? 'Entry';
   const photos = row.photoCount ?? 0;
   const voiceNotes = row.voiceNoteCount ?? 0;
   const tags = row.tags.map((tag) => tag.name).join(', ');
-  const label = [
-    title,
-    formatDay(row.entryDate, { year: true }),
-    photos > 0 && plural(photos, 'photo', 'photos'),
-    voiceNotes > 0 && plural(voiceNotes, 'voice note', 'voice notes'),
-    tags && `tagged ${tags}`,
-  ]
-    .filter(Boolean)
-    .join(', ');
   const hasSecondLine = photos > 0 || voiceNotes > 0 || tags !== '';
   return (
-    <Link
-      to={`/entries/${row.id}`}
-      aria-label={label}
-      className="hover-row flex min-h-14 gap-4 py-3"
-    >
+    <Link to={`/entries/${row.id}`} className="hover-row flex min-h-14 gap-4 py-3">
       <RowDate day={row.entryDate} />
       <span className="flex min-w-0 flex-1 flex-col">
-        <span className="line-clamp-2 text-body">{title}</span>
+        <span className="line-clamp-2 text-body">
+          {title}
+          <Unseen>{`, ${formatDay(row.entryDate, { year: true })}`}</Unseen>
+        </span>
         {hasSecondLine && (
           <span className="flex min-w-0 items-center gap-3 text-small text-ink-2">
             {photos > 0 && (
               <span className="flex shrink-0 items-center gap-1">
                 <Image size={16} aria-hidden />
-                {photos}
+                <Unseen>,</Unseen>
+                {` ${photos} `}
+                <Unseen>{photos === 1 ? 'photo' : 'photos'}</Unseen>
               </span>
             )}
             {voiceNotes > 0 && (
               <span className="flex shrink-0 items-center gap-1">
                 <Mic size={16} aria-hidden />
-                {voiceNotes}
+                <Unseen>,</Unseen>
+                {` ${voiceNotes} `}
+                <Unseen>{voiceNotes === 1 ? 'voice note' : 'voice notes'}</Unseen>
               </span>
             )}
-            {tags && <span className="truncate">{tags}</span>}
+            {tags && (
+              <span className="truncate">
+                <Unseen>, tagged</Unseen>
+                {` ${tags}`}
+              </span>
+            )}
           </span>
         )}
       </span>
@@ -290,21 +359,24 @@ function SealedRow({
   zone: string;
 }) {
   const opens = row.unlockDate ? `Opens ${formatShortDay(dayIn(row.unlockDate, zone))}` : null;
+  // Named from its own words, as EntryRow: "Loot Drop, Thursday 19 November 2026, Opens 23 Jan 2027" (task 4.25).
   return (
-    <Link
-      to={`/entries/${row.id}`}
-      aria-label={['Loot Drop', formatDay(row.entryDate, { year: true }), opens]
-        .filter(Boolean)
-        .join(', ')}
-      className="hover-row flex min-h-14 gap-4 py-3"
-    >
+    <Link to={`/entries/${row.id}`} className="hover-row flex min-h-14 gap-4 py-3">
       <RowDate day={row.entryDate} />
       <span className="flex min-w-0 flex-1 flex-col">
         <span className="flex items-center gap-2 text-body font-strong text-accent">
           <StarMark size={16} />
-          Loot Drop
+          <span>
+            Loot Drop
+            <Unseen>{`, ${formatDay(row.entryDate, { year: true })}`}</Unseen>
+          </span>
         </span>
-        {opens && <span className="text-small text-ink-2">{opens}</span>}
+        {opens && (
+          <span className="text-small text-ink-2">
+            <Unseen>,</Unseen>
+            {` ${opens}`}
+          </span>
+        )}
       </span>
       <ChevronRight size={16} aria-hidden className="mt-1 shrink-0 text-ink-2" />
     </Link>
