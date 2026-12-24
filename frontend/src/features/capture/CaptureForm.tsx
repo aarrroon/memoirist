@@ -12,12 +12,12 @@ import { Button } from '../../components/ui/button';
 import { entryDisplayTitle } from '../../lib/displayTitle';
 import { fileProblem, isImageType, MAX_FILES } from '../../lib/files';
 import { markFirstLetterWritten } from '../../lib/firstLetter';
-import { pictureUrl } from '../../lib/media';
+import { pictureUrl, storedSeconds } from '../../lib/media';
 import { markArriving } from '../../lib/motion';
 import { notify } from '../../lib/notify';
 import { readPhotoDay, usableDay } from '../../lib/photoDate';
 import { canRecord } from '../../lib/recording';
-import { captionForSave, insertTemplateHeadings, isBlankDoc } from '../../lib/templateDoc';
+import { captionForSave, insertTemplate, isBlankDoc, promptsOf } from '../../lib/templateDoc';
 import {
   addDays,
   addMonthsClamped,
@@ -154,6 +154,8 @@ const uploadedItem = (m: Entry['media'][number]): TrayItem => ({
   status: 'uploaded',
   mediaId: m.id,
   error: null,
+  // A voice note's stored length (task 4.26), so Edit shows it before Play; undefined for a picture or an old note.
+  seconds: storedSeconds(m) ?? undefined,
 });
 
 export function CaptureForm({
@@ -685,11 +687,19 @@ export function CaptureForm({
         setStale(true);
         return;
       }
-      if (error instanceof ApiProblem && error.kind === 'validation-failed') {
-        setFieldErrors(fieldMessages(error));
-      }
       if (error instanceof ApiProblem && error.kind === 'payload-too-large') {
+        // The editor's own error line is an alert (task 4.29), so the footer stays quiet: one failure, one alert.
         setFieldErrors({ contentJson: 'This entry is too long to save. Shorten the text.' });
+        setMessage(null);
+        return;
+      }
+      if (error instanceof ApiProblem && error.kind === 'validation-failed') {
+        const fields = fieldMessages(error);
+        setFieldErrors(fields);
+        if (fields.contentJson) {
+          setMessage(null);
+          return;
+        }
       }
       setMessage(problemMessage(error));
     },
@@ -794,12 +804,15 @@ export function CaptureForm({
     onError: (error) => setMessage(problemMessage(error)),
   });
 
-  const chooseTemplate = (template: { id: string; subheadings: string[] }) => {
-    editor.commands.setContent(insertTemplateHeadings(editor.getJSON(), template.subheadings));
+  // Task 4.29: a template is rich text. It goes in as written, above what is already there (D-23), and its headings
+  // are the prompts that are tidied away on save when left empty (D-06).
+  const chooseTemplate = (template: { id: string; contentJson: unknown }) => {
+    editor.commands.setContent(insertTemplate(editor.getJSON(), template.contentJson));
     setContent(editor.getJSON());
     setTemplateId(template.id);
     // Prompts from an earlier choice stay in the list, so they are tidied away on save too.
-    setPrompts((list) => [...list, ...template.subheadings.filter((p) => !list.includes(p))]);
+    const added = promptsOf(template.contentJson);
+    setPrompts((list) => [...list, ...added.filter((p) => !list.includes(p))]);
   };
 
   // The first letter (task 4.16, D-33): written today, sealed for a month, so its only seal is the Seal it in the

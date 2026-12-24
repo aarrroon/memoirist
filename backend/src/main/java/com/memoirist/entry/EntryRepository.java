@@ -336,6 +336,45 @@ public interface EntryRepository extends Repository<Entry, UUID> {
             @Param("now") Instant now);
 
     /**
+     * How many pictures and voice notes the user's entries hold whose memory date is on or after {@code from} and, when
+     * {@code to} is given, on or before it: an Era's photos and voice notes (task 4.26, REVIEW.md #46). The same entries
+     * as {@link #countOpenEntriesByWeek} counts, so the Era's four figures always agree. One row, zeros when there is
+     * nothing: an aggregate with no {@code group by} answers once even for no rows, and {@code count} is never null.
+     *
+     * <p>What a voice note is follows {@code MediaKind}: a file whose type starts with {@code audio/}; every other file
+     * is a picture, diary pages included. {@code filter (where …)} is HQL's per-aggregate restriction (Postgres has it
+     * natively), so both figures come from one pass over the rows.
+     *
+     * @param to the last day, or {@code null} for no end (an ongoing Era)
+     */
+    // TODO(human) PRACTICE: Write the JPQL for this count. It must count the media of the user's own entries inside the
+    //   dates, both ends included, split into pictures and voice notes, and it must leave out every entry that is
+    //   still a sealed Loot Drop, IN THE QUERY ITSELF, so no Java code after it can forget. Entries in Recently deleted
+    //   must not count either: decide whether you need to write anything for them, and why.
+    // Hint: D-10 ("it never counts") and D-30. countOpenEntriesByWeek above has the seal clause to copy. Entry's
+    //   @SQLRestriction("deleted_at IS NULL") is added wherever Entry appears in JPQL (CLAUDE.md, Mistakes to avoid);
+    //   starting from Entry, not Media, makes that easy to see. A native query would need the clause written.
+    //   `select new com.memoirist.entry.EntryMediaCounts(count(m) filter (where ...), count(m) filter (where ...))`
+    //   gives both figures in one statement. EraMediaCountsTest goes red if the seal clause is removed.
+    // ┌── ANSWER ▼ (delete or fold this block, write your own, then compare) ──
+    @Query("""
+            select new com.memoirist.entry.EntryMediaCounts(
+                count(m) filter (where m.mediaType not like 'audio/%'),
+                count(m) filter (where m.mediaType like 'audio/%'))
+            from Entry e join e.media m
+            where e.userId = :userId
+              and e.entryDate >= :from
+              and (cast(:to as LocalDate) is null or e.entryDate <= :to)
+              and (e.unlockDate is null or e.unlockDate <= :now)
+            """)
+    EntryMediaCounts countOpenMediaInDates(
+            @Param("userId") UUID userId,
+            @Param("from") LocalDate from,
+            @Param("to") LocalDate to,
+            @Param("now") Instant now);
+    // └── END ANSWER ▲ ──
+
+    /**
      * How many of the user's entries carry each tag: the {@code entryCount} of {@code GET /tags}. A tag that no entry
      * carries isn't returned, so the caller treats a missing tag as {@code 0}.
      *

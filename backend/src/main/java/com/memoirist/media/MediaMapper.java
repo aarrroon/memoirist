@@ -40,7 +40,21 @@ public class MediaMapper {
                 media.getWidth(),
                 media.getHeight(),
                 signedOrNull(media.getThumbnailKey()),
-                signedOrNull(media.getScreenKey()));
+                signedOrNull(media.getScreenKey()),
+                media.getDurationMs());
+    }
+
+    /**
+     * One URL for a small picture of this photo, such as a list row's 40 px tile (task 4.26): the thumbnail, or the next
+     * size up when the photo has none, ending at the original (D-43's fallback, done here because a row carries one URL,
+     * not the three a {@link MediaResponse} does). The caller has decided the user may see the photo, as for
+     * {@link #toResponse}.
+     */
+    public String thumbnailUrl(Media media) {
+        String key = media.getThumbnailKey() != null
+                ? media.getThumbnailKey()
+                : media.getScreenKey() != null ? media.getScreenKey() : media.getObjectKey();
+        return storage.presignGet(key);
     }
 
     private String signedOrNull(String objectKey) {

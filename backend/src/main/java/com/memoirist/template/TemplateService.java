@@ -3,6 +3,7 @@ package com.memoirist.template;
 import com.memoirist.common.ConflictException;
 import com.memoirist.common.CreateResult;
 import com.memoirist.common.NotFoundException;
+import com.memoirist.entry.EntryContentValidator;
 import com.memoirist.template.dto.TemplateCreateRequest;
 import com.memoirist.template.dto.TemplateResponse;
 import com.memoirist.template.dto.TemplateUpdateRequest;
@@ -16,10 +17,15 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 /**
- * The user's templates (API_CONTRACT, Templates; D-06). A template is a name and a list of prompts. Entries remember
- * which template they started from ({@code entries.template_id}) but never copy anything from it, so editing a
- * template changes nothing that is already written, and deleting one only empties that column: the database does it
- * ({@code ON DELETE SET NULL}), so this service never touches an entry.
+ * The user's templates (API_CONTRACT, Templates; D-06). A template is a name and a TipTap document whose headings are
+ * its prompts (task 4.29). Entries remember which template they started from ({@code entries.template_id}) but never
+ * copy anything from it on the server: the browser inserts the document into the editor, and what is saved is the
+ * entry's own caption. So editing a template changes nothing that is already written, and deleting one only empties
+ * that column: the database does it ({@code ON DELETE SET NULL}), so this service never touches an entry.
+ *
+ * <p>A template's document is checked with exactly the rules of an entry's caption, by the same class
+ * ({@link EntryContentValidator}: the D-05 allow-list and 200 KB), because it ends up in an entry's caption: anything
+ * a template could hold that a caption couldn't would be refused when the entry is saved.
  *
  * <p>Every lookup is scoped to the current user, and a template that is someone else's is {@code 404}, the same as one
  * that doesn't exist.
@@ -44,6 +50,8 @@ public class TemplateService {
      *
      * @throws NotFoundException if the request names a user who isn't there (the first thing every create checks)
      * @throws ConflictException if the {@code id} belongs to another user's template
+     * @throws com.memoirist.common.ValidationFailedException if the document breaks a D-05 rule ({@code 400})
+     * @throws com.memoirist.common.PayloadTooLargeException if the document is over 200 KB ({@code 413})
      */
     public CreateResult<TemplateResponse> create(TemplateCreateRequest request) {
         User user = users.currentUser();
@@ -60,7 +68,8 @@ public class TemplateService {
                 throw new ConflictException("That id is already in use.");
             }
         }
-        Template template = new Template(id, user.getId(), request.name(), request.subheadings());
+        EntryContentValidator.validate(request.contentJson());
+        Template template = new Template(id, user.getId(), request.name(), request.contentJson());
         return CreateResult.created(TemplateMapper.toResponse(templates.saveAndFlush(template)));
     }
 
@@ -79,14 +88,17 @@ public class TemplateService {
     }
 
     /**
-     * Replaces the template's name and subheadings with the request's (a {@code PUT}). The template is a managed
-     * entity, so Hibernate writes one {@code UPDATE}, or none if nothing changed; the flush is
-     * explicit so that {@code updatedAt} in the response is the new one. No entry is read or written.
+     * Replaces the template's name and document with the request's (a {@code PUT}). The template is looked up first,
+     * so another user's is {@code 404} whatever the body holds, and the document is checked next, so nothing is
+     * written unless both pass. The template is a managed entity, so Hibernate writes one {@code UPDATE}, or none if
+     * nothing changed (a {@code JsonNode} compares by value); the flush is explicit so that {@code updatedAt} in the
+     * response is the new one. No entry is read or written (D-06).
      */
     public TemplateResponse update(UUID templateId, TemplateUpdateRequest request) {
         Template template = find(templateId);
+        EntryContentValidator.validate(request.contentJson());
         template.setName(request.name());
-        template.setSubheadings(request.subheadings());
+        template.setContentJson(request.contentJson());
         return TemplateMapper.toResponse(templates.saveAndFlush(template));
     }
 

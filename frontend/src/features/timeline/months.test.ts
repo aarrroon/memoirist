@@ -14,6 +14,7 @@ function row(id: string, entryDate: string, isLocked = false): TimelineRow {
     photoCount: isLocked ? null : 0,
     voiceNoteCount: isLocked ? null : 0,
     firstMediaKind: null,
+    thumbnailUrl: null,
     tags: [],
     createdAt: `${entryDate}T00:00:00Z`,
     unlockDate: isLocked ? '2027-10-24T22:00:00Z' : null,

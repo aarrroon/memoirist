@@ -49,9 +49,10 @@ const DraftSchema = z.object({
   entryVersion: z.number().int().nonnegative().nullable(),
   entryDate: z.iso.date(),
   templateId: id.nullable(),
-  // No count limit: each template chosen adds up to 20 prompts (API_CONTRACT §Templates), and a capped list would
-  // drop the whole draft, typed text included. Local storage's own size limit bounds it (review fix, task 4.6).
-  prompts: z.array(z.string().max(200)),
+  // No count or length limit: a template's prompts are its headings, and since task 4.29 neither their number nor
+  // their length has a limit of its own (only the template's 200 KB). A capped list would drop the whole draft, typed
+  // text included. Local storage's own size limit bounds it (review fix, task 4.6).
+  prompts: z.array(z.string()),
   title: z.string().max(150),
   content: z.looseObject({ type: z.literal('doc') }).nullable(),
   tagIds: z.array(id).max(20),

@@ -284,14 +284,14 @@ flowchart TD
 **Starts from:** a *Templates* screen, or *use a template* in capture.
 
 **Happy path**
-1. The user creates a template with a name and up to 20 prompts, for example "Spiralling Check-in" (`POST /templates`), or adds one from the gallery of starter templates, which saves an editable copy (D-06).
-2. In capture they choose *use a template*. Its prompts are inserted as headings at the top of the editor; they can be edited or deleted like any text (D-06).
+1. The user creates a template with a name and its text, for example "Spiralling Check-in" (`POST /templates`), written in capture's editor: each heading is a prompt, and it may hold lists, bold, italic and links (task 4.29). Or they add one from the gallery of starter templates, which saves an editable copy (D-06).
+2. In capture they choose *use a template*. Its text is inserted as written at the top of the editor, its headings as headings; it can be edited or deleted like any text (D-06).
 3. Save as usual; the entry remembers which template it started from.
 
 **Edge cases**
 | Situation | What the user sees |
 |---|---|
-| Template chosen after typing | Headings are inserted above the existing text (D-23) |
+| Template chosen after typing | Its text is inserted above the existing text (D-23) |
 | A prompt left empty | Its heading is removed when the entry is saved (D-06) |
 | A template entry in the timeline | Its preview skips the template headings, so entries aren't all named after the first prompt (D-24) |
 | Template edited or deleted later | Existing entries are unchanged |

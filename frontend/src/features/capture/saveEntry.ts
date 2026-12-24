@@ -99,6 +99,21 @@ export function picturesFirst(items: TrayItem[]): TrayItem[] {
 const readyToSend = (item: TrayItem & { file: File }): Promise<PreparedPicture> =>
   item.prepared ?? preparePicture(item.file, item.purpose);
 
+/** The longest length the server stores: a day in milliseconds (API_CONTRACT §Media, task 4.26). */
+const MAX_DURATION_MS = 24 * 60 * 60 * 1000;
+
+/**
+ * A voice note's length as the upload sends it (task 4.26): whole milliseconds, at least 1, at most a day, or
+ * undefined for a picture, a note with no measured length, or a measure that isn't a finite number. The server
+ * refuses a length on a picture or outside its range, and one bad length must not fail the whole note.
+ */
+export function recordedMs(item: Pick<TrayItem, 'mediaType' | 'seconds'>): number | undefined {
+  if (isImageType(item.mediaType) || item.seconds === undefined || !Number.isFinite(item.seconds)) {
+    return undefined;
+  }
+  return Math.min(MAX_DURATION_MS, Math.max(1, Math.round(item.seconds * 1000)));
+}
+
 /**
  * The header's line while a save sends files (task 4.24, BM-08): "Saving… 2 of 5 photos", counting the ones on the
  * server. Voice notes alone are "voice notes"; photos and voice notes together are "files", which fits the bar.
@@ -221,8 +236,9 @@ export async function saveEntry(
       }
       const media = await uploads(() => {
         onItem(item.key, { status: 'uploading', error: null });
-        // The thumbnail and the screen copy go up with the file they were made from (D-43).
-        return uploadMedia(entryId, ready.file, item.purpose, ready.copies);
+        // The thumbnail and the screen copy go up with the file they were made from (D-43). A voice note brings the
+        // length its recorder measured, so its row can say "0:05" at once (task 4.26).
+        return uploadMedia(entryId, ready.file, item.purpose, ready.copies, recordedMs(item));
       });
       onItem(item.key, { status: 'uploaded', mediaId: media.id, error: null });
       return media.id;

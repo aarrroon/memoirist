@@ -13,7 +13,7 @@ Settled choices for memoirist, and the questions still open.
 | D-03 | SeaweedFS locally, Cloudflare R2 in production | 2026-10-25 | 2026-10-31 |
 | D-04 | PostgreSQL 17 everywhere | 2026-10-25 | 2026-10-28 |
 | D-05 | Entry content is TipTap JSON plus derived plain text | 2026-10-25 | 2026-10-28 |
-| D-06 | Templates attach to entries, not weeks; starter templates | 2026-10-25 | 2026-10-28 |
+| D-06 | Templates attach to entries, not weeks; written as rich text; starter templates | 2026-10-25 | 2026-12-10 |
 | D-07 | Store UTC; each user has a timezone (default Melbourne) | 2026-10-25 | |
 | D-08 | Weeks are created automatically (Monday–Sunday) | 2026-10-25 | 2026-10-28 |
 | D-09 | Entries have a memory date: backdated, never future, not before 1900 | 2026-10-25 | 2026-10-27 |
@@ -24,7 +24,7 @@ Settled choices for memoirist, and the questions still open.
 | D-14 | Testing and CI approach | 2026-10-25 | 2026-10-30 |
 | D-15 | Backend code style | 2026-10-25 | |
 | D-16 | Flyway migration rules | 2026-10-25 | |
-| D-17 | Media types and limits; photos store their size; big uploads are checked by the client | 2026-10-25 | 2026-11-24 |
+| D-17 | Media types and limits; photos store their size, voice notes their length; big uploads are checked by the client | 2026-10-25 | 2026-12-08 |
 | D-18 | AI providers are chosen at Phase 4 | 2026-10-25 | 2026-10-28 |
 | D-19 | Groups are contribution-based; entries stay personal | 2026-10-26 | 2026-10-28 |
 | D-20 | Paper diaries: pages are marked media; reading them is on tap | 2026-10-26 | 2026-10-28 |
@@ -96,9 +96,12 @@ Locally the image is `pgvector/pgvector:pg17`; production is Neon on Postgres 17
 - Storing HTML would allow stored XSS on Phase 2 public share pages.
 - In Phase 5, inline images store a `mediaId`, never a URL, so expiring presigned links never get baked into content.
 
-## D-06 Templates attach to entries; starter templates
-- `entries.template_id` references the template used. Choosing a template inserts its subheadings into the editor as headings, above any text already written (D-23).
-- When the entry is saved, template headings the user left empty are removed, so skipping a prompt leaves nothing behind.
+## D-06 Templates attach to entries; written as rich text; starter templates
+- `entries.template_id` references the template used.
+- **A template is rich text** (task 4.29, the UX run's decision 63): a TipTap document in `templates.content_json`, written in the same editor as an entry (headings, lists, bold, italic, links) and checked by the same rules and 200 KB limit (D-05). Its headings are its prompts. It replaced a list of plain-text prompts (`subheadings`); migration V5 turned each old prompt into one level-2 heading.
+- Choosing a template inserts its content into the editor as written, above any text already written (D-23). A heading with nothing of its own under it gets an empty line to write on.
+- When the entry is saved, template headings the user left empty are removed, so skipping a prompt leaves nothing behind. A template's own lists or words under a heading count as an answer and stay.
+- When a template is saved, headings with no words are dropped, so an empty prompt is never stored.
 - Editing or deleting a template later never changes existing entries. `weekly_logs` has no template column.
 - **Starter templates (Phase 1):** the Templates screen offers a small gallery of ready-made templates: *Trip day*, *Spiralling check-in*, *Night out*, *Letter to future me* and *My week*. One tap adds an editable copy to the user's own templates with `POST /templates`. The gallery lives in the app, so it needs no table and can change without a migration.
 
@@ -219,6 +222,7 @@ These were chosen during setup as sensible defaults. Change them freely, but rec
 - No video in Phases 1–4.
 - HEIC is not accepted. iOS converts photos to JPEG when the file picker's `accept` list excludes HEIC; verify this in Sprint 4.
 - **Photos store their size.** On upload the server reads an image's width and height from its header, without decoding the whole picture, and stores them on `media` (`width`, `height`). The API returns them, so a screen reserves a photo's own shape before it loads: the feed keeps each photo's shape between 4:5 and 1.91:1 (D-41), and the entry view doesn't jump. Voice notes, and an image whose header can't be read, have no size (`null`), and the screen falls back to a 4:5 frame. The browser shrinks and re-encodes photos before upload (D-13), which applies their rotation, so the stored size is the size as seen. The user chose this on 2026-11-24 (it answers Q30).
+- **Voice notes store their length.** The browser's recorder knows how long a note is, so the upload sends it as `durationMs` (whole milliseconds, 1 to a day) and the server stores it on `media` (`duration_ms`, V4) and returns it. The note's row then says "0:05" before its file is fetched (REVIEW.md #45, FT-12). The server never reads the audio to check it: a wrong length only misleads its owner's own row, and the player corrects it once it plays. Only audio may have a length. Notes from before task 4.26, and an upload that sends none, have `null`, and the player finds the length on the first Play (task 4.7). Chosen by the overnight UX run on 2026-12-08 (task 4.26), for the user to review.
 - **A file far over 25 MB is stopped by the client.** The frontend checks every file's size, and shrinks photos, before it uploads (D-13, `.claude/rules/frontend.md`). The server keeps Tomcat's default `max-swallow-size` (2 MB), so a file far over the limit sent by another client can end in a dropped connection instead of a `413`. The user chose this on 2026-11-24: reading and throwing away up to 64 MB of every rejected request costs more than it helps, when the app never sends such a file.
 
 ## D-18 AI providers are chosen at Phase 4
@@ -553,7 +557,7 @@ memoirist's look is design 12, *Starlight refined* ([`docs/design/explorations/r
 - **Why 1000 × 1250** (task 4.22, the UX run's decision 17, REVIEW.md #10): the feed draws a photo 504 px wide on a laptop at 1x (a 696 px column less its gutters, date margin and gap) and 750 device pixels wide on a 2x phone, so 1000 px is the widest copy that stays within 2x of the laptop, and 1250 px is the 4:5 frame, the tallest the swipe draws, at that width. Until task 4.22 the screen copy was 1600 px on its longest side, which failed the design check at both widths for any real landscape photo (2.1x and 3.2x). Copies stored before then stay as they are; the server never checks a copy's pixel size. On a 3x phone a photo is a little soft.
 - **One upload, one media row.** The copies travel in the same upload request as the original and are stored next to it (their own object keys on the same `media` row, nullable, D-03). Removing the photo, or erasing its entry, removes all its files (D-30). The type and size checks of D-17 apply to each file.
 - **The API returns a presigned URL for each copy**, `null` when there is none. A copy of a photo in a sealed entry is never signed, like the original (D-10).
-- **Where each is used:** the thumbnail for every small picture (Era covers in the feed and lists, week thumbnails, the cover picker, the capture tray); the screen copy for the feed's swipe and the Era page's cover; the original only in the entry view, where photos are shown whole (D-41). When a copy is missing (a photo from before this, or one from another client), the screen falls back to the next size up, ending at the original.
+- **Where each is used:** the thumbnail for every small picture (Era covers in the feed and lists, week thumbnails, the cover picker, the capture tray, and since task 4.26 the 40 px tile of each *On this day* row, whose list row carries that one URL as `thumbnailUrl`; no other list row signs a picture); the screen copy for the feed's swipe and the Era page's cover; the original only in the entry view, where photos are shown whole (D-41). When a copy is missing (a photo from before this, or one from another client), the screen falls back to the next size up, ending at the original.
 - **The design check weighs bytes as well as width.** An image fails only when it is over 2x the width it is drawn at **and** over 50 KB (design.md §6, `audit.mjs`). No single thumbnail fits every tile within 2x (a 32 px cover on a laptop could be at most 64 px wide), and a 20 to 40 KB thumbnail costs almost nothing. The user chose this on 2026-11-26, after task 4.18.
 - Built in task 4.18 (Sprint 4); details in API_CONTRACT and DATABASE_SCHEMA. It answers Q29.
 

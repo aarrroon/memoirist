@@ -14,8 +14,10 @@ import java.util.UUID;
  * @param height the picture's height in pixels; {@code null} exactly when {@code width} is
  * @param thumbnailUrl a presigned GET URL of the thumbnail, 480 px on the longest side (D-43), for every small picture;
  *     {@code null} when there is none (a voice note, a photo no bigger than a thumbnail, one uploaded before task 4.18)
- * @param screenUrl a presigned GET URL of the screen copy, 1600 px on the longest side (D-43), for the feed's swipe and an
- *     Era page's cover; {@code null} as for the thumbnail
+ * @param screenUrl a presigned GET URL of the screen copy, inside 1000 × 1250 px (D-43, task 4.22), for the feed's swipe
+ *     and an Era page's cover; {@code null} as for the thumbnail
+ * @param durationMs a voice note's length in milliseconds, as its recorder measured it (task 4.26); {@code null} for a
+ *     photo or diary page, and for a voice note uploaded before task 4.26 or without a length
  */
 public record MediaResponse(
         UUID id,
@@ -29,4 +31,5 @@ public record MediaResponse(
         @Schema(nullable = true) Integer width,
         @Schema(nullable = true) Integer height,
         @Schema(nullable = true) String thumbnailUrl,
-        @Schema(nullable = true) String screenUrl) {}
+        @Schema(nullable = true) String screenUrl,
+        @Schema(nullable = true) Integer durationMs) {}

@@ -100,6 +100,7 @@ class OnThisDayEndpointTest extends OnThisDayApiTest {
                         "photoCount",
                         "voiceNoteCount",
                         "firstMediaKind",
+                        "thumbnailUrl",
                         "tags",
                         "createdAt",
                         "unlockDate",

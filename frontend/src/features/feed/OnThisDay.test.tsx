@@ -1,4 +1,4 @@
-import { act, screen, within } from '@testing-library/react';
+import { act, fireEvent, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { http, HttpResponse } from 'msw';
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
@@ -43,6 +43,7 @@ function summary(
     photoCount: 0,
     voiceNoteCount: 0,
     firstMediaKind: null,
+    thumbnailUrl: null,
     tags: [],
     createdAt: '2025-11-24T00:00:00Z',
     unlockDate: null,
@@ -147,6 +148,75 @@ describe('On this day', () => {
     expect(follows(firstEntry, strip)).toBe(true);
     expect(follows(strip, secondWeek)).toBe(true);
     expect(screen.getAllByRole('region', { name: 'On this day' })).toHaveLength(1);
+  });
+});
+
+// Task 4.26 (BM-04, REVIEW.md #29): the tile shows the memory's first picture. The server signs `thumbnailUrl` only
+// for an open entry's first picture (backend OnThisDayThumbnailTest holds a sealed, a deleted and another user's
+// entry), so the client draws the URL it is sent, and the icon whenever there is none or it fails to load.
+describe('the On this day tile', () => {
+  const tileOf = (strip: HTMLElement) =>
+    within(strip).getByRole('button', { name: /On this day/ }).firstElementChild as HTMLElement;
+  const THUMB = 'http://localhost:8333/memoirist/otd-photo-thumb.jpg?X-Amz-Signature=test';
+
+  test('shows the first picture, decorative, lazy and at a fixed 40 px', async () => {
+    serveMemories([
+      summary('otd-1', '2025-11-24', {
+        title: 'First night in the big room',
+        photoCount: 1,
+        firstMediaKind: 'PHOTO',
+        thumbnailUrl: THUMB,
+      }),
+    ]);
+    renderApp('/');
+
+    const strip = await screen.findByRole('region', { name: 'On this day' });
+    const tile = tileOf(strip);
+    expect(tile.tagName).toBe('IMG');
+    expect(tile).toHaveAttribute('src', THUMB);
+    expect(tile).toHaveAttribute('alt', '');
+    expect(tile).toHaveAttribute('loading', 'lazy');
+    // A fixed box, so nothing moves when the picture arrives (design.md §6).
+    expect(tile).toHaveAttribute('width', '40');
+    expect(tile).toHaveAttribute('height', '40');
+    expect(tile).toHaveClass('size-10', 'object-cover');
+  });
+
+  test('a memory with no picture keeps the icon of what it holds', async () => {
+    serveMemories([
+      summary('otd-v', '2025-11-24', {
+        voiceNoteCount: 1,
+        firstMediaKind: 'VOICE_NOTE',
+        thumbnailUrl: null,
+      }),
+    ]);
+    renderApp('/');
+
+    const strip = await screen.findByRole('region', { name: 'On this day' });
+    const tile = tileOf(strip);
+    expect(tile.tagName).toBe('SPAN');
+    expect(tile).toHaveAttribute('aria-hidden', 'true');
+    expect(tile.querySelector('svg')).toHaveClass('lucide-mic');
+    expect(strip.querySelector('img')).toBeNull();
+  });
+
+  test('a picture that fails to load (an expired URL) falls back to the photo icon in the same box', async () => {
+    serveMemories([
+      summary('otd-1', '2025-11-24', {
+        title: 'First night in the big room',
+        photoCount: 1,
+        firstMediaKind: 'PHOTO',
+        thumbnailUrl: THUMB,
+      }),
+    ]);
+    renderApp('/');
+
+    const strip = await screen.findByRole('region', { name: 'On this day' });
+    fireEvent.error(tileOf(strip));
+    const tile = tileOf(strip);
+    expect(tile.tagName).toBe('SPAN');
+    expect(tile).toHaveClass('size-10');
+    expect(tile.querySelector('svg')).toHaveClass('lucide-image');
   });
 });
 

@@ -40,17 +40,19 @@ class TemplateController {
     @PostMapping
     @Operation(
             summary = "Create a template",
-            description = "A name and up to 20 prompts. Also how a starter template is added to the user's own.")
+            description = "A name and a TipTap document whose headings are the prompts, checked like an entry's"
+                    + " caption (D-05). Also how a starter template is added to the user's own.")
     @ApiResponse(responseCode = "201", description = "The new template")
     @ApiResponse(
             responseCode = "200",
             description = "The user already has a template with this id: the stored template, unchanged")
     @ApiResponse(
             responseCode = "400",
-            description = "validation-failed with fieldErrors (name, subheadings, subheadings[n]),"
+            description = "validation-failed with fieldErrors (name, contentJson),"
                     + " or malformed-request (unreadable JSON, a bad X-Dev-User-Id)")
     @ApiResponse(responseCode = "404", description = "not-found: the header names a user who doesn't exist")
     @ApiResponse(responseCode = "409", description = "conflict: the id belongs to another user's template")
+    @ApiResponse(responseCode = "413", description = "payload-too-large: contentJson is over 200 KB")
     @ApiResponse(responseCode = "415", description = "unsupported-media-type: the body is not application/json")
     ResponseEntity<TemplateResponse> create(@Valid @RequestBody TemplateCreateRequest request) {
         CreateResult<TemplateResponse> result = templates.create(request);
@@ -78,13 +80,15 @@ class TemplateController {
     @PutMapping("/{templateId}")
     @Operation(
             summary = "Replace a template",
-            description = "A full replace: the name and the whole list of subheadings. Entries already written from"
-                    + " the template are unaffected.")
+            description = "A full replace: the name and the whole document. Entries already written from the"
+                    + " template are unaffected.")
     @ApiResponse(responseCode = "200", description = "The template as saved")
     @ApiResponse(
             responseCode = "400",
-            description = "validation-failed with fieldErrors, or malformed-request (unreadable JSON, a bad id)")
+            description = "validation-failed with fieldErrors (name, contentJson), or malformed-request (unreadable"
+                    + " JSON, a bad id)")
     @ApiResponse(responseCode = "404", description = "not-found: no such template, or it is another user's")
+    @ApiResponse(responseCode = "413", description = "payload-too-large: contentJson is over 200 KB")
     @ApiResponse(responseCode = "415", description = "unsupported-media-type: the body is not application/json")
     TemplateResponse update(@PathVariable UUID templateId, @Valid @RequestBody TemplateUpdateRequest request) {
         return templates.update(templateId, request);

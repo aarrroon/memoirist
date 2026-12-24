@@ -2,7 +2,7 @@ import { useCallback, useDeferredValue, useEffect, useMemo, useRef, type ReactNo
 import { useEras } from '../../api/eras';
 import { useFeed, type Media, type Week } from '../../api/feed';
 import { problemMessage } from '../../api/problem';
-import { useOpened } from '../../api/lootDrops';
+import { useMarkSeen, useOpened } from '../../api/lootDrops';
 import { useOnThisDay } from '../../api/onThisDay';
 import { useMe } from '../../api/users';
 import { RetryButton } from '../../components/LoadState';
@@ -27,6 +27,9 @@ export function FeedPage() {
   const me = useMe();
   const feed = useFeed();
   const opened = useOpened();
+  // The dismiss lives here, not in OpenedRow: dismissing the only row takes it out of the cache at once, so the row
+  // unmounts, and a failed dismiss that puts it back must still say why (task 4.8; found at the 4.26 merge).
+  const markSeen = useMarkSeen();
   const onThisDay = useOnThisDay();
   // Covers come from GET /eras: a week's own `eras` carry none (API_CONTRACT, Eras). Until they arrive, and for an
   // Era whose cover is hidden (its entry sealed or in Recently deleted, D-36), the line shows the initial in the
@@ -110,7 +113,7 @@ export function FeedPage() {
       );
     body = (
       <div className="flex flex-col gap-8">
-        {hasOpened ? <OpenedRow rows={opened.data ?? []} /> : memories}
+        {hasOpened ? <OpenedRow rows={opened.data ?? []} markSeen={markSeen} /> : memories}
         {groups.map((group) => (
           <section
             key={group.key}

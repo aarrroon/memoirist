@@ -4,10 +4,14 @@ import com.memoirist.entry.Entry;
 import com.memoirist.era.Era;
 import com.memoirist.media.Media;
 import com.memoirist.tag.Tag;
+import com.memoirist.template.Template;
 import com.memoirist.user.User;
 import com.memoirist.week.WeeklyLog;
 import java.time.LocalDate;
 import java.util.UUID;
+import tools.jackson.databind.json.JsonMapper;
+import tools.jackson.databind.node.ArrayNode;
+import tools.jackson.databind.node.ObjectNode;
 
 /**
  * Plain, unsaved test objects. Each factory gives the object a random id and the smallest valid set of fields; a test
@@ -20,6 +24,8 @@ public final class Fixtures {
 
     /** A Monday, so a {@link WeeklyLog} starting here satisfies the weekly_logs CHECK constraints. */
     public static final LocalDate MONDAY = LocalDate.of(2026, 10, 26);
+
+    private static final JsonMapper JSON = JsonMapper.builder().build();
 
     private Fixtures() {}
 
@@ -56,6 +62,29 @@ public final class Fixtures {
 
     public static Tag tag(UUID userId, String name) {
         return new Tag(UUID.randomUUID(), userId, name);
+    }
+
+    /** A template whose document is one level-2 heading per prompt, the shape V5 gave the old prompts (task 4.29). */
+    public static Template template(UUID userId, String name, String... prompts) {
+        return new Template(UUID.randomUUID(), userId, name, prompts(prompts));
+    }
+
+    /**
+     * A TipTap document of one level-2 heading per prompt (D-05), or one empty paragraph for none: what V5 makes of a
+     * list of prompts, and what the editor gives for a template with no words.
+     */
+    public static ObjectNode prompts(String... prompts) {
+        ObjectNode doc = JSON.createObjectNode().put("type", "doc");
+        ArrayNode content = doc.putArray("content");
+        for (String prompt : prompts) {
+            ObjectNode heading = content.addObject().put("type", "heading");
+            heading.putObject("attrs").put("level", 2);
+            heading.putArray("content").addObject().put("type", "text").put("text", prompt);
+        }
+        if (prompts.length == 0) {
+            content.addObject().put("type", "paragraph");
+        }
+        return doc;
     }
 
     /** A JPEG photo in position {@code order}, with a key that is unique to this call. */

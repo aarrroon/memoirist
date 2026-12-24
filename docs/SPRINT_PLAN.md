@@ -551,14 +551,16 @@ The overnight UX run on 2026-12-02 walked the whole Phase 1 app with five review
     - **Eras:** an Era's dates stay together, and so does its length (UX-17).
     - **Week:** the "In New job" line is a 44 px row (UX-18).
     - **Accessibility:** a Playwright spec runs 4.20's axe helper on `/entries`, `/eras`, an Era, a week, `/settings` and the offline screen (decision 44).
+    - **The first letter stays gone** (your answer, 2026-12-08): the letter-to-future-you card (4.22) also hides when the journal already holds a sealed or opened Loot Drop, so anyone who wrote a letter before 4.22 never sees it again. Check it with data the feed already has (the sealed cards and the Opened row), or the smallest query that never counts or shows a sealed entry's content (D-10); in `lib/firstLetter.ts`.
   - **Done when:**
     - The axe helper passes on every screen listed above at both widths.
+    - Component tests: the letter card is hidden when the feed holds a sealed Loot Drop, hidden when the Opened row holds one, and shown in a journal with neither (until written or skipped).
     - Component tests: one *Try again* recovers the Timeline when both its queries failed; the fade shows only after the outline; the Timeline's foot row waits for the list.
     - Component tests: no Recently deleted row on the Timeline at laptop width; on a phone, the row is last and shows only after the last page.
     - `audit.mjs` on `/entries`, `/eras`, an Era, a week, `/settings` and an offline screen at both widths, in light and dark. The Timeline's layout shift is 0.01 or less (was 0.063), the week's Era link is 44 px tall, and the last chip ends 16 px from the edge when scrolled to the end.
     - Reduced motion: the outline swaps at once. A clip of an outline turning into the feed.
 
-- [ ] **4.26 What the server adds: On this day pictures, Era counts and voice-note lengths** (backend)
+- [x] **4.26 What the server adds: On this day pictures, Era counts and voice-note lengths** (backend)
   - **Read:** D-10, D-30, D-32, D-36, D-43, design.md §6, API_CONTRACT (On this day, Eras, Media), DATABASE_SCHEMA (`media`), the `/new-endpoint`, `/new-migration` and `/sync-docs` skills, REVIEW.md #29, #45 and #46, decision 22.
   - **Do:** contract first, in API_CONTRACT and DATABASE_SCHEMA, then the code.
     - **On this day** (BM-04, `/new-endpoint`): each row of `GET /entries/on-this-day` gains the first photo's presigned `thumbnailUrl`, built by `EntryMapper.toSummary` (`@Schema(nullable = true)`, `null` for a voice note or a text-only entry). The row draws it in its 40 px tile, keeping the icon as the fallback; fix the stale comment in `OnThisDay.tsx`.
@@ -571,7 +573,7 @@ The overnight UX run on 2026-12-02 walked the whole Phase 1 app with five review
     - `./gradlew build` ends in `BUILD SUCCESSFUL`, and `/sync-docs` finds no drift.
     - `audit.mjs` on `/` (with a memory on this day) and an Era page at both widths, in light and dark. The budget passes.
 
-- [ ] **4.29 Templates written as rich text** (backend; your feedback, decision 63. Built after 4.26 and before 4.27, so the two backend tasks sit together)
+- [x] **4.29 Templates written as rich text** (backend; your feedback, decision 63. Built after 4.26 and before 4.27, so the two backend tasks sit together)
   - **Read:** D-05, D-06, D-23, D-26, README Phase 1 (templates, with a starter gallery), API_CONTRACT (Templates), DATABASE_SCHEMA (`templates`), `TemplateForm.tsx`, `starters.ts` and capture's template insertion, the `/new-migration`, `/new-endpoint`, `/record-decision` and `/sync-docs` skills.
   - **Do:** contract first, in API_CONTRACT and DATABASE_SCHEMA, then the code.
     - **The data:** a new migration (the next free number after 4.26's) adds `templates.content_json` (JSONB, not null), fills it from each row's `subheadings` as one `heading` node per prompt in SQL, then drops `subheadings`. The content is validated exactly like an entry's (the TipTap allow-list of D-05, StarterKit and Link only, and its size limit).

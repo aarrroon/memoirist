@@ -112,6 +112,7 @@ public class MediaService {
      * @param screen the 1600 px copy, or {@code null}
      * @param requestedOrder where to put it ({@code 0} is first), or {@code null} for the end
      * @param requestedPurpose {@code PHOTO} (the default when {@code null}) or {@code PAGE_SCAN}
+     * @param durationMs a voice note's length in milliseconds as its recorder measured it, or {@code null} (task 4.26)
      * @throws NotFoundException the entry isn't the user's, doesn't exist or is in Recently deleted
      * @throws EntrySealedException the entry is a sealed Loot Drop
      * @throws ValidationFailedException the file is missing or empty, the purpose is unknown, or the position is out
@@ -126,13 +127,14 @@ public class MediaService {
             MultipartFile thumbnail,
             MultipartFile screen,
             Integer requestedOrder,
-            String requestedPurpose) {
+            String requestedPurpose,
+            Integer durationMs) {
         UUID userId = currentUser.currentUserId();
 
         Upload upload = reading.execute(status -> {
             Entry entry = findEntry(entryId, userId);
             refuseIfSealed(entry);
-            Upload checked = check(file, requestedPurpose, requestedOrder, thumbnail, screen);
+            Upload checked = check(file, requestedPurpose, requestedOrder, thumbnail, screen, durationMs);
             checkRoom(media.countByEntryId(entryId), requestedOrder);
             return checked;
         });
@@ -220,9 +222,9 @@ public class MediaService {
 
     /**
      * What the request checks found out about the file: its allowed type and its purpose, and the allowed type of each
-     * copy that came with it ({@code null} for a copy that didn't).
+     * copy that came with it ({@code null} for a copy that didn't), and a voice note's checked length or {@code null}.
      */
-    private record Upload(String type, String purpose, String thumbnailType, String screenType) {}
+    private record Upload(String type, String purpose, String thumbnailType, String screenType, Integer durationMs) {}
 
     /** The object keys of one upload: the original's, and each copy's or {@code null}. */
     private record Files(String original, String thumbnail, String screen) {}
@@ -246,14 +248,15 @@ public class MediaService {
     /**
      * The checks that need no database, in the order the contract promises: the file is there and has bytes, the
      * purpose is known, the position isn't negative (all {@code 400}), then the type (and a diary page being an image,
-     * {@code 415}), then the size ({@code 413}), then each copy in turn (D-43).
+     * {@code 415}), then the size ({@code 413}), then each copy in turn (D-43), then a voice note's length (task 4.26).
      */
     private static Upload check(
             MultipartFile file,
             String requestedPurpose,
             Integer requestedOrder,
             MultipartFile thumbnail,
-            MultipartFile screen) {
+            MultipartFile screen,
+            Integer durationMs) {
         if (file == null) {
             throw new ValidationFailedException("file", "must not be null");
         }
@@ -271,7 +274,33 @@ public class MediaService {
             // written where the code can be tested without sending 25 MB, and where a changed setting can't undo it.
             throw new PayloadTooLargeException("A file can be at most 25 MB.");
         }
-        return new Upload(type, purpose, checkCopy("thumbnail", thumbnail, type), checkCopy("screen", screen, type));
+        return new Upload(
+                type,
+                purpose,
+                checkCopy("thumbnail", thumbnail, type),
+                checkCopy("screen", screen, type),
+                checkDuration(durationMs, type));
+    }
+
+    /**
+     * A voice note's length (task 4.26, V4), checked after the copies: it is a whole number of milliseconds from 1 to a
+     * day ({@code 400}), and only a voice note has one ({@code 400}). The audio is never read to confirm it: the length
+     * is the recorder's, and a wrong one only misleads its owner's own row until the player finds the real one.
+     *
+     * @return the length, or {@code null} when the request sent none
+     */
+    private static Integer checkDuration(Integer durationMs, String type) {
+        if (durationMs == null) {
+            return null;
+        }
+        if (durationMs < 1 || durationMs > UploadRules.MAX_DURATION_MS) {
+            throw new ValidationFailedException(
+                    "durationMs", "must be between 1 and " + UploadRules.MAX_DURATION_MS + " milliseconds");
+        }
+        if (UploadRules.isImage(type)) {
+            throw new ValidationFailedException("durationMs", "only a voice note has a length");
+        }
+        return durationMs;
     }
 
     /**
@@ -342,7 +371,8 @@ public class MediaService {
                 fileSize,
                 size,
                 files.thumbnail(),
-                files.screen()));
+                files.screen(),
+                upload.durationMs()));
         return mapper.toResponse(entryId, created);
     }
 

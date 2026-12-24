@@ -94,7 +94,7 @@ public abstract class EntryApiTest {
     }
 
     protected Template aTemplate(User owner, String name) {
-        return templates.save(new Template(UUID.randomUUID(), owner.getId(), name, List.of("What happened?")));
+        return templates.save(Fixtures.template(owner.getId(), name, "What happened?"));
     }
 
     // Requests

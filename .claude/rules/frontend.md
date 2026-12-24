@@ -29,7 +29,7 @@ paths:
 ## Editor and content
 - TipTap with StarterKit and Link only. Link protocols are limited to `http`, `https` and `mailto`. Extensions must match the backend allow-list (TECH_STACK §2, D-05).
 - Read-only captions are rendered from `contentJson` (TipTap's static renderer or a small JSON→React renderer). Never `dangerouslySetInnerHTML`.
-- Choosing a template inserts its subheadings as `heading` nodes above any text already written (D-23). On save, remove template headings the user left empty (D-06).
+- A template is a TipTap document written in capture's editor (`useEntryEditor`), and its headings are its prompts (task 4.29, D-06). Choosing one inserts its content as written above any text already written (`insertTemplate` in `lib/templateDoc.ts`, D-23). On save, remove template headings the user left empty (D-06).
 
 ## Capture and media
 - **Order:** `POST /entries` with `id: crypto.randomUUID()` → upload each file (two at a time; photos were prepared when picked, in our own worker, task 4.24) → `PUT …/media/order` → optional seal (after a confirmation dialog that repeats the date).

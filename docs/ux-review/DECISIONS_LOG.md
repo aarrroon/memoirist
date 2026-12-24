@@ -1628,3 +1628,271 @@ Decisions 59 to 63 come from your own feedback on 2026-12-04, after using the ap
 - Two paths for one hand-over.
 
 **To change it:** `setViewport` in `frontend/src/components/Swipe.tsx`.
+
+---
+
+### 100. (task 4.26) Count an Era's photos and voice notes in one statement
+**The question:** how should the Era page count its photos and voice notes?
+
+**What was chosen:** one JPQL statement, `count(m) filter (where …)` for each kind, built into a record (`EntryMediaCounts`), with the seal clause in the `where` (`EntryRepository.countOpenMediaInDates`). Recently deleted needs no clause: `Entry`'s `@SQLRestriction` adds it through the join.
+
+**Pros**
+- One round trip, and `count` is never null: an empty Era is `0, 0` with no `coalesce`.
+- The seal clause sits in the query, where D-10 wants it; nothing is loaded to be counted in Java.
+
+**Cons**
+- `filter` is HQL 6+ syntax, which a reader from JPA 2 may not know.
+- One more statement per Era read (3 to 4).
+
+**To change it:** two `count` queries, or `sum(case when … then 1 else 0 end)` with a `coalesce`, in `EntryRepository.java`.
+
+---
+
+### 101. (task 4.26) Only *On this day* signs a picture for a summary row
+**The question:** should every `EntrySummary` list sign a `thumbnailUrl`, or only the list that draws one?
+
+**What was chosen:** only `GET /entries/on-this-day`, through a second mapper method, `EntryMapper.toSummaryWithThumbnail`. The plan named `toSummary`; the other lists keep it and sign nothing.
+
+**Pros**
+- The Timeline, Opened and Recently deleted rows don't sign 50 URLs a page for nothing.
+- Recently deleted stays never presigned (D-30); `OnThisDayThumbnailTest.theOtherListsSignNothingNotEvenForAPhotoEntry` keeps the line.
+
+**Cons**
+- Two mapper methods instead of one.
+
+**To change it:** sign in `EntryMapper.toSummary` and drop `toSummaryWithThumbnail` (and that test).
+
+---
+
+### 102. (task 4.26) The tile's picture falls back to the screen copy, then the original
+**The question:** a photo from before task 4.18 has no thumbnail. Should its *On this day* tile show the icon, or a bigger copy?
+
+**What was chosen:** D-43's fallback on the server, in `MediaMapper.thumbnailUrl`: the thumbnail, else the screen copy, else the original. A row carries one URL, so the choice is made where the keys are.
+
+**Pros**
+- An old photo still shows as a photo, not an icon.
+
+**Cons**
+- An old photo's tile loads a larger file (the original is shrunk at upload to at most 2560 px and 2 MB), on one row at most. Not audited against the 2x-and-50 KB rule.
+
+**To change it:** return the thumbnail's URL only (null when missing) in `MediaMapper.thumbnailUrl`.
+
+---
+
+### 103. (task 4.26) A picture that fails to load shows the icon
+**The question:** what does the tile show when its picture fails (a presigned URL lasts 60 minutes, and a tab can outlive it)?
+
+**What was chosen:** `onError` puts the kind's icon in the same 40 px box, with `key={first.id}` so a new first memory tries its picture again (`OnThisDay.tsx`).
+
+**Pros**
+- No broken-image box.
+
+**Cons**
+- None worth noting.
+
+**To change it:** `KindTile` in `frontend/src/features/feed/OnThisDay.tsx`.
+
+---
+
+### 104. (task 4.26) The Era band leaves out a count of 0
+**The question:** DESIGN.md and decision 22 list four figures on the Era band (weeks, entries, photos, voice notes). Show "0 voice notes", or leave a zero kind out?
+
+**What was chosen:** leave it out, as the week page (task 4.10) does. DESIGN.md §5 says this awaits your review.
+
+**Pros**
+- "0 voice notes" is a figure about absence (the spirit of D-32).
+- Matches the week page, and four figures only just fit a 375 px band.
+
+**Cons**
+- The band's length varies from Era to Era.
+
+**To change it:** drop the two `> 0` conditions in `frontend/src/features/eras/EraPage.tsx`.
+
+---
+
+### 105. (task 4.26) The browser measures a voice note's length
+**The question:** who measures a voice note's length: the server reading the audio, or the browser that recorded it?
+
+**What was chosen:** the browser sends what its recorder measured (`useRecorder`, task 4.7); the server checks only the range (1 ms to a day) and that the file is audio, backed by the `chk_media_duration` constraint (V4).
+
+**Pros**
+- No audio decoder on the server, and Chrome's WebM has no duration header to read anyway.
+- A wrong number misleads only its owner's own row, and the player corrects it once it plays.
+
+**Cons**
+- The server trusts a client number; the range stops nonsense, not a lie.
+
+**To change it:** read the audio's length in `MediaService` (a new library: ask first).
+
+---
+
+### 106. (task 4.26) The length goes up as a plain multipart field
+**The question:** how should the upload carry the length: a JSON part, a query parameter, or a plain form field?
+
+**What was chosen:** a plain multipart field, `durationMs`, as `displayOrder` is. Spring binds it to `Integer`, and a non-number is the existing `400 malformed-request`.
+
+**Pros**
+- The same shape as the upload's other optional parts.
+
+**Cons**
+- None.
+
+**To change it:** `MediaController.java` and `uploadMedia` in `frontend/src/api/entries.ts`.
+
+---
+
+### 107. (task 4.26) The client rounds and clamps the length before sending
+**The question:** what does the client send for an odd measure (a fraction of a millisecond, `Infinity`, `NaN`)?
+
+**What was chosen:** `recordedMs` in `saveEntry.ts`: round to whole milliseconds, clamp to 1 ms … a day, and send nothing for `Infinity`, `NaN` or a picture.
+
+**Pros**
+- One bad length can't fail the whole note's upload with a `400`.
+
+**Cons**
+- A 0.2 ms recording would say "0:00" (sent as 1 ms).
+
+**To change it:** `recordedMs` in `frontend/src/features/capture/saveEntry.ts`.
+
+---
+
+### 108. (task 4.26) A space in the Era page's week rows
+**The question:** axe found `label-content-name-mismatch` (WCAG 2.5.3) on every week row of the Era page, a fault from task 4.9: the visible text read "16–22 November1 entry". Fix it in this task?
+
+**What was chosen:** yes, with `{' '}` before the count, as task 4.20 fixed `SealedCard`.
+
+**Pros**
+- axe passes on the Era page (0 serious or critical).
+
+**Cons**
+- A one-character change in a row the task doesn't otherwise touch.
+
+**To change it:** `frontend/src/features/eras/EraPage.tsx`, the week row.
+
+---
+
+### 109. (task 4.29) Convert the old prompts to a document in SQL, inside V5
+**The question:** how should V5 turn the old list of prompts into a document?
+
+**What was chosen:** in SQL inside the migration: `jsonb_array_elements_text WITH ORDINALITY`, then `jsonb_agg` ordered by position. Each prompt becomes a level-2 heading; a prompt of only spaces is dropped; no prompts gives one empty paragraph (also the column default).
+
+**Pros**
+- Runs in Flyway's one transaction with the DDL.
+- Needs no Java migration class.
+- Tested on rows in the old shape.
+
+**Cons**
+- Harder to read than a Java loop.
+- Not reversible: a rollback means a restore.
+
+**To change it:** replace V5's `UPDATE` with a Java `BaseJavaMigration` in a new migration (never edit V5 once committed).
+
+---
+
+### 110. (task 4.29) Check a template's document with the entry's validator
+**The question:** how should the server check a template's document?
+
+**What was chosen:** reuse `EntryContentValidator` unchanged, called in `TemplateService` after the template is found (PUT) and after the replay checks (POST).
+
+**Pros**
+- One set of rules: a template always fits a caption.
+- Another user's template is 404 whatever the body holds.
+
+**Cons**
+- The error wording is the caption's.
+- Bean errors and document errors come in two steps.
+
+**To change it:** give templates their own validator in `TemplateService`.
+
+---
+
+### 111. (task 4.29) No trailing empty line in the template editor
+**The question:** should the template editor keep TipTap's trailing empty paragraph?
+
+**What was chosen:** no for templates (`templateExtensions`, StarterKit `trailingNode: false`); yes for entries.
+
+**Pros**
+- A new template's first words land in the prompt heading (a real bug F-11 found).
+- Entries keep a line to write below a list.
+
+**Cons**
+- Two extension lists, sharing one StarterKit and Link config.
+
+**To change it:** drop the `forTemplate` argument of `useEntryEditor` in `editorSetup.ts`.
+
+---
+
+### 112. (task 4.29) A new template opens on one empty heading
+**The question:** what does a new template open on?
+
+**What was chosen:** one empty level-2 heading.
+
+**Pros**
+- The first words are a prompt, like the old form's empty prompt row.
+
+**Cons**
+- A template that starts with a paragraph needs one press of the Heading button.
+
+**To change it:** start `TemplateForm` with `emptyDoc()` instead of `headingsDoc('')`.
+
+---
+
+### 113. (task 4.29) No length cap on a draft's prompts
+**The question:** draft storage capped a prompt at 200 characters. Keep it?
+
+**What was chosen:** dropped the cap in `draft.ts`.
+
+**Pros**
+- A long rich heading no longer makes Zod refuse the whole draft.
+
+**Cons**
+- Bounded only by local storage.
+
+**To change it:** restore `.max(200)` on prompts in `draft.ts`.
+
+---
+
+### 114. (task 4.29) Fix the flaky toolbar test in the test, not the app
+**The question:** how to fix the flaky "saves a heading, bold words and a list" test?
+
+**What was chosen:** in the test only: after each toolbar click, wait until the editor has focus (TipTap focuses in `requestAnimationFrame`).
+
+**Pros**
+- Matches what a person can do.
+- No change to the app.
+
+**Cons**
+- A slightly longer test.
+
+**To change it:** make the toolbar buttons prevent the mousedown default so focus never leaves the editor.
+
+---
+
+### 115. (task 4.29) One alert for one failed save in capture
+**The question:** the editor's error line became an alert (review 1), so a failed save in capture announced two alerts. How to keep it to one?
+
+**What was chosen:** when the text has its own error (a `413`, or a `400` naming `contentJson`), capture leaves the footer message empty, as `FormDialog` does for templates. A test checks a `413` gives exactly one alert.
+
+**Pros**
+- A screen reader hears one message per failure.
+- The same rule as the template form.
+
+**Cons**
+- A `400` that names the text and another field no longer shows "Some details need another look." in the footer; the fields still show their own errors.
+
+**To change it:** the `onError` branch in `frontend/src/features/capture/CaptureForm.tsx`.
+
+---
+
+### 116. The first letter stays gone once you've used Loot Drops (your answer, 2026-12-08)
+**The question:** since task 4.22 the letter-to-future-you card stays below the newest entry until it is written or skipped. Before 4.22 nothing recorded a written letter, so anyone who wrote one earlier (your real journal included) would see the card once more. Is one Skip fine?
+
+**What you chose:** also hide the card whenever the journal already holds a sealed or opened Loot Drop. Task 4.25 builds it in `lib/firstLetter.ts`, from data the feed already has, never counting or showing a sealed entry's content (D-10).
+
+**Pros**
+- Nobody who has used Loot Drops is offered the first letter again.
+
+**Cons**
+- Someone who sealed a different entry, not a letter, also won't be offered the first letter.
+
+**To change it:** "Only hide it after Skip or a written letter" (the 4.22 behaviour).

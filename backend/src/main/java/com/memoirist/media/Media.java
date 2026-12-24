@@ -78,9 +78,20 @@ public class Media extends BaseEntity {
     @Column(name = "thumbnail_key", updatable = false, length = 512)
     private String thumbnailKey;
 
-    /** The screen copy's object key (1600 px on the longest side, D-43, V3), or {@code null} as for the thumbnail. */
+    /**
+     * The screen copy's object key (inside 1000 × 1250 px since task 4.22, 1600 px on the longest side before; D-43,
+     * V3), or {@code null} as for the thumbnail.
+     */
     @Column(name = "screen_key", updatable = false, length = 512)
     private String screenKey;
+
+    /**
+     * A voice note's length in milliseconds, as the browser's recorder measured it (task 4.26, V4), or {@code null}:
+     * every picture, a note from before V4, and an upload that sent no length. The server never reads the audio to
+     * check it; a wrong length only misleads its own owner's row, and the player corrects it once it plays.
+     */
+    @Column(name = "duration_ms", updatable = false)
+    private Integer durationMs;
 
     protected Media() {}
 
@@ -132,9 +143,42 @@ public class Media extends BaseEntity {
             ImageSize size,
             String thumbnailKey,
             String screenKey) {
+        this(
+                id,
+                entry,
+                objectKey,
+                mediaType,
+                purpose,
+                displayOrder,
+                fileSizeBytes,
+                size,
+                thumbnailKey,
+                screenKey,
+                null);
+    }
+
+    /**
+     * Any item as an upload stores it: a photo with its copies (D-43), or a voice note with the length its recorder
+     * measured (task 4.26, V4). Only audio may have a length ({@code chk_media_duration}).
+     *
+     * @param durationMs the voice note's length in milliseconds, or {@code null} when the client sent none
+     */
+    public Media(
+            UUID id,
+            Entry entry,
+            String objectKey,
+            String mediaType,
+            String purpose,
+            int displayOrder,
+            long fileSizeBytes,
+            ImageSize size,
+            String thumbnailKey,
+            String screenKey,
+            Integer durationMs) {
         this(id, entry, objectKey, mediaType, purpose, displayOrder, fileSizeBytes, size);
         this.thumbnailKey = thumbnailKey;
         this.screenKey = screenKey;
+        this.durationMs = durationMs;
     }
 
     /** The owning entry. A lazy proxy: reading only its id costs no query, anything else loads the entry. */
@@ -188,6 +232,11 @@ public class Media extends BaseEntity {
     /** The screen copy's key, or {@code null}. */
     public String getScreenKey() {
         return screenKey;
+    }
+
+    /** The voice note's length in milliseconds, or {@code null} (see {@link #durationMs}). */
+    public Integer getDurationMs() {
+        return durationMs;
     }
 
     /**
