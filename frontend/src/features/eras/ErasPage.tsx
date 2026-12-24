@@ -9,6 +9,7 @@ import { Button } from '../../components/ui/button';
 import { cn } from '../../lib/cn';
 import { pictureUrl } from '../../lib/media';
 import { eraLength, formatEraDates, todayIn } from '../../lib/time';
+import { useOutline } from '../../lib/useDelayed';
 import { EraForm } from './EraForm';
 import { eraRows } from './eraTree';
 
@@ -17,6 +18,8 @@ import { eraRows } from './eraTree';
 export function ErasPage() {
   const eras = useEras();
   const [creating, setCreating] = useState(false);
+  // Task 4.25 (REVIEW.md #34): the list fades in over its outline, only if the outline was drawn.
+  const outline = useOutline(eras.isPending);
   return (
     <Page
       title="Eras"
@@ -29,16 +32,18 @@ export function ErasPage() {
     >
       <DeletedLine />
       {eras.isPending ? (
-        <ListLoading label="Opening your Eras…" />
+        <ListLoading label="Opening your Eras…" show={outline.show} />
       ) : eras.isError ? (
-        <LoadError error={eras.error} onRetry={() => void eras.refetch()} />
+        <LoadError error={eras.error} />
       ) : eras.data.length === 0 ? (
-        <p className="text-body text-ink-2">
+        <p className={cn('text-body text-ink-2', outline.reveal)}>
           An Era is a stretch of your life with a name: a house, a job, a trip. Give it its dates
           and your weeks file themselves under it.
         </p>
       ) : (
-        <ul className="flex flex-col divide-y divide-line border-b border-line">
+        <ul
+          className={cn('flex flex-col divide-y divide-line border-b border-line', outline.reveal)}
+        >
           {eraRows(eras.data).map(({ era, nested }) => (
             <li key={era.id}>
               <EraRow era={era} nested={nested} />
@@ -76,10 +81,6 @@ function DeletedLine() {
 
 /** One Era as a link row: cover or initial, name, then "23–25 Oct 2026 · 3 days" (DESIGN.md §6). */
 export function EraRow({ era, nested = false }: { era: Era; nested?: boolean }) {
-  const me = useMe();
-  const today = me.data ? todayIn(me.data.timezone) : null;
-  const end = era.endDate ?? today;
-  const length = end ? eraLength(era.startDate, end) : null;
   return (
     <Link
       to={`/eras/${era.id}`}
@@ -89,12 +90,34 @@ export function EraRow({ era, nested = false }: { era: Era; nested?: boolean }) 
       <span className="flex min-w-0 flex-1 flex-col gap-1">
         <span className="font-display text-title">{era.title}</span>
         <span className="text-small text-ink-2">
-          {formatEraDates(era.startDate, era.endDate)}
-          {length && ` · ${length}`}
+          <EraDates era={era} />
         </span>
       </span>
       <ChevronRight size={20} aria-hidden className="shrink-0 text-ink-2" />
     </Link>
+  );
+}
+
+/**
+ * An Era's dates, then how long it lasts: "1 Jan 2024 – 3 Feb 2025 · 1 year, 1 month" (DESIGN.md §6). An ongoing Era
+ * runs to today in the user's zone. Task 4.25 (REVIEW.md #39, UX-17): the line may wrap only at the dot, so the dates
+ * stay together and so does the length ("1 year, 1 / month" broke mid-phrase on a phone).
+ */
+export function EraDates({ era }: { era: Pick<Era, 'startDate' | 'endDate'> }) {
+  const me = useMe();
+  const today = me.data ? todayIn(me.data.timezone) : null;
+  const end = era.endDate ?? today;
+  const length = end ? eraLength(era.startDate, end) : null;
+  return (
+    <>
+      <span className="whitespace-nowrap">{formatEraDates(era.startDate, era.endDate)}</span>
+      {length && (
+        <>
+          {' · '}
+          <span className="whitespace-nowrap">{length}</span>
+        </>
+      )}
+    </>
   );
 }
 

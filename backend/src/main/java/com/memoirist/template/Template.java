@@ -5,26 +5,22 @@ import com.memoirist.common.TimestampedEntity;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
 import jakarta.persistence.Table;
-import java.util.ArrayList;
 import java.util.Comparator;
-import java.util.List;
 import java.util.UUID;
 import org.hibernate.annotations.JdbcTypeCode;
 import org.hibernate.type.SqlTypes;
+import tools.jackson.databind.JsonNode;
 
-/** A named list of headings that a new entry can start from. */
+/**
+ * A named piece of rich text that a new entry can start from (D-06, task 4.29): its headings are the prompts, and it
+ * may hold lists, bold and links too.
+ */
 @Entity
 @Table(name = "templates")
 public class Template extends TimestampedEntity {
 
     /** The longest name, in characters (API_CONTRACT, Templates). The column is {@code VARCHAR(100)}. */
     public static final int MAX_NAME_LENGTH = 100;
-
-    /** The most subheadings one template can have. */
-    public static final int MAX_SUBHEADINGS = 20;
-
-    /** The longest subheading, in characters. The array is JSONB, so only the request rules hold this limit. */
-    public static final int MAX_SUBHEADING_LENGTH = 200;
 
     /**
      * The order templates are listed in: by name, ignoring case and accents ({@link NameCollation}). Names that look
@@ -44,18 +40,21 @@ public class Template extends TimestampedEntity {
     @Column(name = "name", nullable = false, length = MAX_NAME_LENGTH)
     private String name;
 
-    /** A JSON array of strings: up to {@link #MAX_SUBHEADINGS}, each up to {@link #MAX_SUBHEADING_LENGTH} characters. */
+    /**
+     * A TipTap document (D-05), checked by the service with the same rules as an entry's caption before it gets here.
+     * Never {@code null}: a template with no words is a document with one empty paragraph.
+     */
     @JdbcTypeCode(SqlTypes.JSON)
-    @Column(name = "subheadings", nullable = false)
-    private List<String> subheadings = new ArrayList<>();
+    @Column(name = "content_json", nullable = false)
+    private JsonNode contentJson;
 
     protected Template() {}
 
-    public Template(UUID id, UUID userId, String name, List<String> subheadings) {
+    public Template(UUID id, UUID userId, String name, JsonNode contentJson) {
         super(id);
         this.userId = userId;
         this.name = name;
-        this.subheadings = new ArrayList<>(subheadings);
+        this.contentJson = contentJson;
     }
 
     public UUID getUserId() {
@@ -70,12 +69,13 @@ public class Template extends TimestampedEntity {
         this.name = name;
     }
 
-    public List<String> getSubheadings() {
-        return List.copyOf(subheadings);
+    /** The stored document. Treat it as read-only: a change goes through {@link #setContentJson}, a whole new one. */
+    public JsonNode getContentJson() {
+        return contentJson;
     }
 
-    /** Replaces the whole list. Hibernate notices a new list; it can't see a change made inside the old one. */
-    public void setSubheadings(List<String> subheadings) {
-        this.subheadings = new ArrayList<>(subheadings);
+    /** Replaces the whole document (a {@code PUT} is a full replace). */
+    public void setContentJson(JsonNode contentJson) {
+        this.contentJson = contentJson;
     }
 }

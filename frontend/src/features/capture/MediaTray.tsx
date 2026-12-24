@@ -15,7 +15,7 @@ import { Popover, PopoverContent, PopoverTrigger } from '../../components/ui/pop
 import { VoiceNote } from '../../components/VoiceNote';
 import { ACCEPT, isImageType, MAX_FILES } from '../../lib/files';
 import { MOTION } from '../../lib/motion';
-import type { TrayItem } from './saveEntry';
+import { itemState, type TrayItem } from './saveEntry';
 
 // The photos and files in capture (DESIGN.md §4 Write, task 4.6): 72 px thumbnails with `sm` corners and a dashed Add
 // tile. Order is the order they'll show in the swipe. A mouse drags them, and a finger after a long press (dnd-kit,
@@ -26,6 +26,10 @@ import type { TrayItem } from './saveEntry';
 // Remove and, after a failed upload, Try again. They are kept after the pictures in the order sent to the server,
 // because the swipe shows pictures only and an entry's first item names it in lists (D-24): a voice note recorded
 // first would otherwise turn 'Photo' into 'Voice note'.
+// While a save sends them (task 4.24, F-03 step 4.2), each says Waiting, Uploading or Saved under it. Those words
+// all appear with the tap on Save, so the line they add is a shift the tap caused, not a jump (CLS).
+
+const NONE: ReadonlySet<string> = new Set();
 
 export function MediaTray({
   items,
@@ -35,8 +39,11 @@ export function MediaTray({
   onTogglePage,
   onRetry,
   addRef,
+  sending = NONE,
 }: {
   items: TrayItem[];
+  /** The keys of the items a save is sending now (task 4.24). */
+  sending?: ReadonlySet<string>;
   onAddFiles: (files: File[]) => void;
   onReorder: (items: TrayItem[]) => void;
   onRemove: (key: string) => void;
@@ -80,6 +87,7 @@ export function MediaTray({
                 onRemove={() => onRemove(item.key)}
                 onTogglePage={() => onTogglePage(item.key)}
                 onRetry={onRetry}
+                state={itemState(item, sending.has(item.key))}
               />
             ))}
             {items.length < MAX_FILES && (
@@ -109,6 +117,7 @@ export function MediaTray({
               }
               onRemove={() => onRemove(item.key)}
               onRetry={onRetry}
+              state={itemState(item, sending.has(item.key))}
             />
           ))}
         </ul>
@@ -141,8 +150,10 @@ function Thumbnail({
   onRemove,
   onTogglePage,
   onRetry,
+  state,
 }: {
   item: TrayItem;
+  state: string | null;
   index: number;
   count: number;
   draggedRef: React.RefObject<boolean>;
@@ -160,14 +171,6 @@ function Thumbnail({
   });
   const page = item.purpose === 'PAGE_SCAN';
   const kind = page ? 'Diary page' : 'Photo';
-  const state =
-    item.status === 'failed'
-      ? 'Didn’t upload'
-      : item.status === 'uploading'
-        ? 'Uploading'
-        : page
-          ? 'Diary page'
-          : null;
   const row =
     'flex min-h-11 items-center rounded-sm px-3 text-left text-body hover:bg-raised focus-visible:-outline-offset-2 disabled:text-ink-2';
   const act = (fn: () => void) => () => {
@@ -283,14 +286,14 @@ function VoiceRow({
   name,
   onRemove,
   onRetry,
+  state,
 }: {
   item: TrayItem;
   name: string;
   onRemove: () => void;
   onRetry: () => void;
+  state: string | null;
 }) {
-  const state =
-    item.status === 'failed' ? 'Didn’t upload' : item.status === 'uploading' ? 'Uploading' : null;
   const icon =
     'flex size-11 shrink-0 items-center justify-center rounded-full text-ink disabled:text-ink-2';
   return (

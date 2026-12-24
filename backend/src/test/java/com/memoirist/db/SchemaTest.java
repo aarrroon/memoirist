@@ -38,13 +38,14 @@ class SchemaTest {
                         "V2__media_dimensions.sql",
                         "V3__media_copies.sql",
                         "V4__media_duration.sql",
+                        "V5__template_content.sql",
                         "R__seed_dev_user.sql");
         assertThat(jdbc.sql("SELECT count(*) FROM flyway_schema_history WHERE NOT success")
                         .query(Long.class)
                         .single())
                 .isZero();
 
-        assertThat(flyway.info().current().getVersion().getVersion()).isEqualTo("4");
+        assertThat(flyway.info().current().getVersion().getVersion()).isEqualTo("5");
         assertThat(flyway.info().pending()).isEmpty();
     }
 
@@ -96,7 +97,7 @@ class SchemaTest {
             eras,          end_date,          date,                        YES,
             weekly_logs,   soundtrack,        character varying,           YES,      100
             weekly_logs,   is_closed,         boolean,                     NO,
-            templates,     subheadings,       jsonb,                       NO,
+            templates,     content_json,      jsonb,                       NO,
             entries,       title,             character varying,           YES,      150
             entries,       entry_date,        date,                        NO,
             entries,       content_json,      jsonb,                       YES,

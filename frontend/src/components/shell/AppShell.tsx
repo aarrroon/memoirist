@@ -16,6 +16,21 @@ import { backOnLaptop, shellFor, tabFor } from './places';
 const Toaster = lazy(() => import('../Toaster'));
 
 /**
+ * The toaster, drawn from the first notice on. Its own component (task 4.24 review, SPRINT_PLAN 4.24 Done when: no
+ * long task over 200 ms after Save): read in AppShell, the first notice drew the whole shell again (both bars, both
+ * Write menus, the moon line), up to 236 ms of the task that showed a photo dump's toast at 4x CPU.
+ */
+function FirstToaster() {
+  const toaster = useUiStore((s) => s.toaster);
+  if (!toaster) return null;
+  return (
+    <Suspense fallback={null}>
+      <Toaster />
+    </Suspense>
+  );
+}
+
+/**
  * When the screen changes and the control that had focus went with the old one (New Era's Save, Delete on an entry's
  * page, a dialog that closed onto a button that then left), the new screen takes focus, #main, instead of <body>,
  * where the next Tab would start again at the top (task 4.23, UX-01, the UX run's decision 15). It waits a frame, so a
@@ -45,7 +60,6 @@ function useFocusOnNewScreen() {
 // nav sit outside it and never move. A screen's one quiet action is drawn in the top bar's slot (ShellAction.tsx).
 export function AppShell() {
   const shell = shellFor(useMatches());
-  const toaster = useUiStore((s) => s.toaster);
   const { pathname } = useLocation();
   // The bar's action slot, as state: a callback ref sets it once the bar is drawn, and the screens re-render with it.
   const [slot, setSlot] = useState<HTMLDivElement | null>(null);
@@ -90,11 +104,7 @@ export function AppShell() {
       <TabBar tab={tabFor(shell.place)} />
       {/* Capture, opened by Write (task 4.6): a sheet on a phone, a dialog on a laptop, loaded on first use. */}
       <CaptureHost />
-      {toaster && (
-        <Suspense fallback={null}>
-          <Toaster />
-        </Suspense>
-      )}
+      <FirstToaster />
       <Announcer />
       <ScrollRestoration />
     </div>

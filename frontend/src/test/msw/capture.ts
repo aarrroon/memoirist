@@ -2,6 +2,7 @@ import { http, HttpResponse } from 'msw';
 import type { Entry, Media } from '../../api/entries';
 import type { Tag } from '../../api/tags';
 import type { Template } from '../../api/templates';
+import { headingsDoc } from '../../lib/templateDoc';
 import { weekOf } from '../../lib/time';
 import { entry, page, sampleWeeks, week } from './feed';
 
@@ -21,7 +22,8 @@ export const sampleTemplates: Template[] = [
   {
     id: 'template-night',
     name: 'Night out',
-    subheadings: ['Who was there', 'The best bit'],
+    // Task 4.29: rich text whose headings are the prompts.
+    contentJson: headingsDoc('Who was there', 'The best bit') as Template['contentJson'],
     createdAt: at,
     updatedAt: at,
   },

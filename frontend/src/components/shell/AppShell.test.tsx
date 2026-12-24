@@ -39,7 +39,8 @@ describe('routes', () => {
   test.each([
     ['/', 'Journal', 'Journal', 'Journal', null],
     ['/entries', 'Timeline', 'Timeline', 'Timeline', null],
-    ['/weeks/3f2b1c9e-0000-4000-8000-000000000001', 'Week', 'Journal', 'Journal', 'Journal'],
+    // A week that isn't in the journal: since task 4.25 its screen says "Not here", never a bare "Week" heading.
+    ['/weeks/3f2b1c9e-0000-4000-8000-000000000001', 'Not here', 'Journal', 'Journal', 'Journal'],
     ['/eras', 'Eras', 'Eras', 'Eras', null],
     ['/templates', 'Templates', 'You', 'Templates', 'You'],
     ['/tags', 'Tags', 'You', 'You', 'You'],
@@ -49,6 +50,14 @@ describe('routes', () => {
   ])(
     '%s shows %s, with exactly one place current in each nav',
     async (path, heading, tab, side, back) => {
+      server.use(
+        http.get('*/api/v1/weekly-logs/:weekId', () =>
+          HttpResponse.json(
+            { type: 'urn:memoirist:problem:not-found', title: 'Not found', status: 404 },
+            { status: 404 },
+          ),
+        ),
+      );
       renderApp(path);
 
       expect(await screen.findByRole('heading', { level: 1, name: heading })).toBeInTheDocument();

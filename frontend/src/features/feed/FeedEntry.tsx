@@ -1,4 +1,4 @@
-import { lazy, Suspense, useEffect, useRef, useState, type RefObject } from 'react';
+import { lazy, memo, Suspense, useEffect, useMemo, useRef, useState, type RefObject } from 'react';
 import { Link, useNavigate } from 'react-router';
 import type { Entry } from '../../api/feed';
 import { RichText } from '../../components/RichText';
@@ -91,22 +91,42 @@ function land(article: HTMLElement, inPlace: boolean) {
  */
 function useArrival(entry: Entry, article: RefObject<HTMLElement | null>): string | undefined {
   const arriving = useArriving(entry.id);
-  const covered = useUiStore((s) => s.captureShown);
   const landing = useUiStore((s) => (s.landing?.id === entry.id ? s.landing : null));
+  // Read only by an entry that arrives or lands (task 4.24 review): subscribed to `captureShown` alone, every entry in
+  // the feed was drawn again when capture opened and when it closed after a save, a long task at 4x CPU.
+  const covered = useUiStore((s) => (arriving || s.landing?.id === entry.id) && s.captureShown);
   const [waiting, setWaiting] = useState(arriving && covered);
   if (waiting && !covered) setWaiting(false);
   const ready = landing !== null && !covered && (!landing.sealed || entry.isLocked);
   useEffect(() => {
     if (!ready || !landing || !article.current) return;
     useUiStore.getState().clearLanding();
-    land(article.current, landing.inPlace);
+    // One frame later (task 4.24 review, SPRINT_PLAN 4.24 Done when: no long task over 200 ms after Save): land reads
+    // the page's layout, and straight after the commit that drew the saved entry the browser had to lay out the whole
+    // feed at once inside the same task, 90 ms of it at 4x CPU. After the next paint that layout is done, so the reads
+    // cost almost nothing. No clean-up: clearing the landing draws this entry again, and that must not cancel it.
+    const target = article.current;
+    const { inPlace } = landing;
+    requestAnimationFrame(() => {
+      setTimeout(() => {
+        if (target.isConnected) land(target, inPlace);
+      }, 0);
+    });
   }, [ready, landing, article]);
   if (!arriving) return undefined;
   if (waiting) return 'opacity-0';
   return entry.isLocked ? 'animate-fade-in' : 'animate-rise-in';
 }
 
-export function FeedEntry({
+/**
+ * Memoised (task 4.24 review, SPRINT_PLAN 4.24 Done when: no long task over 200 ms after Save): a save refetches the
+ * feed, On this day and the tags, and each answer drew every entry again, with each day line's dates worked out in
+ * the user's zone (TZDate), the biggest cost in a CPU profile at 4x. Every prop keeps its identity while nothing about
+ * the entry changed: `entry` through structural sharing (with its photos' URLs kept, `keepSignedUrls`), `now` until
+ * useNow's next tick, and the rest are strings and booleans. What the entry reads from the UI store (arriving,
+ * landing) still draws it again through its own subscriptions.
+ */
+export const FeedEntry = memo(function FeedEntry({
   entry,
   showDay,
   eagerPhotoId,
@@ -121,14 +141,21 @@ export function FeedEntry({
   zone: string;
   now: Date;
 }) {
-  const day = showDay ? dayLabel(entry.entryDate, zone, now) : null;
-  const margin = showDay ? dayParts(entry.entryDate) : null;
+  // The entry's dates in words, worked out once per day and minute (task 4.24 review): the UI store draws an arriving
+  // entry again three times as it lands, and each draw built the same TZDates again, in the save's longest task.
+  const { day, margin, named } = useMemo(
+    () => ({
+      day: showDay ? dayLabel(entry.entryDate, zone, now) : null,
+      margin: showDay ? dayParts(entry.entryDate) : null,
+      named: formatDay(entry.entryDate),
+    }),
+    [entry.entryDate, showDay, zone, now],
+  );
   const article = useRef<HTMLElement>(null);
   const arrival = useArrival(entry, article);
   // Task 4.20: focus lands here after a save, so the article is focusable from script (tabIndex -1, never by Tab)
   // and named by its display title and day. A sealed card is named only as one: it has no title to give (D-10).
   const title = entry.isLocked ? null : entryDisplayTitle(entry);
-  const named = formatDay(entry.entryDate);
   // Seal as Loot Drop (task 4.21): the panel belongs to the article, not to the menu, because sealing swaps the
   // entry's body (and its menu) for the sealed card while the panel is still on its way out. Mounted on first use.
   const [sealing, setSealing] = useState(false);
@@ -188,7 +215,7 @@ export function FeedEntry({
       )}
     </article>
   );
-}
+});
 
 function EntryBody({
   entry,

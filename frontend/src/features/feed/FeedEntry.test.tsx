@@ -22,6 +22,19 @@ function show(value: Entry, eagerPhotoId: string | null = null) {
   );
 }
 
+/**
+ * Waits for a landing (task 4.24 review): FeedEntry brings a saved entry into view and focuses it one frame after it
+ * is drawn, so its layout reads come after the paint. This waits for that frame and the task after it.
+ */
+async function afterLanding() {
+  await act(
+    () =>
+      new Promise<void>((done) => {
+        requestAnimationFrame(() => setTimeout(done, 0));
+      }),
+  );
+}
+
 /** The reserved frame's shape: the swipe's viewport carries it as --frame (aspect-(--frame)). */
 function frameOf(img: HTMLElement): number {
   const frame = img.closest<HTMLElement>('[style*="--frame"]');
@@ -412,17 +425,19 @@ describe('an entry that was just saved (task 4.20)', () => {
     expect(screen.queryByText(/Leaked/)).not.toBeInTheDocument();
   });
 
-  test('waits unseen while capture covers the feed, then rises in once and takes focus', () => {
+  test('waits unseen while capture covers the feed, then rises in once and takes focus', async () => {
     useUiStore.setState({ arriving: ['e'], landing: landing('e'), captureShown: true });
     show(entry('e', '2026-11-24', { title: 'Quick line' }));
     const article = screen.getByRole('article', { name: /^Quick line,/ });
     expect(article).toHaveClass('opacity-0');
+    await afterLanding();
     expect(article).not.toHaveFocus();
 
     // The sheet has slid away (CaptureView's Gone).
     act(() => useUiStore.setState({ captureShown: false }));
     expect(article).not.toHaveClass('opacity-0');
     expect(article).toHaveClass('animate-rise-in');
+    await afterLanding();
     expect(article).toHaveFocus();
     expect(useUiStore.getState().landing).toBeNull();
 
@@ -431,7 +446,7 @@ describe('an entry that was just saved (task 4.20)', () => {
     expect(article).not.toHaveClass('opacity-0');
   });
 
-  test('under reduced motion it jumps into view, never a smooth scroll, and nothing is animated from script', () => {
+  test('under reduced motion it jumps into view, never a smooth scroll, and nothing is animated from script', async () => {
     vi.spyOn(window, 'matchMedia').mockImplementation(
       (query) =>
         ({
@@ -451,6 +466,7 @@ describe('an entry that was just saved (task 4.20)', () => {
 
     useUiStore.setState({ arriving: ['e'], landing: landing('e'), captureShown: false });
     show(entry('e', '2026-11-24', { title: 'Quick line' }));
+    await afterLanding();
 
     expect(scrollTo).toHaveBeenCalledWith(expect.objectContaining({ behavior: 'instant' }));
     expect(scrollTo).not.toHaveBeenCalledWith(expect.objectContaining({ behavior: 'smooth' }));
@@ -461,7 +477,7 @@ describe('an entry that was just saved (task 4.20)', () => {
 
   // Task 4.20 review (DESIGN.md §7: "A sealed card moves only its star"; the sealing moment fades the card in at its
   // fixed size, task 4.28).
-  test('a sealed card that was just sealed fades in at its size, and never rises', () => {
+  test('a sealed card that was just sealed fades in at its size, and never rises', async () => {
     useUiStore.setState({
       arriving: ['s'],
       landing: landing('s', { sealed: true }),
@@ -474,12 +490,13 @@ describe('an entry that was just saved (task 4.20)', () => {
     act(() => useUiStore.setState({ captureShown: false }));
     expect(card).toHaveClass('animate-fade-in');
     expect(card).not.toHaveClass('animate-rise-in');
+    await afterLanding();
     expect(card).toHaveFocus();
   });
 
   // Task 4.20 review (D-10): a feed can still hold the entry whole from before the seal (a save whose photo failed,
   // a restored draft) when capture closes. That copy is never jumped to or focused; the landing waits for the card.
-  test('a seal never lands on a copy of the entry still drawn whole, only on its sealed card', () => {
+  test('a seal never lands on a copy of the entry still drawn whole, only on its sealed card', async () => {
     const scrollTo = vi.spyOn(window, 'scrollTo').mockImplementation(() => undefined);
     vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockReturnValue({
       top: 2400,
@@ -490,6 +507,7 @@ describe('an entry that was just saved (task 4.20)', () => {
       captureShown: false,
     });
     const view = show(entry('e', '2026-11-24', { title: 'Sealed since' }));
+    await afterLanding();
     expect(screen.getByRole('article', { name: /^Sealed since,/ })).not.toHaveFocus();
     expect(scrollTo).not.toHaveBeenCalled();
     expect(useUiStore.getState().landing).not.toBeNull();
@@ -506,6 +524,7 @@ describe('an entry that was just saved (task 4.20)', () => {
         />
       </MemoryRouter>,
     );
+    await afterLanding();
     expect(screen.getByRole('article', { name: 'Sealed Loot Drop' })).toHaveFocus();
     expect(screen.queryByText('Sealed since')).not.toBeInTheDocument();
     expect(useUiStore.getState().landing).toBeNull();
@@ -513,7 +532,7 @@ describe('an entry that was just saved (task 4.20)', () => {
 
   // Task 4.20 review (DESIGN.md §7, "Photo dump filed"): the first entry filed is the oldest day, usually far down the
   // feed. The page never jumps to it; it takes focus only where it already is on screen.
-  test('a photo dump’s first filed entry takes focus where it is, and the page never jumps to it', () => {
+  test('a photo dump’s first filed entry takes focus where it is, and the page never jumps to it', async () => {
     const scrollTo = vi.spyOn(window, 'scrollTo').mockImplementation(() => undefined);
     const box = vi
       .spyOn(HTMLElement.prototype, 'getBoundingClientRect')
@@ -524,6 +543,7 @@ describe('an entry that was just saved (task 4.20)', () => {
       captureShown: false,
     });
     const far = show(entry('far', '2026-11-03', { title: 'Far down' }));
+    await afterLanding();
     expect(screen.getByRole('article', { name: /^Far down,/ })).not.toHaveFocus();
     expect(scrollTo).not.toHaveBeenCalled();
     expect(useUiStore.getState().landing).toBeNull();
@@ -536,6 +556,7 @@ describe('an entry that was just saved (task 4.20)', () => {
       captureShown: false,
     });
     show(entry('near', '2026-11-24', { title: 'On screen' }));
+    await afterLanding();
     expect(screen.getByRole('article', { name: /^On screen,/ })).toHaveFocus();
     expect(scrollTo).not.toHaveBeenCalled();
   });

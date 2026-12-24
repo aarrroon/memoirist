@@ -55,6 +55,25 @@ export function markFirstLetterWritten(): void {
   mark('written');
 }
 
+/**
+ * Whether the journal already holds a Loot Drop, sealed or opened (task 4.25, the user's answer of 2026-12-08): then
+ * the first letter is never offered, so anyone who wrote one before task 4.22 started recording it doesn't see the
+ * card again. It reads only what the feed already has: an entry's `unlockDate`, which a sealed card shows anyway (its
+ * opening day), and how many rows the Opened row holds. It never looks inside a sealed entry, and counts nothing the
+ * screen shows (D-10). Only the pages loaded so far are seen, which is enough: a letter sealed for a month is near the
+ * top of the feed.
+ */
+export function holdsLootDrop(
+  entries: Iterable<{ unlockDate: string | null }>,
+  openedRows: number,
+): boolean {
+  if (openedRows > 0) return true;
+  for (const entry of entries) {
+    if (entry.unlockDate !== null) return true;
+  }
+  return false;
+}
+
 // TODO(human) PRACTICE: Write useFirstLetterDone(): a hook that re-renders its component when the letter is skipped or
 //   written, here or in another tab, with React 19's useSyncExternalStore. The store is localStorage, and `listeners`
 //   is how this module says it changed.

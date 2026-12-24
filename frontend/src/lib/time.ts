@@ -15,9 +15,18 @@ export type IsoDate = string;
 /** The part of the day the moon line names: "Wednesday morning", "Wednesday at dusk" (DESIGN.md §4 Shell). */
 export type PartOfDay = 'morning' | 'afternoon' | 'at dusk' | 'at night';
 
+let lastToday: { zone: string; at: number; day: IsoDate } | null = null;
+
 /** "Today" in the user's zone, as an ISO day. The memory-date picker's default and its upper limit (D-09). */
 export function todayIn(zone: string, now: Date = new Date()): IsoDate {
-  return format(new TZDate(now, zone), 'yyyy-MM-dd');
+  // Task 4.24 review (no long task over 200 ms after Save): one draw of the feed asks this for the same zone and
+  // instant once per week and per day line, and each answer built a TZDate, the costliest part of a draw at 4x CPU.
+  // The last answer is kept: the same zone and instant always give the same day.
+  const at = now.getTime();
+  if (lastToday && lastToday.zone === zone && lastToday.at === at) return lastToday.day;
+  const day = format(new TZDate(now, zone), 'yyyy-MM-dd');
+  lastToday = { zone, at, day };
+  return day;
 }
 
 // TODO(human) PRACTICE: Write partOfDay(now, zone): which part of the day it is for the user, in their zone.

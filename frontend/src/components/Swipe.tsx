@@ -1,6 +1,7 @@
 import useEmblaCarousel from 'embla-carousel-react';
 import { ChevronLeft, ChevronRight } from 'lucide-react';
 import {
+  startTransition,
   useCallback,
   useEffect,
   useRef,
@@ -128,9 +129,18 @@ export function Swipe({
   const setViewport = useCallback(
     (node: HTMLDivElement | null) => {
       viewportNode.current = node;
-      viewport(node);
+      // Handed to Embla as a transition (task 4.24 review, SPRINT_PLAN 4.24 Done when: no long task over 200 ms after
+      // Save). Embla keeps the node in React state and measures the slides when it starts. Set from this ref, inside
+      // the commit, that was an urgent update: React drew it again in the same task and ran Embla's start there too,
+      // so a saved entry's swipe made the browser lay out the whole feed at once, 117 ms of the save's longest task at
+      // 4x CPU. As a transition it starts in a task of its own, after the paint, when the layout is already done.
+      // Opened at a later photo (the entry view, task 4.22), it is handed over at once instead: until Embla starts,
+      // the track shows the first slide, whose file isn't loaded, so a late start would paint that empty frame
+      // before the jump to the tapped photo (4.24 close-out, second review). Only the feed, always at photo 1, defers.
+      if (start > 0) viewport(node);
+      else startTransition(() => viewport(node));
     },
-    [viewport],
+    [viewport, start],
   );
   const press = (index: number) => {
     go(index);

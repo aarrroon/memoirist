@@ -87,10 +87,15 @@ class SchemaConstraintsTest {
                                 + ", 'Backwards', DATE '2026-02-01', DATE '2026-01-01')",
                         "chk_eras_dates"),
                 Arguments.of(
-                        "a template whose subheadings are an object, not an array",
-                        "INSERT INTO templates (user_id, name, subheadings) VALUES (" + DEV_USER
-                                + ", 'Bad', '{\"a\": 1}'::jsonb)",
-                        "chk_templates_subheadings_array"),
+                        "a template whose content is a list, not a document (task 4.29)",
+                        "INSERT INTO templates (user_id, name, content_json) VALUES (" + DEV_USER
+                                + ", 'Bad', '[\"Where?\"]'::jsonb)",
+                        "chk_templates_content_doc"),
+                Arguments.of(
+                        "a template whose content is an object that isn't a doc",
+                        "INSERT INTO templates (user_id, name, content_json) VALUES (" + DEV_USER
+                                + ", 'Bad', '{\"type\": \"paragraph\"}'::jsonb)",
+                        "chk_templates_content_doc"),
                 Arguments.of(
                         "the tag 'work' when 'Work' exists (case-insensitive, D-26)",
                         "INSERT INTO tags (user_id, name) VALUES (" + DEV_USER + ", 'work')",
@@ -210,10 +215,11 @@ class SchemaConstraintsTest {
                         .single())
                 .as("a new Era is not pinned and is ongoing")
                 .isEqualTo("false|ongoing");
-        assertThat(jdbc.sql("SELECT subheadings::text FROM templates WHERE name = 'Template'")
+        assertThat(jdbc.sql("SELECT content_json::text FROM templates WHERE name = 'Template'")
                         .query(String.class)
                         .single())
-                .isEqualTo("[]");
+                .as("a template with no words is the empty editor's document (task 4.29)")
+                .isEqualTo("{\"type\": \"doc\", \"content\": [{\"type\": \"paragraph\"}]}");
         assertThat(jdbc.sql("SELECT is_closed::text FROM weekly_logs WHERE start_date = DATE '2026-10-26'")
                         .query(String.class)
                         .single())

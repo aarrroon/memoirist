@@ -21,7 +21,7 @@ import tools.jackson.databind.JsonNode;
  * client sets it on an update (D-34).
  *
  * <p>{@code tagIds} is required, unlike the other optional fields, because a full replace that forgot it would quietly
- * strip every tag the entry has. {@code []} is how a client says "no tags" (the same reason {@code subheadings} is
+ * strip every tag the entry has. {@code []} is how a client says "no tags" (the same reason {@code contentJson} is
  * required on a template).
  *
  * @param version the {@code version} of the entry as the client last read it

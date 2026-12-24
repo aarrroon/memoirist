@@ -20,19 +20,24 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
-import java.util.stream.IntStream;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.MediaType;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.test.web.servlet.client.RestTestClient;
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.json.JsonMapper;
 
 /**
  * The five {@code /api/v1/templates} operations in the whole app: real Tomcat, real Postgres, real JSON. It checks each
- * row of API_CONTRACT (Templates) for the happy path, the {@code 400} rules and the limits on the subheadings, another
- * user's template, the client-supplied id of D-12, and what a change or a delete does to the entries that started from
- * the template (D-06).
+ * row of API_CONTRACT (Templates) for the happy path, the {@code 400} and {@code 413} rules on the name and the
+ * document, another user's template, the client-supplied id of D-12, and what a change or a delete does to the entries
+ * that started from the template (D-06).
+ *
+ * <p>Since task 4.29 a template is a TipTap document ({@code contentJson}), checked with exactly an entry's rules
+ * (D-05), so the document cases here mirror {@code EntryContentTest}: a disallowed node, a bad link and a document over
+ * 200 KB.
  *
  * <p>Every test makes its own users and sends their id in {@code X-Dev-User-Id}, and the users (with everything that
  * hangs off them) are deleted afterwards, so the seeded dev user and the other test classes that share this Postgres
@@ -43,6 +48,22 @@ class TemplateEndpointTest {
 
     private static final String TEMPLATES = "/api/v1/templates";
     private static final String HEADER = "X-Dev-User-Id";
+    private static final JsonMapper JSON = JsonMapper.builder().build();
+
+    /** What the template editor can make: a heading, bold, a list and a link (task 4.29). */
+    private static final JsonNode RICH = read("""
+            {"type":"doc","content":[
+              {"type":"heading","attrs":{"level":2},"content":[{"type":"text","text":"Where did we go?"}]},
+              {"type":"paragraph","content":[
+                {"type":"text","text":"Pack "},
+                {"type":"text","text":"light","marks":[{"type":"bold"}]},
+                {"type":"text","text":" and see "},
+                {"type":"text","text":"the map","marks":[{"type":"link","attrs":{"href":"https://example.com/map"}}]}]},
+              {"type":"bulletList","content":[
+                {"type":"listItem","content":[{"type":"paragraph","content":[{"type":"text","text":"Food"}]}]},
+                {"type":"listItem","content":[{"type":"paragraph","content":[
+                  {"type":"text","text":"Weather","marks":[{"type":"italic"}]}]}]}]}]}
+            """);
 
     @Autowired
     RestTestClient client;
@@ -73,19 +94,19 @@ class TemplateEndpointTest {
     void postCreatesATemplateAndAnswers201WithExactlyTheContractFields() {
         User alice = aUser();
 
-        post(alice, json("name", "Trip day", "subheadings", List.of("Where did we go?", "Best moment", "Food")))
+        post(alice, json("name", "Trip day", "contentJson", RICH))
                 .expectStatus()
                 .isCreated()
                 .expectHeader()
                 .contentTypeCompatibleWith(MediaType.APPLICATION_JSON)
                 .expectBody(Map.class)
                 .value(body -> {
-                    // Exactly these keys: no userId, and nothing from a later phase.
+                    // Exactly these keys: no userId, no subheadings, and nothing from a later phase.
                     assertThat(body.keySet())
-                            .containsExactlyInAnyOrder("id", "name", "subheadings", "createdAt", "updatedAt");
+                            .containsExactlyInAnyOrder("id", "name", "contentJson", "createdAt", "updatedAt");
                     assertThat(UUID.fromString(body.get("id").toString())).isNotNull();
                     assertThat(body).containsEntry("name", "Trip day");
-                    assertThat(body.get("subheadings")).isEqualTo(List.of("Where did we go?", "Best moment", "Food"));
+                    assertThat(body.get("contentJson")).isEqualTo(asMap(RICH));
                     // ISO-8601 instants, never numbers: parsing fails on anything else.
                     assertThat(Instant.parse(body.get("createdAt").toString())).isNotNull();
                     assertThat(Instant.parse(body.get("updatedAt").toString())).isNotNull();
@@ -95,82 +116,76 @@ class TemplateEndpointTest {
     }
 
     @Test
-    void theRowIsOwnedByTheUserInTheHeaderAndKeepsTheSubheadingsInOrder() {
+    void theRowIsOwnedByTheUserInTheHeaderAndHoldsTheDocumentAsARealJsonObject() {
         User alice = aUser();
 
-        String id = createTemplate(alice, json("name", "Check-in", "subheadings", List.of("Zebra", "Apple", "Mango")));
+        String id = createTemplate(alice, json("name", "Check-in", "contentJson", doc("Zebra", "Apple", "Mango")));
 
         assertThat(row(id)).containsEntry("user_id", alice.getId()).containsEntry("name", "Check-in");
-        // A JSON array in the order sent, not sorted and not a comma-separated string.
-        assertThat(JsonPath.<List<String>>read(subheadingsJson(id), "$")).containsExactly("Zebra", "Apple", "Mango");
-    }
-
-    @Test
-    void anEmptyListOfSubheadingsIsSavedAsAnEmptyArray() {
-        User alice = aUser();
-
-        post(alice, json("name", "Blank page", "subheadings", List.of()))
-                .expectStatus()
-                .isCreated()
-                .expectBody()
-                .jsonPath("$.subheadings")
-                .isArray()
-                .jsonPath("$.subheadings.length()")
-                .isEqualTo(0);
-
-        String id = onlyTemplateId(alice);
-        assertThat(subheadingsJson(id)).isEqualTo("[]");
-        assertThat(jdbc.sql("SELECT jsonb_typeof(subheadings) FROM templates WHERE id = :id")
+        // The same document, its headings in the order sent, stored as a JSON object and not as a string.
+        assertThat(storedDocument(id)).isEqualTo(doc("Zebra", "Apple", "Mango"));
+        assertThat(jdbc.sql("SELECT jsonb_typeof(content_json) FROM templates WHERE id = :id")
                         .param("id", UUID.fromString(id))
                         .query(String.class)
                         .single())
-                .isEqualTo("array");
+                .isEqualTo("object");
     }
 
     @Test
-    void theNameAndEverySubheadingAreStrippedAndRepeatsAndOrderAreKept() {
+    void anEmptyDocumentIsSavedAsSent() {
         User alice = aUser();
 
-        post(
-                        alice,
-                        json(
-                                "name",
-                                "  Spiralling check-in \n",
-                                "subheadings",
-                                List.of(" What happened? ", "Gratitude", "\tGratitude")))
+        post(alice, json("name", "Blank page", "contentJson", doc()))
+                .expectStatus()
+                .isCreated()
+                .expectBody()
+                .jsonPath("$.contentJson.type")
+                .isEqualTo("doc")
+                .jsonPath("$.contentJson.content.length()")
+                .isEqualTo(1)
+                .jsonPath("$.contentJson.content[0].type")
+                .isEqualTo("paragraph");
+
+        assertThat(storedDocument(onlyTemplateId(alice))).isEqualTo(doc());
+    }
+
+    @Test
+    void theNameIsStrippedAndTheDocumentIsKeptExactlyAsSent() {
+        User alice = aUser();
+
+        post(alice, json("name", "  Spiralling check-in \n", "contentJson", doc(" What happened? ", "Gratitude")))
                 .expectStatus()
                 .isCreated()
                 .expectBody()
                 .jsonPath("$.name")
                 .isEqualTo("Spiralling check-in")
-                .jsonPath("$.subheadings[0]")
-                .isEqualTo("What happened?")
-                .jsonPath("$.subheadings[1]")
-                .isEqualTo("Gratitude")
-                .jsonPath("$.subheadings[2]")
+                // Spaces inside the document are the writer's, so nothing in it is trimmed.
+                .jsonPath("$.contentJson.content[0].content[0].text")
+                .isEqualTo(" What happened? ")
+                .jsonPath("$.contentJson.content[1].content[0].text")
                 .isEqualTo("Gratitude");
     }
 
     @Test
     void thePromptsMayHoldAnyTextIncludingQuotesEmojiAndNonLatinLetters() {
         User alice = aUser();
-        List<String> prompts = List.of("What's \"next\"?", "Mood 🙂", "今日は何をしましたか", "<b>not html</b>");
+        JsonNode odd = doc("What's \"next\"?", "Mood 🙂", "今日は何をしましたか", "<b>not html</b>");
 
-        String id = createTemplate(alice, json("name", "Odd", "subheadings", prompts));
+        String id = createTemplate(alice, json("name", "Odd", "contentJson", odd));
 
         get(alice, TEMPLATES + "/" + id)
                 .expectStatus()
                 .isOk()
                 .expectBody(Map.class)
-                .value(body -> assertThat(body.get("subheadings")).isEqualTo(prompts));
+                .value(body -> assertThat(body.get("contentJson")).isEqualTo(asMap(odd)));
     }
 
     @Test
     void theServerPicksADifferentIdForEachTemplateWhenTheClientSendsNone() {
         User alice = aUser();
 
-        String first = createTemplate(alice, json("name", "A", "subheadings", List.of()));
-        String second = createTemplate(alice, json("name", "A", "subheadings", List.of()));
+        String first = createTemplate(alice, json("name", "A", "contentJson", doc()));
+        String second = createTemplate(alice, json("name", "A", "contentJson", doc()));
 
         assertThat(first).isNotEqualTo(second);
         assertThat(countTemplates(alice)).as("the same name twice is allowed").isEqualTo(2);
@@ -185,7 +200,7 @@ class TemplateEndpointTest {
                 alice,
                 json(
                         "name", "Mine",
-                        "subheadings", List.of(),
+                        "contentJson", doc(),
                         "userId", bob.getId().toString(),
                         "createdAt", "2001-01-01T00:00:00Z",
                         "updatedAt", "2001-01-01T00:00:00Z"));
@@ -202,7 +217,7 @@ class TemplateEndpointTest {
         User alice = aUser();
         UUID id = UUID.randomUUID();
 
-        post(alice, json("id", id.toString(), "name", "Trip day", "subheadings", List.of("Where?")))
+        post(alice, json("id", id.toString(), "name", "Trip day", "contentJson", doc("Where?")))
                 .expectStatus()
                 .isCreated()
                 .expectBody()
@@ -216,10 +231,10 @@ class TemplateEndpointTest {
     void replayingTheSameIdAnswers200WithTheStoredTemplateAndAppliesNothing() {
         User alice = aUser();
         UUID id = UUID.randomUUID();
-        createTemplate(alice, json("id", id.toString(), "name", "Trip day", "subheadings", List.of("Where?")));
+        createTemplate(alice, json("id", id.toString(), "name", "Trip day", "contentJson", doc("Where?")));
 
         // The retry carries a different body. It is not applied: the answer is what is stored.
-        post(alice, json("id", id.toString(), "name", "A different name", "subheadings", List.of("Other")))
+        post(alice, json("id", id.toString(), "name", "A different name", "contentJson", doc("Other", "More")))
                 .expectStatus()
                 .isOk()
                 .expectBody()
@@ -227,13 +242,28 @@ class TemplateEndpointTest {
                 .isEqualTo(id.toString())
                 .jsonPath("$.name")
                 .isEqualTo("Trip day")
-                .jsonPath("$.subheadings[0]")
+                .jsonPath("$.contentJson.content[0].content[0].text")
                 .isEqualTo("Where?")
-                .jsonPath("$.subheadings.length()")
+                .jsonPath("$.contentJson.content.length()")
                 .isEqualTo(1);
 
         assertThat(countTemplates(alice)).isEqualTo(1);
         assertThat(row(id.toString())).containsEntry("name", "Trip day");
+    }
+
+    @Test
+    void aReplayIsAnsweredFromTheStoreEvenWhenItsDocumentWouldBeRefused() {
+        User alice = aUser();
+        UUID id = UUID.randomUUID();
+        createTemplate(alice, json("id", id.toString(), "name", "Trip day", "contentJson", doc("Where?")));
+
+        // A retry is answered with what is stored before its body is looked at (D-12), as an entry's is.
+        post(alice, json("id", id.toString(), "name", "Trip day", "contentJson", json("type", "image")))
+                .expectStatus()
+                .isOk()
+                .expectBody()
+                .jsonPath("$.contentJson.content[0].content[0].text")
+                .isEqualTo("Where?");
     }
 
     @Test
@@ -243,9 +273,9 @@ class TemplateEndpointTest {
         UUID id = UUID.randomUUID();
         createTemplate(
                 alice,
-                json("id", id.toString(), "name", "Alice's private ritual", "subheadings", List.of("Secret prompt")));
+                json("id", id.toString(), "name", "Alice's private ritual", "contentJson", doc("Secret prompt")));
 
-        post(bob, json("id", id.toString(), "name", "Bob tries", "subheadings", List.of()))
+        post(bob, json("id", id.toString(), "name", "Bob tries", "contentJson", doc()))
                 .expectStatus()
                 .isEqualTo(409)
                 .expectHeader()
@@ -279,7 +309,7 @@ class TemplateEndpointTest {
                 .uri(TEMPLATES)
                 .header(HEADER, nobody.toString())
                 .contentType(MediaType.APPLICATION_JSON)
-                .body(json("name", "Ghost", "subheadings", List.of()))
+                .body(json("name", "Ghost", "contentJson", doc()))
                 .exchange()
                 .expectStatus()
                 .isNotFound()
@@ -293,39 +323,29 @@ class TemplateEndpointTest {
                 .isEqualTo(before);
     }
 
-    // POST and PUT: the 400 rules and the limits
+    // POST and PUT: the 400 rules on the fields
 
     @Test
-    void postRejectsEachWrongFieldAndNamesIt() {
-        User alice = aUser();
-
-        assertThat(fieldErrorsOfPost(alice, json("name", "", "subheadings", List.of("ok", "  ", "ok"))))
-                .containsOnly(
-                        Map.entry("name", "size must be between 1 and 100"),
-                        Map.entry("subheadings[1]", "size must be between 1 and 200"));
-        assertThat(countTemplates(alice)).isZero();
-    }
-
-    @Test
-    void theNameAndTheListAreRequiredAndAnEmptyBodyNamesBoth() {
+    void theNameAndTheDocumentAreRequiredAndAnEmptyBodyNamesBoth() {
         User alice = aUser();
 
         assertThat(fieldErrorsOfPost(alice, json()))
-                .containsOnly(Map.entry("name", "must not be null"), Map.entry("subheadings", "must not be null"));
+                .containsOnly(Map.entry("name", "must not be null"), Map.entry("contentJson", "must not be null"));
         assertThat(fieldErrorsOfPost(alice, json("name", "Only a name")))
-                .containsOnly(Map.entry("subheadings", "must not be null"));
-        assertThat(fieldErrorsOfPost(alice, json("subheadings", List.of())))
+                .containsOnly(Map.entry("contentJson", "must not be null"));
+        assertThat(fieldErrorsOfPost(alice, json("contentJson", doc())))
                 .containsOnly(Map.entry("name", "must not be null"));
         // null is the same as leaving the field out.
-        assertThat(fieldErrorsOfPost(alice, json("name", null, "subheadings", null)))
-                .containsOnly(Map.entry("name", "must not be null"), Map.entry("subheadings", "must not be null"));
+        assertThat(fieldErrorsOfPost(alice, json("name", null, "contentJson", null)))
+                .containsOnly(Map.entry("name", "must not be null"), Map.entry("contentJson", "must not be null"));
+        assertThat(countTemplates(alice)).isZero();
     }
 
     @Test
     void aNameOfOnlySpacesIsEmptyAfterStrippingAndIsRejected() {
         User alice = aUser();
 
-        assertThat(fieldErrorsOfPost(alice, json("name", "     ", "subheadings", List.of())))
+        assertThat(fieldErrorsOfPost(alice, json("name", "     ", "contentJson", doc())))
                 .containsOnly(Map.entry("name", "size must be between 1 and 100"));
     }
 
@@ -333,88 +353,92 @@ class TemplateEndpointTest {
     void aNameOf100CharactersIsSavedAndOf101IsRejected() {
         User alice = aUser();
 
-        post(alice, json("name", "n".repeat(100), "subheadings", List.of()))
+        post(alice, json("name", "n".repeat(100), "contentJson", doc()))
                 .expectStatus()
                 .isCreated();
-        assertThat(fieldErrorsOfPost(alice, json("name", "n".repeat(101), "subheadings", List.of())))
+        assertThat(fieldErrorsOfPost(alice, json("name", "n".repeat(101), "contentJson", doc())))
                 .containsOnly(Map.entry("name", "size must be between 1 and 100"));
         assertThat(countTemplates(alice)).isEqualTo(1);
     }
 
-    @Test
-    void twentySubheadingsAreSavedAndTwentyOneAreRejected() {
-        User alice = aUser();
+    // POST and PUT: the document's rules, an entry's (D-05)
 
-        post(alice, json("name", "Full", "subheadings", prompts(20)))
-                .expectStatus()
-                .isCreated()
-                .expectBody()
-                .jsonPath("$.subheadings.length()")
-                .isEqualTo(20);
-        assertThat(fieldErrorsOfPost(alice, json("name", "Too many", "subheadings", prompts(21))))
-                .containsOnly(Map.entry("subheadings", "size must be between 0 and 20"));
-        assertThat(countTemplates(alice)).isEqualTo(1);
+    @Test
+    void aDocumentThatBreaksAnEntrysRulesIs400OnContentJsonAndNothingIsSaved() {
+        User alice = aUser();
+        Map<String, Object> notAllowed = new LinkedHashMap<>();
+        notAllowed.put("an image node", read("""
+                {"type":"doc","content":[{"type":"image","attrs":{"src":"https://example.com/secret.png"}}]}"""));
+        notAllowed.put("an underline mark", read("""
+                {"type":"doc","content":[{"type":"paragraph","content":[
+                  {"type":"text","text":"secret words","marks":[{"type":"underline"}]}]}]}"""));
+        notAllowed.put("a javascript: link", read("""
+                {"type":"doc","content":[{"type":"paragraph","content":[
+                  {"type":"text","text":"secret words","marks":[{"type":"link","attrs":{"href":"javascript:alert(1)"}}]}]}]}"""));
+        notAllowed.put("a heading level of 4", read("""
+                {"type":"doc","content":[{"type":"heading","attrs":{"level":4},"content":[{"type":"text","text":"x"}]}]}"""));
+        notAllowed.put("an html field", read("""
+                {"type":"doc","content":[{"type":"paragraph","html":"<script>secret</script>"}]}"""));
+        notAllowed.put("a string", "secret words");
+        notAllowed.put("a list", List.of("Where?", "Who?"));
+        notAllowed.put("a node that is not a doc", json("type", "paragraph"));
+
+        notAllowed.forEach((what, document) -> {
+            String body = post(alice, json("name", "Bad", "contentJson", document))
+                    .expectStatus()
+                    .isBadRequest()
+                    .expectBody(String.class)
+                    .returnResult()
+                    .getResponseBody();
+
+            assertThat(JsonPath.<String>read(body, "$.type"))
+                    .as(what)
+                    .isEqualTo("urn:memoirist:problem:validation-failed");
+            assertThat(JsonPath.<Map<String, String>>read(body, "$.fieldErrors"))
+                    .as(what)
+                    .containsOnlyKeys("contentJson");
+            // The message says where, never what was sent (API_CONTRACT, Errors).
+            assertThat(body)
+                    .as(what)
+                    .doesNotContain("secret")
+                    .doesNotContain("javascript")
+                    .doesNotContain("underline")
+                    .doesNotContain("image");
+        });
+        assertThat(countTemplates(alice)).isZero();
     }
 
     @Test
-    void aSubheadingOf200CharactersIsSavedAndOf201IsRejectedByItsPosition() {
+    void aDocumentOfExactly200KbIsSavedAndOneByteMoreIs413() {
         User alice = aUser();
+        // The heading's frame around its text, counted the way the check counts: compact UTF-8 JSON.
+        int frame = doc("").toString().length();
 
-        post(alice, json("name", "Long", "subheadings", List.of("short", "p".repeat(200))))
+        createTemplate(alice, json("name", "At the limit", "contentJson", doc("a".repeat(200 * 1024 - frame))));
+
+        String body = post(alice, json("name", "Too big", "contentJson", doc("a".repeat(200 * 1024 - frame + 1))))
                 .expectStatus()
-                .isCreated();
-        assertThat(fieldErrorsOfPost(alice, json("name", "Longer", "subheadings", List.of("short", "p".repeat(201)))))
-                .containsOnly(Map.entry("subheadings[1]", "size must be between 1 and 200"));
-    }
-
-    @Test
-    void aNullSubheadingIsRejectedByItsPositionNotAnInternalError() {
-        User alice = aUser();
-
-        // List.of() refuses a null, so the list is built by hand. On the wire it is ["first", null, "second"].
-        List<String> withNull = new ArrayList<>(List.of("first", "second"));
-        withNull.add(1, null);
-
-        assertThat(fieldErrorsOfPost(alice, json("name", "Hole", "subheadings", withNull)))
-                .containsOnly(Map.entry("subheadings[1]", "must not be null"));
-    }
-
-    @Test
-    void everyWrongFieldIsNamedInOneResponseAndNothingTheClientSentComesBack() {
-        User alice = aUser();
-        List<String> bad = new ArrayList<>(prompts(21));
-        bad.set(2, "my-secret-prompt " + "x".repeat(250));
-        bad.set(5, " ");
-
-        String body = post(alice, json("name", "", "subheadings", bad))
-                .expectStatus()
-                .isBadRequest()
+                .isEqualTo(413)
                 .expectBody(String.class)
                 .returnResult()
                 .getResponseBody();
-
-        assertThat(JsonPath.<Map<String, String>>read(body, "$.fieldErrors"))
-                .containsOnly(
-                        Map.entry("name", "size must be between 1 and 100"),
-                        Map.entry("subheadings", "size must be between 0 and 20"),
-                        Map.entry("subheadings[2]", "size must be between 1 and 200"),
-                        Map.entry("subheadings[5]", "size must be between 1 and 200"));
-        assertThat(JsonPath.<String>read(body, "$.detail")).doesNotContain("my-secret-prompt");
-        assertThat(body).doesNotContain("my-secret-prompt");
+        assertThat(JsonPath.<String>read(body, "$.type")).isEqualTo("urn:memoirist:problem:payload-too-large");
+        assertThat(body).doesNotContain("aaaaa").doesNotContain("Too big");
+        assertThat(countTemplates(alice)).as("only the one at the limit").isEqualTo(1);
     }
 
     @Test
     void putRejectsTheSameWrongFieldsAndLeavesTheTemplateAlone() {
         User alice = aUser();
-        String id = createTemplate(alice, json("name", "Keep me", "subheadings", List.of("One", "Two")));
+        String id = createTemplate(alice, json("name", "Keep me", "contentJson", doc("One", "Two")));
         OffsetDateTime updatedBefore = updatedAt(id);
 
         for (Map<String, Object> bad : List.of(
-                json("name", "", "subheadings", List.of("One")),
-                json("name", "Renamed", "subheadings", prompts(21)),
-                json("name", "Renamed", "subheadings", List.of("fine", " ")),
+                json("name", "", "contentJson", doc("One")),
+                json("name", "Renamed", "contentJson", json("type", "doc", "content", List.of(json("type", "image")))),
+                json("name", "Renamed", "contentJson", "not a document"),
                 json("name", "Renamed"),
-                json("subheadings", List.of("One")))) {
+                json("contentJson", doc("One")))) {
             put(alice, id, bad)
                     .expectStatus()
                     .isBadRequest()
@@ -422,9 +446,12 @@ class TemplateEndpointTest {
                     .value(body -> assertThat(JsonPath.<String>read(body, "$.type"))
                             .isEqualTo("urn:memoirist:problem:validation-failed"));
         }
+        put(alice, id, json("name", "Renamed", "contentJson", doc("a".repeat(300 * 1024))))
+                .expectStatus()
+                .isEqualTo(413);
 
         assertThat(row(id)).containsEntry("name", "Keep me");
-        assertThat(JsonPath.<List<String>>read(subheadingsJson(id), "$")).containsExactly("One", "Two");
+        assertThat(storedDocument(id)).isEqualTo(doc("One", "Two"));
         assertThat(updatedAt(id)).isEqualTo(updatedBefore);
     }
 
@@ -435,9 +462,8 @@ class TemplateEndpointTest {
         for (String broken : List.of(
                 "{",
                 "[]",
-                "{\"name\": \"x\", \"subheadings\": \"not a list\"}",
-                "{\"name\": \"x\", \"subheadings\": [{\"a\": 1}]}",
-                "{\"name\": \"x\", \"subheadings\": [], \"id\": \"not-a-uuid\"}")) {
+                "{\"name\": {\"not\": \"a string\"}, \"contentJson\": {\"type\": \"doc\"}}",
+                "{\"name\": \"x\", \"contentJson\": {\"type\": \"doc\"}, \"id\": \"not-a-uuid\"}")) {
             postRaw(alice, broken)
                     .expectStatus()
                     .isBadRequest()
@@ -445,7 +471,7 @@ class TemplateEndpointTest {
                     .value(body -> {
                         assertThat(JsonPath.<String>read(body, "$.type"))
                                 .isEqualTo("urn:memoirist:problem:malformed-request");
-                        assertThat(body).doesNotContain("not a list").doesNotContain("not-a-uuid");
+                        assertThat(body).doesNotContain("a string").doesNotContain("not-a-uuid");
                     });
         }
         assertThat(countTemplates(alice)).isZero();
@@ -475,9 +501,9 @@ class TemplateEndpointTest {
         User alice = aUser();
         User bob = aUser();
         for (String name : List.of("banana", "Zucchini", "Apple", "Éclair", "cherry")) {
-            createTemplate(alice, json("name", name, "subheadings", List.of("a")));
+            createTemplate(alice, json("name", name, "contentJson", doc("a")));
         }
-        createTemplate(bob, json("name", "Bob's", "subheadings", List.of()));
+        createTemplate(bob, json("name", "Bob's", "contentJson", doc()));
 
         get(alice, TEMPLATES)
                 .expectStatus()
@@ -488,9 +514,11 @@ class TemplateEndpointTest {
                 .value(body -> {
                     assertThat(JsonPath.<List<String>>read(body, "$[*].name"))
                             .containsExactly("Apple", "banana", "cherry", "Éclair", "Zucchini");
-                    // The same shape as one template.
+                    // The same shape as one template, the whole document included.
                     assertThat(JsonPath.<Map<String, Object>>read(body, "$[0]").keySet())
-                            .containsExactlyInAnyOrder("id", "name", "subheadings", "createdAt", "updatedAt");
+                            .containsExactlyInAnyOrder("id", "name", "contentJson", "createdAt", "updatedAt");
+                    assertThat(JsonPath.<String>read(body, "$[0].contentJson.content[0].type"))
+                            .isEqualTo("heading");
                     assertThat(body).doesNotContain("Bob's");
                 });
     }
@@ -498,9 +526,9 @@ class TemplateEndpointTest {
     @Test
     void templatesWithTheSameNameAreListedOldestFirst() {
         User alice = aUser();
-        String first = createTemplate(alice, json("name", "Trip day", "subheadings", List.of("first")));
-        String second = createTemplate(alice, json("name", "Trip day", "subheadings", List.of("second")));
-        String third = createTemplate(alice, json("name", "Trip day", "subheadings", List.of("third")));
+        String first = createTemplate(alice, json("name", "Trip day", "contentJson", doc("first")));
+        String second = createTemplate(alice, json("name", "Trip day", "contentJson", doc("second")));
+        String third = createTemplate(alice, json("name", "Trip day", "contentJson", doc("third")));
 
         get(alice, TEMPLATES)
                 .expectStatus()
@@ -530,7 +558,7 @@ class TemplateEndpointTest {
     @Test
     void oneTemplateComesBackInTheSameShapeAsWhenItWasCreated() {
         User alice = aUser();
-        Map<?, ?> made = post(alice, json("name", "Night out", "subheadings", List.of("Who came?", "Where next?")))
+        Map<?, ?> made = post(alice, json("name", "Night out", "contentJson", RICH))
                 .expectStatus()
                 .isCreated()
                 .expectBody(Map.class)
@@ -548,12 +576,14 @@ class TemplateEndpointTest {
     void anotherUsersTemplateIs404OnEveryOperationAndStaysAsItWas() {
         User alice = aUser();
         User bob = aUser();
-        String id = createTemplate(alice, json("name", "Alice's", "subheadings", List.of("Private prompt")));
+        String id = createTemplate(alice, json("name", "Alice's", "contentJson", doc("Private prompt")));
         OffsetDateTime updatedBefore = updatedAt(id);
 
         for (RestTestClient.ResponseSpec response : List.of(
                 get(bob, TEMPLATES + "/" + id),
-                put(bob, id, json("name", "Bob's now", "subheadings", List.of())),
+                put(bob, id, json("name", "Bob's now", "contentJson", doc())),
+                // Looked up before the document is checked: a bad body changes nothing about the 404.
+                put(bob, id, json("name", "Bob's now", "contentJson", json("type", "image"))),
                 delete(bob, id))) {
             response.expectStatus()
                     .isNotFound()
@@ -573,7 +603,7 @@ class TemplateEndpointTest {
         }
 
         assertThat(row(id)).containsEntry("user_id", alice.getId()).containsEntry("name", "Alice's");
-        assertThat(JsonPath.<List<String>>read(subheadingsJson(id), "$")).containsExactly("Private prompt");
+        assertThat(storedDocument(id)).isEqualTo(doc("Private prompt"));
         assertThat(updatedAt(id)).isEqualTo(updatedBefore);
         assertThat(countTemplates(bob)).isZero();
     }
@@ -584,7 +614,7 @@ class TemplateEndpointTest {
         String nothing = UUID.randomUUID().toString();
 
         get(alice, TEMPLATES + "/" + nothing).expectStatus().isNotFound();
-        put(alice, nothing, json("name", "X", "subheadings", List.of()))
+        put(alice, nothing, json("name", "X", "contentJson", doc()))
                 .expectStatus()
                 .isNotFound();
         delete(alice, nothing).expectStatus().isNotFound();
@@ -606,7 +636,7 @@ class TemplateEndpointTest {
                 .uri(TEMPLATES + "/" + id)
                 .header(HEADER, nobody)
                 .contentType(MediaType.APPLICATION_JSON)
-                .body(json("name", "X", "subheadings", List.of()))
+                .body(json("name", "X", "contentJson", doc()))
                 .exchange()
                 .expectStatus()
                 .isNotFound();
@@ -638,13 +668,13 @@ class TemplateEndpointTest {
     // PUT
 
     @Test
-    void putReplacesTheNameAndTheWholeListAndKeepsTheIdAndTheCreationTime() {
+    void putReplacesTheNameAndTheWholeDocumentAndKeepsTheIdAndTheCreationTime() {
         User alice = aUser();
-        String id = createTemplate(alice, json("name", "Old name", "subheadings", List.of("A", "B", "C")));
+        String id = createTemplate(alice, json("name", "Old name", "contentJson", doc("A", "B", "C")));
         Map<String, Object> before = row(id);
         OffsetDateTime updatedBefore = updatedAt(id);
 
-        put(alice, id, json("name", "New name", "subheadings", List.of("C", "Z")))
+        put(alice, id, json("name", "New name", "contentJson", RICH))
                 .expectStatus()
                 .isOk()
                 .expectHeader()
@@ -652,7 +682,7 @@ class TemplateEndpointTest {
                 .expectBody(Map.class)
                 .value(body -> {
                     assertThat(body).containsEntry("id", id).containsEntry("name", "New name");
-                    assertThat(body.get("subheadings")).isEqualTo(List.of("C", "Z"));
+                    assertThat(body.get("contentJson")).isEqualTo(asMap(RICH));
                     // The answer carries the new updatedAt, not the one from before the write.
                     assertThat(Instant.parse(body.get("updatedAt").toString())).isAfter(updatedBefore.toInstant());
                 });
@@ -662,48 +692,43 @@ class TemplateEndpointTest {
                 .containsEntry("name", "New name")
                 .containsEntry("created_at", before.get("created_at"))
                 .containsEntry("user_id", alice.getId());
-        assertThat(JsonPath.<List<String>>read(subheadingsJson(id), "$")).containsExactly("C", "Z");
+        assertThat(storedDocument(id))
+                .as("the whole document, nothing of the old one")
+                .isEqualTo(RICH);
         assertThat(updatedAt(id)).as("updated_at moves on").isAfter(updatedBefore);
         assertThat(countTemplates(alice)).isEqualTo(1);
     }
 
     @Test
-    void putCanEmptyTheListWithAnEmptyArray() {
+    void putCanEmptyTheTemplateWithAnEmptyDocument() {
         User alice = aUser();
-        String id = createTemplate(alice, json("name", "Full", "subheadings", List.of("A", "B")));
+        String id = createTemplate(alice, json("name", "Full", "contentJson", doc("A", "B")));
 
-        put(alice, id, json("name", "Full", "subheadings", List.of()))
+        put(alice, id, json("name", "Full", "contentJson", doc()))
                 .expectStatus()
                 .isOk()
                 .expectBody()
-                .jsonPath("$.subheadings.length()")
-                .isEqualTo(0);
+                .jsonPath("$.contentJson.content.length()")
+                .isEqualTo(1);
 
-        assertThat(subheadingsJson(id)).isEqualTo("[]");
+        assertThat(storedDocument(id)).isEqualTo(doc());
     }
 
     @Test
-    void putTrimsAndLimitsJustLikePost() {
+    void putTrimsTheNameAndLimitsJustLikePost() {
         User alice = aUser();
-        String id = createTemplate(alice, json("name", "Start", "subheadings", List.of()));
+        String id = createTemplate(alice, json("name", "Start", "contentJson", doc()));
 
-        put(alice, id, json("name", "  Padded  ", "subheadings", List.of(" a ", "b ")))
+        put(alice, id, json("name", "  Padded  ", "contentJson", doc("a")))
                 .expectStatus()
                 .isOk()
                 .expectBody()
                 .jsonPath("$.name")
-                .isEqualTo("Padded")
-                .jsonPath("$.subheadings[0]")
-                .isEqualTo("a")
-                .jsonPath("$.subheadings[1]")
-                .isEqualTo("b");
-        put(alice, id, json("name", "n".repeat(100), "subheadings", prompts(20)))
+                .isEqualTo("Padded");
+        put(alice, id, json("name", "n".repeat(100), "contentJson", doc("a")))
                 .expectStatus()
                 .isOk();
-        put(alice, id, json("name", "n".repeat(101), "subheadings", List.of()))
-                .expectStatus()
-                .isBadRequest();
-        put(alice, id, json("name", "ok", "subheadings", List.of("p".repeat(201))))
+        put(alice, id, json("name", "n".repeat(101), "contentJson", doc()))
                 .expectStatus()
                 .isBadRequest();
     }
@@ -711,10 +736,10 @@ class TemplateEndpointTest {
     @Test
     void anIdInAPutBodyIsIgnoredBecauseThePathNamesTheTemplate() {
         User alice = aUser();
-        String id = createTemplate(alice, json("name", "Trip day", "subheadings", List.of()));
+        String id = createTemplate(alice, json("name", "Trip day", "contentJson", doc()));
         UUID other = UUID.randomUUID();
 
-        put(alice, id, json("id", other.toString(), "name", "Renamed", "subheadings", List.of()))
+        put(alice, id, json("id", other.toString(), "name", "Renamed", "contentJson", doc()))
                 .expectStatus()
                 .isOk()
                 .expectBody()
@@ -728,10 +753,11 @@ class TemplateEndpointTest {
     @Test
     void aPutThatChangesNothingRunsNoUpdate() {
         User alice = aUser();
-        String id = createTemplate(alice, json("name", "Trip day", "subheadings", List.of("A", "B")));
+        String id = createTemplate(alice, json("name", "Trip day", "contentJson", RICH));
         OffsetDateTime updatedBefore = updatedAt(id);
 
-        put(alice, id, json("name", "Trip day", "subheadings", List.of("A", "B")))
+        // The stored jsonb comes back with its keys in another order; a JsonNode still compares equal by value.
+        put(alice, id, json("name", "Trip day", "contentJson", RICH))
                 .expectStatus()
                 .isOk();
 
@@ -741,12 +767,12 @@ class TemplateEndpointTest {
     @Test
     void entriesThatStartedFromATemplateAreUnaffectedWhenTheTemplateIsChanged() {
         User alice = aUser();
-        String id = createTemplate(alice, json("name", "Trip day", "subheadings", List.of("Where?", "Who?")));
+        String id = createTemplate(alice, json("name", "Trip day", "contentJson", doc("Where?", "Who?")));
         WeeklyLog week = weeks.save(Fixtures.week(alice.getId()));
         UUID entryId = anEntryUsing(alice, week, id, "Day one", null, null);
         Map<String, Object> before = entryRow(entryId);
 
-        put(alice, id, json("name", "Renamed", "subheadings", List.of("Completely", "Different", "Prompts")))
+        put(alice, id, json("name", "Renamed", "contentJson", doc("Completely", "Different", "Prompts")))
                 .expectStatus()
                 .isOk();
 
@@ -760,7 +786,7 @@ class TemplateEndpointTest {
     @Test
     void deleteAnswers204AndTheTemplateIsGone() {
         User alice = aUser();
-        String id = createTemplate(alice, json("name", "Trip day", "subheadings", List.of("A")));
+        String id = createTemplate(alice, json("name", "Trip day", "contentJson", doc("A")));
 
         delete(alice, id).expectStatus().isNoContent().expectBody().isEmpty();
 
@@ -773,8 +799,8 @@ class TemplateEndpointTest {
     @Test
     void deleteTouchesOnlyTheNamedTemplate() {
         User alice = aUser();
-        String keep = createTemplate(alice, json("name", "Keep", "subheadings", List.of("A")));
-        String drop = createTemplate(alice, json("name", "Drop", "subheadings", List.of("B")));
+        String keep = createTemplate(alice, json("name", "Keep", "contentJson", doc("A")));
+        String drop = createTemplate(alice, json("name", "Drop", "contentJson", doc("B")));
 
         delete(alice, drop).expectStatus().isNoContent();
 
@@ -789,8 +815,7 @@ class TemplateEndpointTest {
     @Test
     void deletingATemplateLeavesEveryEntryThatUsedItAndOnlyEmptiesItsTemplateId() {
         User alice = aUser();
-        String id =
-                createTemplate(alice, json("name", "Spiralling check-in", "subheadings", List.of("What happened?")));
+        String id = createTemplate(alice, json("name", "Spiralling check-in", "contentJson", doc("What happened?")));
         WeeklyLog week = weeks.save(Fixtures.week(alice.getId()));
         Instant now = Instant.now();
         UUID open = anEntryUsing(alice, week, id, "An open entry", null, null);
@@ -833,7 +858,7 @@ class TemplateEndpointTest {
     @Test
     void thereIsNoPatchOnATemplateAndTheAllowHeaderSaysWhatThereIs() {
         User alice = aUser();
-        String id = createTemplate(alice, json("name", "Trip day", "subheadings", List.of()));
+        String id = createTemplate(alice, json("name", "Trip day", "contentJson", doc()));
 
         client.patch()
                 .uri(TEMPLATES + "/" + id)
@@ -877,26 +902,28 @@ class TemplateEndpointTest {
                                 .containsExactly("Templates");
                     }
                     assertThat(responseCodes(body, "$.paths['/api/v1/templates'].post"))
-                            .containsExactlyInAnyOrder("200", "201", "400", "404", "409", "415");
+                            .containsExactlyInAnyOrder("200", "201", "400", "404", "409", "413", "415");
                     assertThat(responseCodes(body, "$.paths['/api/v1/templates'].get"))
                             .containsExactlyInAnyOrder("200", "400");
                     assertThat(responseCodes(body, "$.paths['/api/v1/templates/{templateId}'].get"))
                             .containsExactlyInAnyOrder("200", "400", "404");
                     assertThat(responseCodes(body, "$.paths['/api/v1/templates/{templateId}'].put"))
-                            .containsExactlyInAnyOrder("200", "400", "404", "415");
+                            .containsExactlyInAnyOrder("200", "400", "404", "413", "415");
                     assertThat(responseCodes(body, "$.paths['/api/v1/templates/{templateId}'].delete"))
                             .containsExactlyInAnyOrder("204", "400", "404");
                     // The limits written on the request records reach the schema, for the frontend's generated types.
                     assertThat(JsonPath.<Integer>read(
                                     body, "$.components.schemas.TemplateCreateRequest.properties.name.maxLength"))
                             .isEqualTo(100);
-                    assertThat(JsonPath.<Integer>read(
-                                    body, "$.components.schemas.TemplateUpdateRequest.properties.subheadings.maxItems"))
-                            .isEqualTo(20);
+                    for (String request : List.of("TemplateCreateRequest", "TemplateUpdateRequest")) {
+                        assertThat(JsonPath.<List<String>>read(body, "$.components.schemas." + request + ".required"))
+                                .as(request)
+                                .contains("name", "contentJson");
+                    }
                     assertThat(JsonPath.<Map<String, Object>>read(
                                             body, "$.components.schemas.TemplateResponse.properties")
                                     .keySet())
-                            .containsExactlyInAnyOrder("id", "name", "subheadings", "createdAt", "updatedAt");
+                            .containsExactlyInAnyOrder("id", "name", "contentJson", "createdAt", "updatedAt");
                 });
     }
 
@@ -923,9 +950,18 @@ class TemplateEndpointTest {
         return body;
     }
 
-    /** {@code count} distinct short prompts. */
-    private static List<String> prompts(int count) {
-        return IntStream.rangeClosed(1, count).mapToObj(i -> "Prompt " + i).toList();
+    /** A document of one level-2 heading per prompt, or one empty paragraph for none ({@link Fixtures#prompts}). */
+    private static JsonNode doc(String... prompts) {
+        return Fixtures.prompts(prompts);
+    }
+
+    private static JsonNode read(String json) {
+        return JSON.readTree(json);
+    }
+
+    /** A document as the plain maps and lists that {@code expectBody(Map.class)} gives back. */
+    private static Object asMap(JsonNode document) {
+        return JSON.convertValue(document, Map.class);
     }
 
     /** POSTs a template that must be accepted, and returns its id. */
@@ -990,9 +1026,8 @@ class TemplateEndpointTest {
     }
 
     /**
-     * An entry that started from the template, written straight to the database through the repository: the entry
-     * endpoints arrive in task 3.5. {@code unlockDate} makes it a sealed Loot Drop and {@code deletedAt} puts it in
-     * Recently deleted.
+     * An entry that started from the template, written straight to the database through the repository.
+     * {@code unlockDate} makes it a sealed Loot Drop and {@code deletedAt} puts it in Recently deleted.
      */
     private UUID anEntryUsing(
             User user, WeeklyLog week, String templateId, String title, Instant unlockDate, Instant deletedAt) {
@@ -1020,12 +1055,12 @@ class TemplateEndpointTest {
                 .singleRow();
     }
 
-    /** The stored {@code subheadings} column as JSON text, to see what is really in the database. */
-    private String subheadingsJson(String templateId) {
-        return jdbc.sql("SELECT subheadings::text FROM templates WHERE id = :id")
+    /** The stored {@code content_json} column, read with SQL to see what is really in the database. */
+    private JsonNode storedDocument(String templateId) {
+        return read(jdbc.sql("SELECT content_json::text FROM templates WHERE id = :id")
                 .param("id", UUID.fromString(templateId))
                 .query(String.class)
-                .single();
+                .single());
     }
 
     private String onlyTemplateId(User user) {

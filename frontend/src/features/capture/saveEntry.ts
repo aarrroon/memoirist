@@ -11,18 +11,14 @@ import {
 } from '../../api/entries';
 import { ApiProblem, problemMessage } from '../../api/problem';
 import type { JSONContent } from '@tiptap/react';
-import {
-  fileProblem,
-  isImageType,
-  makeCopies,
-  shrinkPhoto,
-  type PhotoCopies,
-} from '../../lib/files';
+import { fileProblem, isImageType, type PreparedPicture } from '../../lib/files';
+import { createLimit, UPLOADS_AT_ONCE, type Limit } from '../../lib/limit';
 import { updateBody } from './editEntry';
+import { preparePicture } from './prepare';
 
 // Capture's save, one flow of several requests (frontend.md, Capture and media; D-12, D-23):
 //   create the entry (with the client's own id) or replace it (with the version last read)
-//   → remove the photos the user took out → upload each new file → put the final order
+//   → remove the photos the user took out → upload each new file, two at a time (task 4.24) → put the final order
 // A failed upload doesn't fail the save: the entry keeps what did upload, and the failed items stay in capture with
 // Retry and Remove (G-03). Errors from the create or the replace do fail it, so the form can show them.
 
@@ -30,9 +26,11 @@ import { updateBody } from './editEntry';
 export interface TrayItem {
   /** Local key for React and dnd-kit; not sent anywhere. */
   key: string;
-  /** The file still to upload, as it was picked, or null once it is on the server. Since task 4.13 a photo is shrunk
-   *  when it uploads, once its purpose is known (a diary page more gently, lib/files.ts), not when it is picked. */
+  /** The file still to upload, as it was picked, or null once it is on the server. */
   file: File | null;
+  /** The picture as it will be sent, being prepared since it was picked (task 4.24, prepare.ts): shrunk for its
+   *  purpose and with its copies. Started again when it is marked as a diary page. Absent for a voice note. */
+  prepared?: Promise<PreparedPicture>;
   /** An object URL for a local file, or the presigned URL of an uploaded one. */
   previewUrl: string;
   mediaType: string;
@@ -96,6 +94,11 @@ export function picturesFirst(items: TrayItem[]): TrayItem[] {
   ];
 }
 
+/** The file as it will be sent, with its copies (D-43): what was prepared when it was picked (task 4.24), or prepared
+ *  now for an item that has none. Prepared once per purpose, so a retry never does the work again. */
+const readyToSend = (item: TrayItem & { file: File }): Promise<PreparedPicture> =>
+  item.prepared ?? preparePicture(item.file, item.purpose);
+
 /** The longest length the server stores: a day in milliseconds (API_CONTRACT §Media, task 4.26). */
 const MAX_DURATION_MS = 24 * 60 * 60 * 1000;
 
@@ -111,45 +114,57 @@ export function recordedMs(item: Pick<TrayItem, 'mediaType' | 'seconds'>): numbe
   return Math.min(MAX_DURATION_MS, Math.max(1, Math.round(item.seconds * 1000)));
 }
 
-// A retry shrinks a photo only once: the copy is kept with the picked file, for the purpose it was shrunk for.
-const shrunk = new WeakMap<File, { purpose: MediaPurpose; file: File }>();
-
-/** The picked file as it is sent: a photo shrunk for its purpose (lib/files.ts), anything else as it is. */
-async function preparedFile(file: File, purpose: MediaPurpose): Promise<File> {
-  const kept = shrunk.get(file);
-  if (kept && kept.purpose === purpose) return kept.file;
-  const ready = await shrinkPhoto(file, purpose);
-  shrunk.set(file, { purpose, file: ready });
-  return ready;
+/**
+ * The header's line while a save sends files (task 4.24, BM-08): "Saving… 2 of 5 photos", counting the ones on the
+ * server. Voice notes alone are "voice notes"; photos and voice notes together are "files", which fits the bar.
+ */
+export function sendingLine(sending: TrayItem[]): string {
+  const total = sending.length;
+  if (total === 0) return 'Saving…';
+  const done = sending.filter((i) => i.status === 'uploaded').length;
+  const pictures = sending.filter((i) => isImageType(i.mediaType)).length;
+  const noun =
+    pictures === total
+      ? total === 1
+        ? 'photo'
+        : 'photos'
+      : pictures === 0
+        ? total === 1
+          ? 'voice note'
+          : 'voice notes'
+        : 'files';
+  return `Saving… ${done} of ${total} ${noun}`;
 }
 
-// A retry makes a photo's copies only once (D-43): they are kept with the file as it is sent.
-const copiesOf = new WeakMap<File, PhotoCopies>();
-
-/** The smaller copies of the file as it is sent (D-43, task 4.18), made once; none for a voice note. A copy that
- *  would fail the 25 MB check is left out, and the screens fall back to the next size up. */
-async function preparedCopies(file: File): Promise<PhotoCopies> {
-  const kept = copiesOf.get(file);
-  if (kept) return kept;
-  const made = await makeCopies(file);
-  const usable: PhotoCopies = {};
-  if (made.thumbnail && !fileProblem(made.thumbnail)) usable.thumbnail = made.thumbnail;
-  if (made.screen && !fileProblem(made.screen)) usable.screen = made.screen;
-  copiesOf.set(file, usable);
-  return usable;
+/** What a tile or row says under it: its save's progress while one runs, else a failure or a diary page. */
+export function itemState(item: TrayItem, sending: boolean): string | null {
+  if (item.status === 'failed') return 'Didn’t upload';
+  if (sending) {
+    if (item.status === 'uploaded') return 'Saved';
+    return item.status === 'uploading' ? 'Uploading' : 'Waiting';
+  }
+  if (item.status === 'uploading') return 'Uploading';
+  return item.purpose === 'PAGE_SCAN' && isImageType(item.mediaType) ? 'Diary page' : null;
 }
 
 /** Updates one tray item while the save runs, so each thumbnail shows its own progress. */
 export type ItemUpdate = (key: string, patch: Partial<TrayItem>) => void;
 
+export interface SaveOptions {
+  /** How many uploads may run at once. The photo dump shares one between its entries, so the whole dump uploads two
+   *  at a time; capture gets its own. */
+  uploads?: Limit;
+}
+
 // TODO(human) PRACTICE: Write saveEntry(input, onItem). Follow the order in the comment at the top of this file:
 // create (POST with `id: input.clientId`) or replace (PUT with the version), delete removed photos, upload every item
-// that isn't uploaded yet (one at a time, in tray order, reporting 'uploading', then 'uploaded' with its mediaId or
-// 'failed' with problemMessage; since task 4.13 each file is first shrunk for its purpose with preparedFile, and one
-// still over 25 MB fails on its item without being sent; since task 4.18 its smaller copies, from preparedCopies, go
-// in the same upload, D-43), then PUT the order of every uploaded item when there are two
-// or more. A create also sends `dateUnknown: true` when the fields ask for it (D-34), never a PUT. The order must
-// name exactly the entry's media, so start from the media list in the create or PUT answer, not the tray alone.
+// that isn't uploaded yet (task 4.24: report 'waiting', await readyToSend, which gives the file prepared on pick,
+// shrunk for its purpose, with its smaller copies, D-43; then run the upload through `options.uploads`, two at a time,
+// reporting 'uploading' once inside the limit, then 'uploaded' with its mediaId or 'failed' with problemMessage; one
+// still over 25 MB fails on its item without being sent; Promise.all over the items keeps the tray's order), then PUT
+// the order of every uploaded item when there are two or more. A create also sends `dateUnknown: true` when the
+// fields ask for it (D-34), never a PUT. The order must name exactly the entry's media, so start from the media list
+// in the create or PUT answer, not the tray alone.
 // If the entry holds no media and has no title, caption or tags, delete it and return entry: null. When an upload
 // failed, read the entry again: media changes never touch the version (API_CONTRACT §Media), so the version from the
 // create or PUT answer is still current, but the re-read gives the media list as it really is for the next save.
@@ -160,7 +175,12 @@ export type ItemUpdate = (key: string, patch: Partial<TrayItem>) => void;
 // Let errors from the create or the replace escape (the form shows them); catch only upload errors, per item.
 // A photo already deleted elsewhere answers 404 on DELETE, which is the result we wanted.
 // ┌── ANSWER ▼ (delete or fold this block, write your own, then compare) ──
-export async function saveEntry(input: SaveInput, onItem: ItemUpdate): Promise<SaveResult> {
+export async function saveEntry(
+  input: SaveInput,
+  onItem: ItemUpdate,
+  options: SaveOptions = {},
+): Promise<SaveResult> {
+  const uploads = options.uploads ?? createLimit(UPLOADS_AT_ONCE);
   const { fields } = input;
   const body = {
     entryDate: fields.entryDate,
@@ -194,41 +214,44 @@ export async function saveEntry(input: SaveInput, onItem: ItemUpdate): Promise<S
   const removed = new Set(input.removedMediaIds);
   const onServer = new Set(entry.media.map((m) => m.id).filter((id) => !removed.has(id)));
 
-  const order: string[] = [];
+  const entryId = entry.id;
   let failed = 0;
-  // Pictures before voice notes whatever order the tray was built in (D-24; task 4.7 review fix).
-  for (const item of picturesFirst(input.items)) {
+  /** One item's place in the order: its media id, or null when it isn't on the server. */
+  const send = async (item: TrayItem): Promise<string | null> => {
     if (item.status === 'uploaded' && item.mediaId) {
-      if (onServer.has(item.mediaId)) order.push(item.mediaId);
-      continue;
+      return onServer.has(item.mediaId) ? item.mediaId : null;
     }
-    if (!item.file) continue;
-    onItem(item.key, { status: 'uploading', error: null });
+    const { file } = item;
+    if (!file) return null;
+    // Waiting until it is prepared and a place is free; the tile says so (task 4.24, F-03 step 4.2).
+    onItem(item.key, { status: 'waiting', error: null });
     try {
-      // Shrunk now that its purpose is known (task 4.13), and checked as it will be sent (D-17).
-      const file = await preparedFile(item.file, item.purpose);
-      const tooBig = fileProblem(file);
+      const ready = await readyToSend({ ...item, file });
+      // Checked as it will be sent (D-17).
+      const tooBig = fileProblem(ready.file);
       if (tooBig) {
         failed++;
         onItem(item.key, { status: 'failed', error: tooBig });
-        continue;
+        return null;
       }
-      // The thumbnail and the screen copy are made from the file as it is sent, and go up with it (D-43).
-      // A voice note brings the length its recorder measured, so its row can say "0:05" at once (task 4.26).
-      const media = await uploadMedia(
-        entry.id,
-        file,
-        item.purpose,
-        await preparedCopies(file),
-        recordedMs(item),
-      );
+      const media = await uploads(() => {
+        onItem(item.key, { status: 'uploading', error: null });
+        // The thumbnail and the screen copy go up with the file they were made from (D-43). A voice note brings the
+        // length its recorder measured, so its row can say "0:05" at once (task 4.26).
+        return uploadMedia(entryId, ready.file, item.purpose, ready.copies, recordedMs(item));
+      });
       onItem(item.key, { status: 'uploaded', mediaId: media.id, error: null });
-      order.push(media.id);
+      return media.id;
     } catch (error) {
       failed++;
       onItem(item.key, { status: 'failed', error: problemMessage(error) });
+      return null;
     }
-  }
+  };
+  // Pictures before voice notes whatever order the tray was built in (D-24; task 4.7 review fix). They upload two at
+  // a time, and each keeps its place in the tray's order whichever finishes first.
+  const sent = await Promise.all(picturesFirst(input.items).map(send));
+  const order = sent.filter((id): id is string => id !== null);
 
   // Photos the tray didn't know of keep their place after the ones it shows.
   for (const id of onServer) if (!order.includes(id)) order.push(id);

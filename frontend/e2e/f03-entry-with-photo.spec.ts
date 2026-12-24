@@ -48,6 +48,8 @@ test('F-03: create an entry with a photo and see it in the feed', async ({
   await expect(
     page.getByRole('list', { name: 'Photos' }).getByRole('button', { name: /1 of 1/ }),
   ).toBeVisible();
+  // Task 4.24: capture with a photo in its tray passes the same WCAG 2.1 AA check.
+  await expectAccessible(page, 'capture with a photo');
 
   const upload = page.waitForResponse(
     (response) =>

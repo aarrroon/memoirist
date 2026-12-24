@@ -3,8 +3,9 @@ import userEvent from '@testing-library/user-event';
 import { http, HttpResponse } from 'msw';
 import { afterEach, beforeAll, beforeEach, describe, expect, test, vi } from 'vitest';
 import { useUiStore } from '../../stores/ui';
+import type { EntrySummary } from '../../api/lootDrops';
 import { fakeBackend } from '../../test/msw/capture';
-import { doc, entry, page, sealedEntry } from '../../test/msw/feed';
+import { doc, entry, page, sampleWeeks, sealedEntry } from '../../test/msw/feed';
 import { devUser } from '../../test/msw/handlers';
 import { server } from '../../test/msw/server';
 import { renderApp } from '../../test/render';
@@ -398,9 +399,22 @@ describe('the first letter (D-33, F-01)', SLOW, () => {
   });
 });
 
+/**
+ * The shared sample journal without its Loot Drop: since task 4.25 a journal that holds one never offers the letter.
+ * Entries in Recently deleted and other users' entries never reach the client (FeedEndpointTest on the backend).
+ */
+const noLootDrops = sampleWeeks.map((w) => ({
+  ...w,
+  entries: w.entries.filter((e) => e.unlockDate === null),
+}));
+
 // Task 4.22 (FT-07, decision 14): the first entry no longer takes the letter away. The card stays below the first
-// entry until the letter is written or skipped. The feed is the shared sample, with its sealed Loot Drop.
+// entry until the letter is written or skipped. The feed is the shared sample without its sealed Loot Drop (4.25).
 describe('the first letter after the first entry', SLOW, () => {
+  beforeEach(() => {
+    server.use(http.get('*/api/v1/feed', () => HttpResponse.json(page(noLootDrops))));
+  });
+
   test('sits below the first entry, not above it, so the first screen keeps its budget', async () => {
     renderApp('/');
     const card = await screen.findByRole('region', { name: 'A letter to open in a month' });
@@ -448,5 +462,91 @@ describe('the first letter after the first entry', SLOW, () => {
         screen.queryByRole('region', { name: 'A letter to open in a month' }),
       ).not.toBeInTheDocument(),
     );
+  });
+});
+
+// Task 4.25 (the user's answer of 2026-12-08): a journal that already holds a Loot Drop, sealed or opened, never offers
+// the first letter, so a letter written before 4.22 began recording it doesn't bring the card back. Checked from what
+// the feed already has (lib/firstLetter.ts), never from a sealed entry's content (D-10).
+describe('the first letter once the journal holds a Loot Drop', SLOW, () => {
+  const card = () => screen.queryByRole('region', { name: 'A letter to open in a month' });
+  /** An Opened row's entry as the server sends it: whole, because it has opened. */
+  const opened: EntrySummary = {
+    id: 'entry-opened',
+    weeklyLogId: 'week-old',
+    entryDate: '2025-10-27',
+    title: 'Dear future me',
+    previewLine: null,
+    photoCount: 0,
+    voiceNoteCount: 0,
+    firstMediaKind: null,
+    thumbnailUrl: null,
+    tags: [],
+    createdAt: '2025-10-27T09:00:00Z',
+    unlockDate: '2026-11-23T22:00:00Z',
+    isLocked: false,
+    dateUnknown: false,
+    deletedAt: null,
+  };
+
+  test('is hidden when the feed holds a sealed Loot Drop, and nothing of the sealed entry shows', async () => {
+    // The shared sample: a sealed Loot Drop, redacted as the server sends it, in last week.
+    const sealed = sealedEntry('entry-sealed', '2026-11-19', '2027-01-24T22:00:00Z');
+    server.use(
+      http.get('*/api/v1/feed', () =>
+        HttpResponse.json(
+          page(
+            noLootDrops.map((w) =>
+              w.id === 'week-last' ? { ...w, entries: [...w.entries, sealed] } : w,
+            ),
+          ),
+        ),
+      ),
+    );
+    renderApp('/');
+    await screen.findByRole('article', { name: /Quiet day/ });
+    expect(screen.getByRole('link', { name: /^Sealed Loot Drop\. Opens/ })).toBeInTheDocument();
+    expect(card()).not.toBeInTheDocument();
+    // Hidden by the Loot Drop, not by a mark: nothing was skipped or written.
+    expect(localStorage.getItem('memoirist.first-letter')).toBeNull();
+  });
+
+  test('is hidden when the Opened row holds one', async () => {
+    server.use(
+      http.get('*/api/v1/feed', () => HttpResponse.json(page(noLootDrops))),
+      http.get('*/api/v1/entries/opened', () => HttpResponse.json([opened])),
+    );
+    renderApp('/');
+    expect(await screen.findByRole('region', { name: 'Opened Loot Drops' })).toBeInTheDocument();
+    expect(card()).not.toBeInTheDocument();
+  });
+
+  test('is hidden when the feed holds an opened Loot Drop that has left the Opened row', async () => {
+    const seen = entry('entry-seen', '2026-10-14', {
+      title: 'Dear future me',
+      unlockDate: '2026-11-14T22:00:00Z',
+    });
+    server.use(
+      http.get('*/api/v1/feed', () =>
+        HttpResponse.json(
+          page(
+            noLootDrops.map((w) =>
+              w.id === 'week-old' ? { ...w, entries: [...w.entries, seen] } : w,
+            ),
+          ),
+        ),
+      ),
+    );
+    renderApp('/');
+    await screen.findByRole('article', { name: /Dear future me/ });
+    expect(card()).not.toBeInTheDocument();
+  });
+
+  test('is shown in a journal with neither, until written or skipped', async () => {
+    server.use(http.get('*/api/v1/feed', () => HttpResponse.json(page(noLootDrops))));
+    renderApp('/');
+    expect(
+      await screen.findByRole('region', { name: 'A letter to open in a month' }),
+    ).toBeInTheDocument();
   });
 });

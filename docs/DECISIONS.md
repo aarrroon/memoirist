@@ -13,14 +13,14 @@ Settled choices for memoirist, and the questions still open.
 | D-03 | SeaweedFS locally, Cloudflare R2 in production | 2026-10-25 | 2026-10-31 |
 | D-04 | PostgreSQL 17 everywhere | 2026-10-25 | 2026-10-28 |
 | D-05 | Entry content is TipTap JSON plus derived plain text | 2026-10-25 | 2026-10-28 |
-| D-06 | Templates attach to entries, not weeks; starter templates | 2026-10-25 | 2026-10-28 |
+| D-06 | Templates attach to entries, not weeks; written as rich text; starter templates | 2026-10-25 | 2026-12-10 |
 | D-07 | Store UTC; each user has a timezone (default Melbourne) | 2026-10-25 | |
 | D-08 | Weeks are created automatically (Monday–Sunday) | 2026-10-25 | 2026-10-28 |
 | D-09 | Entries have a memory date: backdated, never future, not before 1900 | 2026-10-25 | 2026-10-27 |
 | D-10 | Loot Drops use a strict seal, and opening one is surfaced | 2026-10-25 | 2026-11-24 |
 | D-11 | Ownership checks and local-only dev user | 2026-10-25 | 2026-10-31 |
 | D-12 | Clients may generate entity UUIDs | 2026-10-25 | 2026-10-29 |
-| D-13 | Frontend library set | 2026-10-25 | 2026-12-04 |
+| D-13 | Frontend library set | 2026-10-25 | 2026-12-09 |
 | D-14 | Testing and CI approach | 2026-10-25 | 2026-10-30 |
 | D-15 | Backend code style | 2026-10-25 | |
 | D-16 | Flyway migration rules | 2026-10-25 | |
@@ -50,7 +50,7 @@ Settled choices for memoirist, and the questions still open.
 | D-40 | One design system for the frontend: one spacing scale, two typefaces at most, one accent colour | 2026-11-14 | 2026-12-05 |
 | D-41 | The design: Starlight refined, phone first, in black, white and gold | 2026-11-24 | 2026-12-05 |
 | D-42 | Page limits are enforced with a `400`, never clamped | 2026-11-24 | |
-| D-43 | Smaller copies of photos, made in the browser | 2026-11-26 | 2026-12-08 |
+| D-43 | Smaller copies of photos, made in the browser | 2026-11-26 | 2026-12-09 |
 | D-44 | Motion: quiet, with two signature moments | 2026-12-02 | 2026-12-03 |
 
 ---
@@ -96,9 +96,12 @@ Locally the image is `pgvector/pgvector:pg17`; production is Neon on Postgres 17
 - Storing HTML would allow stored XSS on Phase 2 public share pages.
 - In Phase 5, inline images store a `mediaId`, never a URL, so expiring presigned links never get baked into content.
 
-## D-06 Templates attach to entries; starter templates
-- `entries.template_id` references the template used. Choosing a template inserts its subheadings into the editor as headings, above any text already written (D-23).
-- When the entry is saved, template headings the user left empty are removed, so skipping a prompt leaves nothing behind.
+## D-06 Templates attach to entries; written as rich text; starter templates
+- `entries.template_id` references the template used.
+- **A template is rich text** (task 4.29, the UX run's decision 63): a TipTap document in `templates.content_json`, written in the same editor as an entry (headings, lists, bold, italic, links) and checked by the same rules and 200 KB limit (D-05). Its headings are its prompts. It replaced a list of plain-text prompts (`subheadings`); migration V5 turned each old prompt into one level-2 heading.
+- Choosing a template inserts its content into the editor as written, above any text already written (D-23). A heading with nothing of its own under it gets an empty line to write on.
+- When the entry is saved, template headings the user left empty are removed, so skipping a prompt leaves nothing behind. A template's own lists or words under a heading count as an answer and stay.
+- When a template is saved, headings with no words are dropped, so an empty prompt is never stored.
 - Editing or deleting a template later never changes existing entries. `weekly_logs` has no template column.
 - **Starter templates (Phase 1):** the Templates screen offers a small gallery of ready-made templates: *Trip day*, *Spiralling check-in*, *Night out*, *Letter to future me* and *My week*. One tap adds an editable copy to the user's own templates with `POST /templates`. The gallery lives in the app, so it needs no table and can change without a migration.
 
@@ -171,7 +174,7 @@ React 19, Vite, TypeScript, Tailwind CSS v4, Motion (`motion` package), TipTap, 
 | Drag-to-reorder (capture media strip) | dnd-kit |
 | Mobile bottom sheets (capture on phones) | Vaul |
 | Date picker | react-day-picker (shadcn's Calendar) |
-| Shrink photos before upload | browser-image-compression (target ~2–3 MB, keeps uploads fast and R2 usage low) |
+| Shrink photos before upload | browser-image-compression (target ~2–3 MB, keeps uploads fast and R2 usage low), run in the app's own worker through `comlink` since task 4.24 |
 | Full-screen photo viewer | yet-another-react-lightbox |
 | Isolating render errors | react-error-boundary |
 
@@ -190,7 +193,7 @@ React 19, Vite, TypeScript, Tailwind CSS v4, Motion (`motion` package), TipTap, 
 
 **Not used:** all-in-one styled kits (MUI, Chakra, Mantine) fight Tailwind and make a distinctive look harder; Next.js adds server rendering a private, logged-in app doesn't need; Redux duplicates TanStack Query plus Zustand.
 
-**Helpers that come with these (approved 2026-11-24, installed before Sprint 4):** `radix-ui` (the one package behind every shadcn/ui primitive), `clsx`, `tailwind-merge` and `class-variance-authority` (the helpers shadcn/ui code imports), `@hookform/resolvers` (joins react-hook-form to zod), `@tiptap/pm` and `@tiptap/extension-link` (TipTap's own parts), `@dnd-kit/sortable` and `@dnd-kit/utilities`, and, for tests only, `@playwright/test` (end-to-end, task 4.17), `@testing-library/user-event` (keyboard and pointer in component tests) and `@axe-core/playwright` 4.14.0 (installed 2026-12-04 by task 4.20, chosen by the user on 2026-12-03, the UX run's decision 44): accessibility checks in the Playwright specs, through one helper, `e2e/axe.ts`, which runs axe-core's WCAG 2.0 and 2.1 A and AA rules and fails on a serious or critical finding. It is MPL-2.0, not MIT, which is fine for a test tool that is neither shipped nor changed; pinned to 4.14.0 because 4.14.1 was under two weeks old.
+**Helpers that come with these (approved 2026-11-24, installed before Sprint 4):** `radix-ui` (the one package behind every shadcn/ui primitive), `clsx`, `tailwind-merge` and `class-variance-authority` (the helpers shadcn/ui code imports), `@hookform/resolvers` (joins react-hook-form to zod), `@tiptap/pm` and `@tiptap/extension-link` (TipTap's own parts), `@dnd-kit/sortable` and `@dnd-kit/utilities`, and, for tests only, `@playwright/test` (end-to-end, task 4.17), `@testing-library/user-event` (keyboard and pointer in component tests) and `@axe-core/playwright` 4.14.0 (installed 2026-12-04 by task 4.20, chosen by the user on 2026-12-03, the UX run's decision 44): accessibility checks in the Playwright specs, through one helper, `e2e/axe.ts`, which runs axe-core's WCAG 2.0 and 2.1 A and AA rules and fails on a serious or critical finding. It is MPL-2.0, not MIT, which is fine for a test tool that is neither shipped nor changed; pinned to 4.14.0 because 4.14.1 was under two weeks old. And `comlink` 4.4.2 (installed 2026-12-08 by task 4.24, chosen by the user on 2026-12-03 in the same decision; Apache-2.0, released 2024-11-07): capture calls our own module worker (`features/capture/prepare.worker.ts`) through comlink's `wrap` and `expose`, with each photo's bytes moved by `transfer`, so photos are shrunk and given their copies (D-43) off the page's thread as soon as they are picked. It replaces browser-image-compression's own worker, which loads the library from cdn.jsdelivr.net (design.md §6). comlink and the worker load with capture only, never with the feed's first JavaScript.
 
 These were chosen during setup as sensible defaults. Change them freely, but record the change here. Pin exact versions when scaffolding (task 4.1) and check current docs, since several have had recent major releases.
 
@@ -550,7 +553,7 @@ memoirist's look is design 12, *Starlight refined* ([`docs/design/explorations/r
 ---
 
 ## D-43 Smaller copies of photos, made in the browser
-- **Two copies of every photo and diary page**, besides the original: a **thumbnail** whose longest side is 480 px, and a **screen copy** that fits inside 1000 × 1250 px (1000 × 750 for a 4:3 landscape photo, about 937 × 1250 for a 3:4 portrait one). The browser makes them with browser-image-compression (D-13) when it uploads the photo, after it has shrunk the original and read its date (D-34). A WebP stays WebP; any other image becomes JPEG. A photo that already fits a copy's size gets no copy of that size. Voice notes get none.
+- **Two copies of every photo and diary page**, besides the original: a **thumbnail** whose longest side is 480 px, and a **screen copy** that fits inside 1000 × 1250 px (1000 × 750 for a 4:3 landscape photo, about 937 × 1250 for a 3:4 portrait one). The browser makes them with browser-image-compression (D-13) as soon as the photo is picked, after it has read the photo's date (D-34) and shrunk the original, and sends them with the photo at Save. Since task 4.24 this runs in the app's own worker, off the page's thread, and again only when the photo is marked as a diary page (the UX run's decision 18). A WebP stays WebP; any other image becomes JPEG. A photo that already fits a copy's size gets no copy of that size. Voice notes get none.
 - **Why 1000 × 1250** (task 4.22, the UX run's decision 17, REVIEW.md #10): the feed draws a photo 504 px wide on a laptop at 1x (a 696 px column less its gutters, date margin and gap) and 750 device pixels wide on a 2x phone, so 1000 px is the widest copy that stays within 2x of the laptop, and 1250 px is the 4:5 frame, the tallest the swipe draws, at that width. Until task 4.22 the screen copy was 1600 px on its longest side, which failed the design check at both widths for any real landscape photo (2.1x and 3.2x). Copies stored before then stay as they are; the server never checks a copy's pixel size. On a 3x phone a photo is a little soft.
 - **One upload, one media row.** The copies travel in the same upload request as the original and are stored next to it (their own object keys on the same `media` row, nullable, D-03). Removing the photo, or erasing its entry, removes all its files (D-30). The type and size checks of D-17 apply to each file.
 - **The API returns a presigned URL for each copy**, `null` when there is none. A copy of a photo in a sealed entry is never signed, like the original (D-10).

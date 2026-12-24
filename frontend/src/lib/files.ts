@@ -43,17 +43,23 @@ const SETTINGS: Record<
  * A photo shrunk and re-encoded for upload: at most 2560 px on its long side and about 2 MB, in its own format, or
  * at most 4096 px and about 6 MB for a diary page. Re-encoding applies the photo's rotation, so the size the server
  * reads is the size as seen (D-17), and drops its EXIF, so its date must be read first (lib/photoDate.ts, D-34).
- * Since task 4.13 capture keeps the picked file and shrinks it when it uploads, once its purpose is known. When the
- * browser can't shrink it (an old browser, a broken file), the original is returned and the size check decides.
- * Anything that isn't a photo is returned as it is.
+ * Since task 4.24 capture prepares it as soon as it is picked, in our own worker (features/capture/prepare.ts), and
+ * again only if it is marked as a diary page. When the browser can't shrink it (an old browser, a broken file), the
+ * original is returned and the size check decides; with `strict` (the worker) the error is thrown instead, so the
+ * page can try again on its own thread. Anything that isn't a photo is returned as it is.
  */
-export async function shrinkPhoto(file: File, purpose: PicturePurpose = 'PHOTO'): Promise<File> {
+export async function shrinkPhoto(
+  file: File,
+  purpose: PicturePurpose = 'PHOTO',
+  strict = false,
+): Promise<File> {
   if (!isImageType(file.type)) return file;
   try {
     const shrunk = await imageCompression(file, {
       ...SETTINGS[purpose],
-      // Not in a worker (task 4.18): browser-image-compression's worker loads the library from cdn.jsdelivr.net,
-      // and no page calls another company's server (design.md §6).
+      // Never the library's own worker (task 4.18): it loads the library from cdn.jsdelivr.net, and no page calls
+      // another company's server (design.md §6). Task 4.24 runs this whole function in our own worker instead, where
+      // the library compresses directly, on an OffscreenCanvas.
       useWebWorker: false,
       fileType: file.type,
     });
@@ -61,7 +67,8 @@ export async function shrinkPhoto(file: File, purpose: PicturePurpose = 'PHOTO')
     return shrunk.size < file.size
       ? new File([shrunk], file.name, { type: file.type, lastModified: file.lastModified })
       : file;
-  } catch {
+  } catch (error) {
+    if (strict) throw error;
     return file;
   }
 }
@@ -140,12 +147,16 @@ async function pictureSize(file: Blob): Promise<{ width: number; height: number 
 
 /**
  * Makes the copies of a photo that is about to upload: call it with the file as it is sent (already shrunk, so its
- * rotation is applied and the copies match it). A copy that fails is left out, and the screens use the next size up.
+ * rotation is applied and the copies match it). A copy that fails is left out, and the screens use the next size up;
+ * with `strict` (the worker, task 4.24) a failure is thrown instead, so the page can make them on its own thread.
  */
-export async function makeCopies(file: File): Promise<PhotoCopies> {
+export async function makeCopies(file: File, strict = false): Promise<PhotoCopies> {
   if (!isImageType(file.type)) return {};
   const size = await pictureSize(file);
-  if (!size) return {};
+  if (!size) {
+    if (strict) throw new Error('The picture could not be decoded here.');
+    return {};
+  }
   const type = copyType(file.type);
   const base = file.name.replace(/\.[^.]*$/, '');
   const copies: PhotoCopies = {};
@@ -157,17 +168,38 @@ export async function makeCopies(file: File): Promise<PhotoCopies> {
         maxWidthOrHeight: longest,
         initialQuality: 0.82,
         fileType: type,
-        // On the page's own thread: the library's worker loads its script from cdn.jsdelivr.net, and the app calls
-        // no other company's server (design.md §6). The file is already at most 2560 px, so this is quick.
+        // Never the library's own worker, which loads its script from cdn.jsdelivr.net (design.md §6). Since task
+        // 4.24 this runs in our own worker when the browser allows it (features/capture/prepare.ts).
         useWebWorker: false,
       });
       copies[name] = new File([copy], `${base}-${name}.${type === 'image/webp' ? 'webp' : 'jpg'}`, {
         type,
         lastModified: file.lastModified,
       });
-    } catch {
+    } catch (error) {
+      if (strict) throw error;
       // No copy of this size: the screens fall back to the next size up (D-43).
     }
   }
   return copies;
+}
+
+/** A picture as it will be sent: the file shrunk for its purpose, and its smaller copies (D-43). */
+export interface PreparedPicture {
+  file: File;
+  copies: PhotoCopies;
+}
+
+/**
+ * Shrinks a picture for its purpose and makes its copies from the result, on whichever thread calls it: our worker
+ * (features/capture/prepare.worker.ts, `strict`, so a failure there is retried on the page) or the page itself when
+ * the worker can't start (decision 18). Anything that isn't a picture comes back as it is, with no copies.
+ */
+export async function preparePictureHere(
+  file: File,
+  purpose: PicturePurpose,
+  strict = false,
+): Promise<PreparedPicture> {
+  const ready = await shrinkPhoto(file, purpose, strict);
+  return { file: ready, copies: await makeCopies(ready, strict) };
 }

@@ -13,7 +13,9 @@ import {
   AlertDialogDescription,
   AlertDialogTitle,
 } from '../../components/ui/dialog';
+import { cn } from '../../lib/cn';
 import { useDialog } from '../../lib/dialog';
+import { useOutline } from '../../lib/useDelayed';
 
 // Tags, at /tags (task 4.11, D-26, F-17 step 4). DESIGN.md §6: it follows the Templates screen, one row per tag with
 // a rename and a delete. A row shows the tag's name and how many entries carry it; the server's entryCount already
@@ -30,6 +32,8 @@ export function TagsPage() {
   const renaming = useDialog<Tag>();
   const deleting = useDialog<Tag>();
   const [done, setDone] = useState('');
+  // Task 4.25 (REVIEW.md #34): the list fades in over its outline, only if the outline was drawn.
+  const outline = useOutline(tags.isPending);
 
   return (
     <Page title="Tags">
@@ -38,15 +42,17 @@ export function TagsPage() {
         {done}
       </p>
       {tags.isPending ? (
-        <ListLoading label="Opening your tags…" />
+        <ListLoading label="Opening your tags…" show={outline.show} />
       ) : tags.isError ? (
-        <LoadError error={tags.error} onRetry={() => void tags.refetch()} />
+        <LoadError error={tags.error} />
       ) : tags.data.length === 0 ? (
-        <p className="text-body text-ink-2">
+        <p className={cn('text-body text-ink-2', outline.reveal)}>
           Tags you add to entries in Write are listed here, to rename or delete.
         </p>
       ) : (
-        <ul className="flex flex-col divide-y divide-line border-y border-line">
+        <ul
+          className={cn('flex flex-col divide-y divide-line border-y border-line', outline.reveal)}
+        >
           {tags.data.map((tag) => (
             <li key={tag.id} className="flex min-h-14 items-center gap-2 py-2">
               <span className="flex min-w-0 flex-1 flex-col">
