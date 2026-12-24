@@ -1,6 +1,6 @@
 import { X } from 'lucide-react';
 import { Link } from 'react-router';
-import { useMarkSeen, type EntrySummary } from '../../api/lootDrops';
+import type { useMarkSeen, EntrySummary } from '../../api/lootDrops';
 import { problemMessage } from '../../api/problem';
 import { StarMark } from '../../components/TravellingStar';
 import { displayTitle } from '../../lib/displayTitle';
@@ -10,9 +10,16 @@ import { displayTitle } from '../../lib/displayTitle';
  * day's place at the top of the feed. The star mark in the accent, "A Loot Drop opened" over its display title, and a
  * 44 px dismiss button. Opening the Loot Drop (its page marks it seen) or dismissing it takes it away; the next one,
  * if any, takes its place. The strip holds at most 20 (API_CONTRACT), so the others are counted, not listed.
+ * The dismiss comes from the feed, which outlives this row: dismissing the only row unmounts it, and a failed
+ * dismiss brings it back still saying why.
  */
-export function OpenedRow({ rows }: { rows: readonly EntrySummary[] }) {
-  const markSeen = useMarkSeen();
+export function OpenedRow({
+  rows,
+  markSeen,
+}: {
+  rows: readonly EntrySummary[];
+  markSeen: ReturnType<typeof useMarkSeen>;
+}) {
   const first = rows[0];
   if (!first) return null;
   const name = displayTitle(first) ?? 'A Loot Drop';

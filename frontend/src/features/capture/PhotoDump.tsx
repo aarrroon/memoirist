@@ -1,20 +1,23 @@
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { CircleAlert, Image, Plus } from 'lucide-react';
-import { useEffect, useId, useRef, useState } from 'react';
+import { useCallback, useEffect, useId, useRef, useState } from 'react';
 import { useNavigate } from 'react-router';
 import type { Entry } from '../../api/entries';
 import { problemMessage } from '../../api/problem';
 import { queryKeys } from '../../api/queryKeys';
 import MemoryDayPicker from '../../components/MemoryDayPicker';
 import { Button } from '../../components/ui/button';
-import { Popover, PopoverTrigger } from '../../components/ui/popover';
-import { fileProblem, isImageType } from '../../lib/files';
+import { Popover, PopoverContent, PopoverTrigger } from '../../components/ui/popover';
+import { fileProblem, isImageType, type PreparedPicture } from '../../lib/files';
+import { createLimit, UPLOADS_AT_ONCE } from '../../lib/limit';
 import { markArriving } from '../../lib/motion';
 import { notify } from '../../lib/notify';
 import { readPhotoDay, usableDay } from '../../lib/photoDate';
 import { formatDay, formatWeekRange, todayIn, weekOf, type IsoDate } from '../../lib/time';
 import type { CloseOptions } from '../../stores/ui';
+import { ACCEPT_PHOTOS, takeDumpPicks } from './dumpPicks';
 import { planDump, type DumpDay, type DumpPhoto, type PlannedEntry } from './dumpPlan';
+import { preparePicture } from './prepare';
 import { saveEntry, type TrayItem } from './saveEntry';
 
 // Photo dump (D-34, F-19, DESIGN.md §4 "Photo dump: a sheet", round 3 #dump, task 4.13). The user picks many photos;
@@ -24,12 +27,18 @@ import { saveEntry, type TrayItem } from './saveEntry';
 // order), so a retry after a failed upload sends the same id, gets the same entry back (D-12) and uploads only what
 // is missing. The photos are held in this component's state only, never in Zustand or the draft (files can't be
 // kept there): the server owns them once they are filed.
-
-/** Only photos go in a dump: the D-17 image types (HEIC is left out, so iOS hands over a JPEG). */
-const ACCEPT_PHOTOS = 'image/jpeg,image/png,image/webp';
+//
+// Task 4.24 (REVIEW.md #4 and #22): the picker opens with the Write menu's tap (dumpPicks.ts), each photo is prepared
+// in the worker as soon as its date is read (prepare.ts), so filing mostly uploads, two entries and two uploads at a
+// time, and the count moves as photos are prepared and filed. Each photo in the plan has an options button with Leave
+// out, until filing starts.
 
 interface DumpItem extends DumpPhoto {
   file: File;
+  /** Being prepared since it was picked (task 4.24); the dump's photos are all PHOTO. */
+  prepared: Promise<PreparedPicture>;
+  /** The preparation has finished, for the count. */
+  ready: boolean;
   previewUrl: string;
   status: TrayItem['status'];
   mediaId: string | null;
@@ -88,6 +97,9 @@ export function PhotoDump({
     return () => held.forEach((url) => URL.revokeObjectURL(url));
   }, []);
 
+  const markReady = (key: string) =>
+    setItems((list) => list.map((i) => (i.key === key ? { ...i, ready: true } : i)));
+
   const patchItem = (key: string, patch: Partial<TrayItem>) =>
     setItems((list) =>
       list.map((i) =>
@@ -104,7 +116,7 @@ export function PhotoDump({
 
   const addFiles = async (files: File[]) => {
     const problems: string[] = [];
-    const added: DumpItem[] = [];
+    const read: Omit<DumpItem, 'prepared'>[] = [];
     setReading(files.length);
     for (const file of files) {
       if (!isImageType(file.type) || fileProblem({ type: file.type, size: 0 })) {
@@ -113,14 +125,15 @@ export function PhotoDump({
         setReading((n) => n - 1);
         continue;
       }
-      // The date first: shrinking, which happens as each photo uploads, drops it (D-34).
+      // The date first: shrinking drops it (D-34).
       const day = usableDay(await readPhotoDay(file, zone), today);
       const previewUrl = URL.createObjectURL(file);
       urls.current.add(previewUrl);
-      added.push({
+      read.push({
         key: nextKey(),
         day,
         file,
+        ready: false,
         previewUrl,
         status: 'waiting',
         mediaId: null,
@@ -128,8 +141,50 @@ export function PhotoDump({
       });
       setReading((n) => n - 1);
     }
+    // Then each is prepared in the worker, one at a time, while the plan shows (task 4.24). Started only once the
+    // batch is in the plan: a photo prepared while the later photos' dates were still being read would otherwise
+    // finish before it was there to be counted, and the count would stop short.
+    const added: DumpItem[] = read.map((item) => ({
+      ...item,
+      prepared: preparePicture(item.file, 'PHOTO'),
+    }));
     setItems((list) => [...list, ...added]);
+    for (const item of added) {
+      // A preparation that failed still ends: the save then reports that photo (it never throws in practice).
+      const done = () => markReady(item.key);
+      void item.prepared.then(done, done);
+    }
     setFileMessages(problems);
+  };
+
+  // Photos picked with the Write menu's tap (DW-08), before this sheet loaded or while it is open.
+  const addLatest = useRef(addFiles);
+  useEffect(() => {
+    addLatest.current = addFiles;
+  });
+  useEffect(() => takeDumpPicks((files) => void addLatest.current(files)), []);
+
+  // Leave out (FT-15): the photo goes from the plan, and focus moves to the next photo, else the one before, else
+  // Choose photos, so it never falls to the page (decision 15).
+  const thumbnails = useRef(new Map<string, HTMLButtonElement>());
+  const keepThumbnail = useCallback((key: string, button: HTMLButtonElement | null) => {
+    if (button) thumbnails.current.set(key, button);
+    else thumbnails.current.delete(key);
+  }, []);
+  const chooseButton = useRef<HTMLButtonElement>(null);
+  const leaveOut = (key: string) => {
+    const order = days.flatMap((d) => d.photos.map((p) => p.key));
+    const at = order.indexOf(key);
+    const next = order[at + 1] ?? order[at - 1];
+    const gone = items.find((i) => i.key === key);
+    if (gone) {
+      URL.revokeObjectURL(gone.previewUrl);
+      urls.current.delete(gone.previewUrl);
+    }
+    setItems((list) => list.filter((i) => i.key !== key));
+    requestAnimationFrame(() =>
+      (next ? thumbnails.current.get(next) : chooseButton.current)?.focus(),
+    );
   };
 
   /** The undated photos get a real day before filing: they join that day, and aren't marked date unknown. */
@@ -139,9 +194,13 @@ export function PhotoDump({
   const fileThem = useMutation({
     mutationFn: async () => {
       let failed = 0;
-      for (const entry of planned) {
+      // Two entries at a time, and two uploads at a time across the whole dump (task 4.24, DW-09). Two creates at
+      // once are safe: the server finds or makes each week with ON CONFLICT DO NOTHING.
+      const entriesAtOnce = createLimit(2);
+      const uploads = createLimit(UPLOADS_AT_ONCE);
+      const fileOne = async (entry: PlannedEntry<DumpItem>) => {
         // A day whose photos are all in is done; a retry leaves it alone.
-        if (entry.photos.every((p) => p.status === 'uploaded')) continue;
+        if (entry.photos.every((p) => p.status === 'uploaded')) return;
         let clientId = clientIds.current.get(entry.key);
         if (!clientId) {
           clientId = crypto.randomUUID();
@@ -168,6 +227,7 @@ export function PhotoDump({
               removedMediaIds: [],
             },
             patchItem,
+            { uploads },
           );
           failed += result.failed;
           if (result.entry) filed.current.set(entry.key, result.entry);
@@ -181,7 +241,8 @@ export function PhotoDump({
             patchItem(photo.key, { status: 'failed', error: why });
           }
         }
-      }
+      };
+      await Promise.all(planned.map((entry) => entriesAtOnce(() => fileOne(entry))));
       return failed;
     },
     onMutate: () => {
@@ -202,8 +263,11 @@ export function PhotoDump({
       ]);
       await queryClient.invalidateQueries({ queryKey: queryKeys.weeks() });
       if (failed === 0) {
-        announce(entries);
         onDone({ land: entries[0]?.id, inPlace: true });
+        // The toast in a task of its own (task 4.24 review, SPRINT_PLAN 4.24 Done when: no long task over 200 ms
+        // after Save): drawn with the sheet's close, the two made one task of 230 to 250 ms at 4x CPU (the first
+        // toast also loads its code). A task later is too soon to see.
+        setTimeout(() => announce(entries), 0);
         return;
       }
       setMessage(
@@ -235,14 +299,18 @@ export function PhotoDump({
   const total = items.length;
   const done = items.filter((i) => i.status === 'uploaded').length;
   const failedCount = items.filter((i) => i.status === 'failed').length;
+  const ready = items.filter((i) => i.ready).length;
+  // The count moves as each photo is prepared, then as each is filed (task 4.24, DW-09).
   const status =
     reading > 0
       ? 'Reading the photos’ dates…'
       : fileThem.isPending
         ? `Filing ${done} of ${photos(total)}…`
-        : total > 0
-          ? photos(total)
-          : '';
+        : total > 0 && ready < total && !started
+          ? `Preparing ${ready} of ${photos(total)}…`
+          : total > 0
+            ? photos(total)
+            : '';
 
   const pick = () => inputRef.current?.click();
 
@@ -288,7 +356,7 @@ export function PhotoDump({
             One entry for each day the photos were taken. Add words to them later.
           </p>
           {total === 0 && reading === 0 && (
-            <Button onClick={pick}>
+            <Button ref={chooseButton} onClick={pick}>
               <Image size={20} aria-hidden />
               Choose photos
             </Button>
@@ -316,6 +384,8 @@ export function PhotoDump({
             layout={layout}
             locked={started || fileThem.isPending}
             onDate={setUndatedDay}
+            onLeaveOut={leaveOut}
+            onThumbnail={keepThumbnail}
           />
         ))}
 
@@ -348,6 +418,7 @@ export function PhotoDump({
 const toTrayItem = (item: DumpItem): TrayItem => ({
   key: item.key,
   file: item.status === 'uploaded' ? null : item.file,
+  prepared: item.prepared,
   previewUrl: item.previewUrl,
   mediaType: item.file.type,
   purpose: 'PHOTO',
@@ -364,6 +435,8 @@ function DaySection({
   layout,
   locked,
   onDate,
+  onLeaveOut,
+  onThumbnail,
 }: {
   day: DumpDay<DumpItem>;
   zone: string;
@@ -371,6 +444,9 @@ function DaySection({
   layout: 'sheet' | 'dialog';
   locked: boolean;
   onDate: (day: IsoDate) => void;
+  onLeaveOut: (key: string) => void;
+  /** Notes each photo's options button, by key, so Leave out can move focus to the next one. */
+  onThumbnail: (key: string, button: HTMLButtonElement | null) => void;
 }) {
   const headingId = useId();
   const [picking, setPicking] = useState(false);
@@ -420,7 +496,14 @@ function DaySection({
         }
       >
         {day.photos.map((photo, index) => (
-          <DumpThumbnail key={photo.key} photo={photo} index={index} />
+          <DumpThumbnail
+            key={photo.key}
+            photo={photo}
+            name={`Photo ${index + 1} of ${day.photos.length}, ${heading}`}
+            locked={locked}
+            onLeaveOut={() => onLeaveOut(photo.key)}
+            buttonRef={(button) => onThumbnail(photo.key, button)}
+          />
         ))}
       </ul>
       {day.entries.map((entry) => (
@@ -430,12 +513,30 @@ function DaySection({
   );
 }
 
-function DumpThumbnail({ photo, index }: { photo: DumpItem; index: number }) {
-  return (
-    <li className="relative aspect-square overflow-hidden rounded-sm bg-surface">
+/**
+ * One photo of the plan. Until filing starts it is a button whose menu offers Leave out (FT-15), like capture's
+ * thumbnails (MediaTray); then it is a plain picture, because the plan can't change once entries exist.
+ */
+function DumpThumbnail({
+  photo,
+  name,
+  locked,
+  onLeaveOut,
+  buttonRef,
+}: {
+  photo: DumpItem;
+  name: string;
+  locked: boolean;
+  onLeaveOut: () => void;
+  buttonRef: (button: HTMLButtonElement | null) => void;
+}) {
+  const [open, setOpen] = useState(false);
+  const leaving = useRef(false);
+  const picture = (
+    <>
       <img
         src={photo.previewUrl}
-        alt={`Photo ${index + 1}`}
+        alt={locked ? name : ''}
         width={120}
         height={120}
         loading="lazy"
@@ -452,6 +553,47 @@ function DumpThumbnail({ photo, index }: { photo: DumpItem; index: number }) {
           <span className="sr-only">Didn’t upload</span>
         </span>
       )}
+    </>
+  );
+  if (locked) {
+    return (
+      <li className="relative aspect-square overflow-hidden rounded-sm bg-surface">{picture}</li>
+    );
+  }
+  return (
+    <li className="aspect-square">
+      <Popover open={open} onOpenChange={setOpen}>
+        <PopoverTrigger asChild>
+          <button
+            ref={buttonRef}
+            type="button"
+            aria-label={`${name}. Options`}
+            className="relative size-full touch-manipulation overflow-hidden rounded-sm bg-surface"
+          >
+            {picture}
+          </button>
+        </PopoverTrigger>
+        <PopoverContent
+          aria-label={name}
+          className="w-56 gap-1"
+          // Its button is gone: PhotoDump's leaveOut puts focus on the next photo instead.
+          onCloseAutoFocus={(event) => {
+            if (leaving.current) event.preventDefault();
+          }}
+        >
+          <button
+            type="button"
+            className="flex min-h-11 items-center rounded-sm px-3 text-left text-body hover:bg-raised focus-visible:-outline-offset-2"
+            onClick={() => {
+              leaving.current = true;
+              setOpen(false);
+              onLeaveOut();
+            }}
+          >
+            Leave out
+          </button>
+        </PopoverContent>
+      </Popover>
     </li>
   );
 }

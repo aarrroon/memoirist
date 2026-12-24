@@ -523,7 +523,7 @@ The overnight UX run on 2026-12-02 walked the whole Phase 1 app with five review
     - Reduced motion: a deleted entry is removed at once. Clips of a delete with Undo, and of a restore.
     - `audit.mjs` on `/`, `/eras`, a week, `/recently-deleted`, `/templates` and a sealed Loot Drop page at both widths, in light and dark. The budget passes.
 
-- [ ] **4.24 Photos: ready while you type, and a quicker photo dump**
+- [x] **4.24 Photos: ready while you type, and a quicker photo dump**
   - **Read:** D-12, D-17, D-34, D-43, design.md §6, `lib/files.ts`, `saveEntry.ts` and `PhotoDump.tsx`, comlink's `wrap`, `expose` and `transfer` and Vite's module workers (context7), browser-image-compression in a worker (OffscreenCanvas), REVIEW.md #4 and #22, decisions 18 and 44.
   - **Do:**
     - **Prepared when picked** (DW-05): shrink each photo and make its copies as soon as it joins capture's tray, keep the result on the tray item, and redo it only if it is marked as a diary page. Save then only uploads.
@@ -573,7 +573,7 @@ The overnight UX run on 2026-12-02 walked the whole Phase 1 app with five review
     - `./gradlew build` ends in `BUILD SUCCESSFUL`, and `/sync-docs` finds no drift.
     - `audit.mjs` on `/` (with a memory on this day) and an Era page at both widths, in light and dark. The budget passes.
 
-- [ ] **4.29 Templates written as rich text** (backend; your feedback, decision 63. Built after 4.26 and before 4.27, so the two backend tasks sit together)
+- [x] **4.29 Templates written as rich text** (backend; your feedback, decision 63. Built after 4.26 and before 4.27, so the two backend tasks sit together)
   - **Read:** D-05, D-06, D-23, D-26, README Phase 1 (templates, with a starter gallery), API_CONTRACT (Templates), DATABASE_SCHEMA (`templates`), `TemplateForm.tsx`, `starters.ts` and capture's template insertion, the `/new-migration`, `/new-endpoint`, `/record-decision` and `/sync-docs` skills.
   - **Do:** contract first, in API_CONTRACT and DATABASE_SCHEMA, then the code.
     - **The data:** a new migration (the next free number after 4.26's) adds `templates.content_json` (JSONB, not null), fills it from each row's `subheadings` as one `heading` node per prompt in SQL, then drops `subheadings`. The content is validated exactly like an entry's (the TipTap allow-list of D-05, StarterKit and Link only, and its size limit).

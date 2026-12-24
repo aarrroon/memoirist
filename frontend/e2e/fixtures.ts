@@ -108,6 +108,39 @@ export async function drawJpeg(page: Page): Promise<Buffer> {
   return Buffer.from(dataUrl.slice(dataUrl.indexOf(',') + 1), 'base64');
 }
 
+/**
+ * A drawn JPEG (drawJpeg) that says, in an EXIF block a camera would write, it was taken at `dateTime`
+ * ("2026:10:20 10:00:00"), for the photo dump, which files photos by their own date (D-34, F-19, task 4.24). The
+ * block is an APP1 segment put straight after the start-of-image marker: "Exif\0\0", a little-endian TIFF header,
+ * IFD0 pointing at the Exif IFD, which holds DateTimeOriginal. (src/test/exif.ts builds the same for jsdom; it isn't
+ * imported, as the note at the top of this file says.)
+ */
+export async function datedJpeg(page: Page, dateTime: string): Promise<Buffer> {
+  const jpeg = await drawJpeg(page);
+  const text = Buffer.from(`${dateTime}\0`, 'ascii');
+  const ifd0 = 8;
+  const exifIfd = ifd0 + 2 + 12 + 4;
+  const data = exifIfd + 2 + 12 + 4;
+  const tiff = Buffer.alloc(data + text.length);
+  tiff.write('II*\0', 0, 'latin1');
+  tiff.writeUInt32LE(ifd0, 4);
+  tiff.writeUInt16LE(1, ifd0);
+  tiff.writeUInt16LE(0x8769, ifd0 + 2); // the Exif IFD's pointer
+  tiff.writeUInt16LE(4, ifd0 + 4); // LONG
+  tiff.writeUInt32LE(1, ifd0 + 6);
+  tiff.writeUInt32LE(exifIfd, ifd0 + 10);
+  tiff.writeUInt16LE(1, exifIfd);
+  tiff.writeUInt16LE(0x9003, exifIfd + 2); // DateTimeOriginal
+  tiff.writeUInt16LE(2, exifIfd + 4); // ASCII
+  tiff.writeUInt32LE(text.length, exifIfd + 6);
+  tiff.writeUInt32LE(data, exifIfd + 10);
+  text.copy(tiff, data);
+  const header = Buffer.from('Exif\0\0', 'latin1');
+  const length = 2 + header.length + tiff.length;
+  const app1 = Buffer.concat([Buffer.from([0xff, 0xe1, length >> 8, length & 0xff]), header, tiff]);
+  return Buffer.concat([jpeg.subarray(0, 2), app1, jpeg.subarray(2)]);
+}
+
 /** Today's date in the dev user's zone (Australia/Melbourne, users.timezone), as the server counts "today". */
 export function todayInMelbourne(): string {
   return new Intl.DateTimeFormat('en-CA', { timeZone: 'Australia/Melbourne' }).format(new Date());

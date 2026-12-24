@@ -339,6 +339,8 @@ Left out: #17, #18, #21, #35 and #36 (decisions 24 to 27), Ctrl+Enter (28), thre
 
 **To change it:** "Keep preparing at Save, but in the worker".
 
+**Changed by decision 44 (task 4.24):** the worker part was replaced: our own module worker, called through comlink, runs the whole preparation (shrink and copies), so the library's worker and `libURL` aren't used, and comlink is a new library. The main-thread fallback that yields between photos stays. See decision 88.
+
 ---
 
 ### 19. A toast with an action stays 10 seconds
@@ -1435,3 +1437,462 @@ Decisions 59 to 63 come from your own feedback on 2026-12-04, after using the ap
 - Outside the task's own list.
 
 **To change it:** remove `isolate` in `frontend/src/features/feed/FeedEntry.tsx`.
+
+---
+
+### 88. (task 4.24) Run photo preparation in our own worker, through comlink
+**The question:** how should photo preparation run off the main thread?
+
+**What was chosen:** our own module worker (`prepare.worker.ts`), called through comlink's `wrap` and `expose` (decision 44), not browser-image-compression's own worker with `libURL` (decision 18's first plan). Our worker runs the whole preparation, the shrink and the copies (D-43), and Vite bundles it from the app's own origin. The library already compresses directly when it finds itself in a worker.
+
+**Pros**
+- The shrink and the copies both run off the page.
+- Vite bundles the worker from our origin (design.md §6).
+- A typed API.
+
+**Cons**
+- A worker file of 58 kB.
+- comlink is a new dependency (Apache-2.0).
+
+**To change it:** `startWorker()` in `frontend/src/features/capture/prepare.ts`; remove comlink from `package.json`, D-13 and TECH_STACK §3.
+
+---
+
+### 89. (task 4.24) Move a photo's bytes to the worker, never copy them
+**The question:** how do a photo's bytes cross to the worker?
+
+**What was chosen:** as `ArrayBuffer`s in comlink's transfer list, both ways, so they are moved, not copied. The original `File` stays on the page for the fallback, because only a copy of its bytes was sent.
+
+**Pros**
+- No copy of 2 to 12 MB per photo.
+
+**Cons**
+- Each send needs a fresh `arrayBuffer()`.
+- A transferred buffer is detached on the sending side.
+
+**To change it:** the send path in `prepare.ts` and `sentFile.ts`.
+
+---
+
+### 90. (task 4.24) Prepare one photo at a time, in the order picked
+**The question:** how many photos should be prepared at once?
+
+**What was chosen:** one at a time, in pick order. A decoded 12 MP photo is about 48 MB, so a large pick decoded at once could run a phone out of memory, and one worker can't run two in parallel anyway.
+
+**Pros**
+- Keeps phone memory low.
+- The first photo is ready first.
+
+**Cons**
+- Slower on laptops with many cores.
+
+**To change it:** the queue in `prepare.ts`.
+
+---
+
+### 91. (task 4.24) Two uploads at a time, with our own limit
+**The question:** how many uploads should run at once?
+
+**What was chosen:** two, through our own `createLimit` (`lib/limit.ts`), not `p-limit`. The photo dump files two entries at a time, and they share one limit of two uploads.
+
+**Pros**
+- Faster than one at a time, without flooding a phone's connection.
+- No new dependency.
+
+**Cons**
+- Two creates at once rely on D-12's client ids and the week's `ON CONFLICT DO NOTHING`.
+
+**To change it:** `createLimit(2)` in `saveEntry.ts` and `PhotoDump.tsx`.
+
+---
+
+### 92. (task 4.24) Photo dump opens the picker in the same tap
+**The question:** how does *Photo dump* open the file picker in one tap?
+
+**What was chosen:** a hidden file input in the shell (`DumpPickerInput`), clicked inside the Write menu's tap, with `dumpPicks.ts` handing the files to the lazy dump sheet. A browser opens a picker only during a tap, and the sheet loads after the tap is over.
+
+**Pros**
+- One tap (DW-08).
+- Works on Safari, which needs a user gesture.
+
+**Cons**
+- 0.24 kB more in the feed's first JavaScript (198.29 of 200 kB at the build).
+
+**To change it:** `WriteMenu.tsx`, `DumpPickerInput.tsx` and `dumpPicks.ts`.
+
+---
+
+### 93. (task 4.24) Leave a photo out of the dump from its options
+**The question:** how is a wrong photo taken out of the dump's plan?
+
+**What was chosen:** an options popover on each plan thumbnail with *Leave out*, until filing starts. Focus moves to the next photo, else the previous one, else *Choose photos*.
+
+**Pros**
+- A 44 px target.
+- The same pattern as capture's tile options.
+
+**Cons**
+- Two taps instead of a small ×.
+
+**To change it:** `DumpThumbnail` in `PhotoDump.tsx`.
+
+---
+
+### 94. (task 4.24) The words while saving and filing
+**The question:** what does the screen say while photos save?
+
+**What was chosen:** "Saving… n of m photos" (or voice notes, or files) in capture's header; *Waiting*, *Uploading* or *Saved* under each tile, only while saving. The dump says "Preparing n of m photos…", then "m photos", then "Filing n of m photos…".
+
+**Pros**
+- Answers BM-08: progress you can see.
+
+**Cons**
+- More text during a save.
+
+**To change it:** `sendingLine` and `itemState` in `saveEntry.ts`, the dump's status line in `PhotoDump.tsx`, and DESIGN.md §4.
+
+---
+
+### 95. (task 4.24) No *Preparing* label on capture's tiles before Save
+**The question:** should a capture tile say *Preparing* while its photo is in the worker?
+
+**What was chosen:** no. Preparation is invisible until Save catches a photo that isn't ready, which then shows *Waiting*. Most photos are ready long before Save.
+
+**Pros**
+- A calm tray while typing.
+
+**Cons**
+- You can't see that a photo is still being prepared.
+
+**To change it:** `itemState` in `saveEntry.ts` and `MediaTray.tsx`.
+
+---
+
+### 96. (task 4.24) The first-run screen's Photo dump opens the picker too
+**The question:** should the first-run screen's *Photo dump* button also open the picker in its tap?
+
+**What was chosen:** yes, like the Write menu, so the same tap does the same thing everywhere (DW-08).
+
+**Pros**
+- The same behaviour everywhere.
+
+**Cons**
+- `FeedStates.tsx` now depends on `dumpPicks.ts`.
+
+**To change it:** `FeedStates.tsx`.
+
+---
+
+### 97. (task 4.24) Focus after *Keep editing* goes back to the control that asked
+**The question:** where does focus go after Escape on the dump's "Leave these photos out?" question, then *Keep editing*?
+
+**What was chosen:** back to the control that had focus when Escape asked (`askedFrom` in `CaptureView.tsx`). The keyboard walk found Radix returning it to `<body>` when the question came from a plan photo's options button (decision 15).
+
+**Pros**
+- Focus is never lost.
+
+**Cons**
+- None found.
+
+**To change it:** `CaptureView.tsx`.
+
+---
+
+### 98. (task 4.24) The long tasks after Save: fixed in this task after the review
+**The question:** fix the remaining long tasks after Save (the feed drawing again after the save's refetches) in this task?
+
+**What was chosen:** the build said no and recorded the Done-when item as not met, to keep the change to capture and the dump and avoid an unmeasured change to the feed. The spec review made that a blocker, so the review fix did it in this task: `keepSignedUrls` as the feed's `structuralSharing`, memoised `FeedEntry` and `WeekSection`, deferred weeks (`useShownWeeks`, drawn at once on a seal or a removal), the landing's layout reads a frame later, and a few smaller moves. The longest task after Save or *File them* went from 233 to 378 ms to 73 to 177 ms at 4x CPU.
+
+**Pros**
+- The Done-when item is met.
+- The feed draws only the entries that changed after any refetch, not only after a save.
+
+**Cons**
+- More code in the feed's first chunk (198.99 of 200 kB after the fix).
+- Two exceptions to the deferred draw to keep in mind (a seal, D-10; a removal, decision 15).
+
+**To change it:** `src/api/signedUrls.ts`, `useShownWeeks` in `FeedPage.tsx`, and the `memo` on `FeedEntry` and `WeekSection`.
+
+---
+
+### 99. (task 4.24) The swipe starts Embla late only on the feed
+**The question:** the review fix hands the swipe's node to Embla in `startTransition`, so Embla starts after the first paint. On the entry view opened at a later photo, that painted the first, unloaded slide for two frames before the jump (measured at 4x CPU). Keep the late start everywhere?
+
+**What was chosen:** no. The swipe hands its node over at once when it opens at a later photo (only the entry view does), and in a transition otherwise (the feed, always at photo 1, where the late start keeps Embla's layout read out of the save's commit). Measured afterwards: no frame at photo 1 in three runs.
+
+**Pros**
+- The entry view opens straight at the tapped photo, as in task 4.22.
+- The feed keeps the shorter task after Save.
+
+**Cons**
+- Two paths for one hand-over.
+
+**To change it:** `setViewport` in `frontend/src/components/Swipe.tsx`.
+
+---
+
+### 100. (task 4.26) Count an Era's photos and voice notes in one statement
+**The question:** how should the Era page count its photos and voice notes?
+
+**What was chosen:** one JPQL statement, `count(m) filter (where …)` for each kind, built into a record (`EntryMediaCounts`), with the seal clause in the `where` (`EntryRepository.countOpenMediaInDates`). Recently deleted needs no clause: `Entry`'s `@SQLRestriction` adds it through the join.
+
+**Pros**
+- One round trip, and `count` is never null: an empty Era is `0, 0` with no `coalesce`.
+- The seal clause sits in the query, where D-10 wants it; nothing is loaded to be counted in Java.
+
+**Cons**
+- `filter` is HQL 6+ syntax, which a reader from JPA 2 may not know.
+- One more statement per Era read (3 to 4).
+
+**To change it:** two `count` queries, or `sum(case when … then 1 else 0 end)` with a `coalesce`, in `EntryRepository.java`.
+
+---
+
+### 101. (task 4.26) Only *On this day* signs a picture for a summary row
+**The question:** should every `EntrySummary` list sign a `thumbnailUrl`, or only the list that draws one?
+
+**What was chosen:** only `GET /entries/on-this-day`, through a second mapper method, `EntryMapper.toSummaryWithThumbnail`. The plan named `toSummary`; the other lists keep it and sign nothing.
+
+**Pros**
+- The Timeline, Opened and Recently deleted rows don't sign 50 URLs a page for nothing.
+- Recently deleted stays never presigned (D-30); `OnThisDayThumbnailTest.theOtherListsSignNothingNotEvenForAPhotoEntry` keeps the line.
+
+**Cons**
+- Two mapper methods instead of one.
+
+**To change it:** sign in `EntryMapper.toSummary` and drop `toSummaryWithThumbnail` (and that test).
+
+---
+
+### 102. (task 4.26) The tile's picture falls back to the screen copy, then the original
+**The question:** a photo from before task 4.18 has no thumbnail. Should its *On this day* tile show the icon, or a bigger copy?
+
+**What was chosen:** D-43's fallback on the server, in `MediaMapper.thumbnailUrl`: the thumbnail, else the screen copy, else the original. A row carries one URL, so the choice is made where the keys are.
+
+**Pros**
+- An old photo still shows as a photo, not an icon.
+
+**Cons**
+- An old photo's tile loads a larger file (the original is shrunk at upload to at most 2560 px and 2 MB), on one row at most. Not audited against the 2x-and-50 KB rule.
+
+**To change it:** return the thumbnail's URL only (null when missing) in `MediaMapper.thumbnailUrl`.
+
+---
+
+### 103. (task 4.26) A picture that fails to load shows the icon
+**The question:** what does the tile show when its picture fails (a presigned URL lasts 60 minutes, and a tab can outlive it)?
+
+**What was chosen:** `onError` puts the kind's icon in the same 40 px box, with `key={first.id}` so a new first memory tries its picture again (`OnThisDay.tsx`).
+
+**Pros**
+- No broken-image box.
+
+**Cons**
+- None worth noting.
+
+**To change it:** `KindTile` in `frontend/src/features/feed/OnThisDay.tsx`.
+
+---
+
+### 104. (task 4.26) The Era band leaves out a count of 0
+**The question:** DESIGN.md and decision 22 list four figures on the Era band (weeks, entries, photos, voice notes). Show "0 voice notes", or leave a zero kind out?
+
+**What was chosen:** leave it out, as the week page (task 4.10) does. DESIGN.md §5 says this awaits your review.
+
+**Pros**
+- "0 voice notes" is a figure about absence (the spirit of D-32).
+- Matches the week page, and four figures only just fit a 375 px band.
+
+**Cons**
+- The band's length varies from Era to Era.
+
+**To change it:** drop the two `> 0` conditions in `frontend/src/features/eras/EraPage.tsx`.
+
+---
+
+### 105. (task 4.26) The browser measures a voice note's length
+**The question:** who measures a voice note's length: the server reading the audio, or the browser that recorded it?
+
+**What was chosen:** the browser sends what its recorder measured (`useRecorder`, task 4.7); the server checks only the range (1 ms to a day) and that the file is audio, backed by the `chk_media_duration` constraint (V4).
+
+**Pros**
+- No audio decoder on the server, and Chrome's WebM has no duration header to read anyway.
+- A wrong number misleads only its owner's own row, and the player corrects it once it plays.
+
+**Cons**
+- The server trusts a client number; the range stops nonsense, not a lie.
+
+**To change it:** read the audio's length in `MediaService` (a new library: ask first).
+
+---
+
+### 106. (task 4.26) The length goes up as a plain multipart field
+**The question:** how should the upload carry the length: a JSON part, a query parameter, or a plain form field?
+
+**What was chosen:** a plain multipart field, `durationMs`, as `displayOrder` is. Spring binds it to `Integer`, and a non-number is the existing `400 malformed-request`.
+
+**Pros**
+- The same shape as the upload's other optional parts.
+
+**Cons**
+- None.
+
+**To change it:** `MediaController.java` and `uploadMedia` in `frontend/src/api/entries.ts`.
+
+---
+
+### 107. (task 4.26) The client rounds and clamps the length before sending
+**The question:** what does the client send for an odd measure (a fraction of a millisecond, `Infinity`, `NaN`)?
+
+**What was chosen:** `recordedMs` in `saveEntry.ts`: round to whole milliseconds, clamp to 1 ms … a day, and send nothing for `Infinity`, `NaN` or a picture.
+
+**Pros**
+- One bad length can't fail the whole note's upload with a `400`.
+
+**Cons**
+- A 0.2 ms recording would say "0:00" (sent as 1 ms).
+
+**To change it:** `recordedMs` in `frontend/src/features/capture/saveEntry.ts`.
+
+---
+
+### 108. (task 4.26) A space in the Era page's week rows
+**The question:** axe found `label-content-name-mismatch` (WCAG 2.5.3) on every week row of the Era page, a fault from task 4.9: the visible text read "16–22 November1 entry". Fix it in this task?
+
+**What was chosen:** yes, with `{' '}` before the count, as task 4.20 fixed `SealedCard`.
+
+**Pros**
+- axe passes on the Era page (0 serious or critical).
+
+**Cons**
+- A one-character change in a row the task doesn't otherwise touch.
+
+**To change it:** `frontend/src/features/eras/EraPage.tsx`, the week row.
+
+---
+
+### 109. (task 4.29) Convert the old prompts to a document in SQL, inside V5
+**The question:** how should V5 turn the old list of prompts into a document?
+
+**What was chosen:** in SQL inside the migration: `jsonb_array_elements_text WITH ORDINALITY`, then `jsonb_agg` ordered by position. Each prompt becomes a level-2 heading; a prompt of only spaces is dropped; no prompts gives one empty paragraph (also the column default).
+
+**Pros**
+- Runs in Flyway's one transaction with the DDL.
+- Needs no Java migration class.
+- Tested on rows in the old shape.
+
+**Cons**
+- Harder to read than a Java loop.
+- Not reversible: a rollback means a restore.
+
+**To change it:** replace V5's `UPDATE` with a Java `BaseJavaMigration` in a new migration (never edit V5 once committed).
+
+---
+
+### 110. (task 4.29) Check a template's document with the entry's validator
+**The question:** how should the server check a template's document?
+
+**What was chosen:** reuse `EntryContentValidator` unchanged, called in `TemplateService` after the template is found (PUT) and after the replay checks (POST).
+
+**Pros**
+- One set of rules: a template always fits a caption.
+- Another user's template is 404 whatever the body holds.
+
+**Cons**
+- The error wording is the caption's.
+- Bean errors and document errors come in two steps.
+
+**To change it:** give templates their own validator in `TemplateService`.
+
+---
+
+### 111. (task 4.29) No trailing empty line in the template editor
+**The question:** should the template editor keep TipTap's trailing empty paragraph?
+
+**What was chosen:** no for templates (`templateExtensions`, StarterKit `trailingNode: false`); yes for entries.
+
+**Pros**
+- A new template's first words land in the prompt heading (a real bug F-11 found).
+- Entries keep a line to write below a list.
+
+**Cons**
+- Two extension lists, sharing one StarterKit and Link config.
+
+**To change it:** drop the `forTemplate` argument of `useEntryEditor` in `editorSetup.ts`.
+
+---
+
+### 112. (task 4.29) A new template opens on one empty heading
+**The question:** what does a new template open on?
+
+**What was chosen:** one empty level-2 heading.
+
+**Pros**
+- The first words are a prompt, like the old form's empty prompt row.
+
+**Cons**
+- A template that starts with a paragraph needs one press of the Heading button.
+
+**To change it:** start `TemplateForm` with `emptyDoc()` instead of `headingsDoc('')`.
+
+---
+
+### 113. (task 4.29) No length cap on a draft's prompts
+**The question:** draft storage capped a prompt at 200 characters. Keep it?
+
+**What was chosen:** dropped the cap in `draft.ts`.
+
+**Pros**
+- A long rich heading no longer makes Zod refuse the whole draft.
+
+**Cons**
+- Bounded only by local storage.
+
+**To change it:** restore `.max(200)` on prompts in `draft.ts`.
+
+---
+
+### 114. (task 4.29) Fix the flaky toolbar test in the test, not the app
+**The question:** how to fix the flaky "saves a heading, bold words and a list" test?
+
+**What was chosen:** in the test only: after each toolbar click, wait until the editor has focus (TipTap focuses in `requestAnimationFrame`).
+
+**Pros**
+- Matches what a person can do.
+- No change to the app.
+
+**Cons**
+- A slightly longer test.
+
+**To change it:** make the toolbar buttons prevent the mousedown default so focus never leaves the editor.
+
+---
+
+### 115. (task 4.29) One alert for one failed save in capture
+**The question:** the editor's error line became an alert (review 1), so a failed save in capture announced two alerts. How to keep it to one?
+
+**What was chosen:** when the text has its own error (a `413`, or a `400` naming `contentJson`), capture leaves the footer message empty, as `FormDialog` does for templates. A test checks a `413` gives exactly one alert.
+
+**Pros**
+- A screen reader hears one message per failure.
+- The same rule as the template form.
+
+**Cons**
+- A `400` that names the text and another field no longer shows "Some details need another look." in the footer; the fields still show their own errors.
+
+**To change it:** the `onError` branch in `frontend/src/features/capture/CaptureForm.tsx`.
+
+---
+
+### 116. The first letter stays gone once you've used Loot Drops (your answer, 2026-12-08)
+**The question:** since task 4.22 the letter-to-future-you card stays below the newest entry until it is written or skipped. Before 4.22 nothing recorded a written letter, so anyone who wrote one earlier (your real journal included) would see the card once more. Is one Skip fine?
+
+**What you chose:** also hide the card whenever the journal already holds a sealed or opened Loot Drop. Task 4.25 builds it in `lib/firstLetter.ts`, from data the feed already has, never counting or showing a sealed entry's content (D-10).
+
+**Pros**
+- Nobody who has used Loot Drops is offered the first letter again.
+
+**Cons**
+- Someone who sealed a different entry, not a letter, also won't be offered the first letter.
+
+**To change it:** "Only hide it after Skip or a written letter" (the 4.22 behaviour).

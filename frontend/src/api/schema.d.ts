@@ -39,7 +39,7 @@ export interface paths {
         get: operations["get_1"];
         /**
          * Replace a template
-         * @description A full replace: the name and the whole list of subheadings. Entries already written from the template are unaffected.
+         * @description A full replace: the name and the whole document. Entries already written from the template are unaffected.
          */
         put: operations["update_1"];
         post?: never;
@@ -205,7 +205,7 @@ export interface paths {
         put?: never;
         /**
          * Create a template
-         * @description A name and up to 20 prompts. Also how a starter template is added to the user's own.
+         * @description A name and a TipTap document whose headings are the prompts, checked like an entry's caption (D-05). Also how a starter template is added to the user's own.
          */
         post: operations["create"];
         delete?: never;
@@ -612,13 +612,13 @@ export interface components {
         };
         TemplateUpdateRequest: {
             name: string;
-            subheadings: string[];
+            contentJson: components["schemas"]["TipTapDocument"];
         };
         TemplateResponse: {
             /** Format: uuid */
             id: string;
             name: string;
-            subheadings: string[];
+            contentJson: components["schemas"]["TipTapDocument"];
             /** Format: date-time */
             createdAt: string;
             /** Format: date-time */
@@ -684,7 +684,7 @@ export interface components {
             /** Format: uuid */
             id?: string;
             name: string;
-            subheadings: string[];
+            contentJson: components["schemas"]["TipTapDocument"];
         };
         MusicSearchRequest: {
             query?: string;
@@ -1040,7 +1040,7 @@ export interface operations {
                     "application/json": components["schemas"]["TemplateResponse"];
                 };
             };
-            /** @description validation-failed with fieldErrors, or malformed-request (unreadable JSON, a bad id) */
+            /** @description validation-failed with fieldErrors (name, contentJson), or malformed-request (unreadable JSON, a bad id) */
             400: {
                 headers: {
                     [name: string]: unknown;
@@ -1051,6 +1051,15 @@ export interface operations {
             };
             /** @description not-found: no such template, or it is another user's */
             404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description payload-too-large: contentJson is over 200 KB */
+            413: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -1689,7 +1698,7 @@ export interface operations {
                     "application/json": components["schemas"]["TemplateResponse"];
                 };
             };
-            /** @description validation-failed with fieldErrors (name, subheadings, subheadings[n]), or malformed-request (unreadable JSON, a bad X-Dev-User-Id) */
+            /** @description validation-failed with fieldErrors (name, contentJson), or malformed-request (unreadable JSON, a bad X-Dev-User-Id) */
             400: {
                 headers: {
                     [name: string]: unknown;
@@ -1709,6 +1718,15 @@ export interface operations {
             };
             /** @description conflict: the id belongs to another user's template */
             409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description payload-too-large: contentJson is over 200 KB */
+            413: {
                 headers: {
                     [name: string]: unknown;
                 };

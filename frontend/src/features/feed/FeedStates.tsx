@@ -6,6 +6,8 @@ import { skipFirstLetter, useFirstLetterDone } from '../../lib/firstLetter';
 import { addMonthsClamped, formatLongDay, todayIn } from '../../lib/time';
 import { useDelayed } from '../../lib/useDelayed';
 import { useUiStore } from '../../stores/ui';
+import { DumpPickerInput } from '../capture/DumpPickerInput';
+import { openDumpPicker } from '../capture/dumpPicks';
 
 // The feed's three states besides the feed itself (task 4.4, DESIGN.md §6 and §7, F-01, F-08, F-14).
 
@@ -46,6 +48,7 @@ export function FeedLoading({ show }: { show?: boolean }) {
 export function FeedEmpty({ zone, now }: { zone: string; now: Date }) {
   const openCapture = useUiStore((s) => s.openCapture);
   const firstEntry = useRef<HTMLButtonElement>(null);
+  const dumpInput = useRef<HTMLInputElement>(null);
   return (
     <div className="flex flex-col gap-8 pt-8">
       <div className="flex flex-col items-start gap-4">
@@ -67,11 +70,16 @@ export function FeedEmpty({ zone, now }: { zone: string; now: Date }) {
           </Button>
           <Button
             variant="secondary"
-            onClick={(event) => openCapture('dump', { opener: event.currentTarget })}
+            // Task 4.24 (DW-08): the picker opens in the same tap as the sheet, as from the Write menu.
+            onClick={(event) => {
+              openCapture('dump', { opener: event.currentTarget });
+              openDumpPicker(dumpInput.current);
+            }}
           >
             <Images size={20} aria-hidden />
             Photo dump
           </Button>
+          <DumpPickerInput inputRef={dumpInput} />
         </div>
       </div>
       <FirstLetter zone={zone} now={now} onSkip={() => firstEntry.current?.focus()} />

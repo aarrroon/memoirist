@@ -1,8 +1,8 @@
-import { useCallback, useEffect, useMemo, useRef, type ReactNode } from 'react';
+import { useCallback, useDeferredValue, useEffect, useMemo, useRef, type ReactNode } from 'react';
 import { useEras } from '../../api/eras';
 import { useFeed, type Media, type Week } from '../../api/feed';
 import { problemMessage } from '../../api/problem';
-import { useOpened } from '../../api/lootDrops';
+import { useMarkSeen, useOpened } from '../../api/lootDrops';
 import { useOnThisDay } from '../../api/onThisDay';
 import { useMe } from '../../api/users';
 import { LoadError, RetryButton } from '../../components/LoadState';
@@ -29,6 +29,9 @@ export function FeedPage() {
   const me = useMe();
   const feed = useFeed();
   const opened = useOpened();
+  // The dismiss lives here, not in OpenedRow: dismissing the only row takes it out of the cache at once, so the row
+  // unmounts, and a failed dismiss that puts it back must still say why (task 4.8; found at the 4.26 merge).
+  const markSeen = useMarkSeen();
   const onThisDay = useOnThisDay();
   // Covers come from GET /eras: a week's own `eras` carry none (API_CONTRACT, Eras). Until they arrive, and for an
   // Era whose cover is hidden (its entry sealed or in Recently deleted, D-36), the line shows the initial in the
@@ -44,7 +47,8 @@ export function FeedPage() {
     [eras.data],
   );
 
-  const weeks = useMemo(() => feed.data?.pages.flatMap((page) => page.items) ?? [], [feed.data]);
+  const latest = useMemo(() => feed.data?.pages.flatMap((page) => page.items) ?? [], [feed.data]);
+  const weeks = useShownWeeks(latest);
   const groups = useMemo(() => groupFeed(weeks), [weeks]);
   const eagerPhotoId = useMemo(() => firstPhotoId(weeks), [weeks]);
   const sealed = useMemo(
@@ -125,7 +129,7 @@ export function FeedPage() {
       );
     body = (
       <div className={cn('flex flex-col gap-8', outline.reveal)}>
-        {hasOpened ? <OpenedRow rows={opened.data ?? []} /> : memories}
+        {hasOpened ? <OpenedRow rows={opened.data ?? []} markSeen={markSeen} /> : memories}
         {groups.map((group) => (
           <section
             key={group.key}
@@ -168,6 +172,50 @@ export function FeedPage() {
     <Page title="Journal" hideTitle>
       {body}
     </Page>
+  );
+}
+
+/**
+ * The weeks the feed draws (task 4.24 review, SPRINT_PLAN 4.24 Done when: no long task over 200 ms after Save). A
+ * query's new answer is drawn at once and in one piece (TanStack Query reads it through useSyncExternalStore), so the
+ * refetch after a save drew the feed, the new entry and its swipe in one task of 300 to 400 ms at 4x CPU. Deferred,
+ * the new weeks are drawn as a transition, which React splits into short pieces and sets aside for a tap or a key.
+ *
+ * Drawn at once, as before, in three cases:
+ * - nothing was shown yet: the first answer never waits behind *Write your first entry* (FeedEmpty);
+ * - the new answer seals an entry the feed still shows whole, so a sealed Loot Drop's content is never on screen
+ *   after the seal (D-10). Capture's seal waits for that draw before it closes;
+ * - the new answer leaves out an entry the feed still shows (a delete, an erase): its card goes with its ⋯ button,
+ *   and the delete question's focus return (DeleteEntryDialog, decision 15) has to see it gone in the same turn, or
+ *   focus fell to <body> once the deferred draw took the card away later (Undo.test.tsx).
+ */
+function useShownWeeks(latest: readonly Week[]): readonly Week[] {
+  const deferred = useDeferredValue(latest);
+  if (
+    deferred === latest ||
+    deferred.length === 0 ||
+    sealsAnyShown(deferred, latest) ||
+    leavesOutAnyShown(deferred, latest)
+  )
+    return latest;
+  return deferred;
+}
+
+/** Whether `latest` no longer holds an entry that `shown` holds. */
+function leavesOutAnyShown(shown: readonly Week[], latest: readonly Week[]): boolean {
+  const kept = new Set(latest.flatMap((week) => week.entries.map((entry) => entry.id)));
+  return shown.some((week) => week.entries.some((entry) => !kept.has(entry.id)));
+}
+
+/** Whether `latest` holds sealed an entry that `shown` still holds whole. */
+function sealsAnyShown(shown: readonly Week[], latest: readonly Week[]): boolean {
+  const sealed = new Set(
+    latest.flatMap((week) =>
+      week.entries.filter((entry) => entry.isLocked).map((entry) => entry.id),
+    ),
+  );
+  return shown.some((week) =>
+    week.entries.some((entry) => !entry.isLocked && sealed.has(entry.id)),
   );
 }
 

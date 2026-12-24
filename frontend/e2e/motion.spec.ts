@@ -2,12 +2,14 @@ import type { APIRequestContext, Page } from '@playwright/test';
 import {
   DEV_USER,
   DEV_USER_HEADER,
+  datedJpeg,
   drawJpeg,
   expect,
   openCapture,
   test,
   uniqueCaption,
   makeMemories,
+  todayInMelbourne,
   type Journal,
 } from './fixtures';
 
@@ -428,6 +430,38 @@ async function deleteAndUndo(page: Page, request: APIRequestContext, journal: Jo
   return { id, leaving };
 }
 
+/**
+ * Task 4.24: Photo dump from the Write menu (the picker opens in the same tap), two photos taken today, prepared in
+ * the worker while the plan shows, then File them. The filed entry is this week's, so the feed draws it and it rises
+ * in (DESIGN.md §7). Returns the filed entry's id; the journal fixture erases it.
+ */
+async function fileTodaysDump(page: Page, journal: Journal): Promise<string> {
+  const taken = `${todayInMelbourne().replaceAll('-', ':')} 09:00:00`;
+  const photos = [await datedJpeg(page, taken), await datedJpeg(page, taken)];
+  await page.goto('/');
+  await expect(page.locator('main article').first()).toBeVisible();
+  await page.getByRole('button', { name: 'Write', exact: true }).filter({ visible: true }).click();
+  await page.waitForTimeout(400);
+  const chooser = page.waitForEvent('filechooser');
+  await page.getByRole('menuitem', { name: 'Photo dump' }).click();
+  await (
+    await chooser
+  ).setFiles(
+    photos.map((buffer, i) => ({ name: `today-${i}.jpg`, mimeType: 'image/jpeg', buffer })),
+  );
+  const sheet = page.getByRole('dialog', { name: 'Photo dump' });
+  await expect(sheet.getByText('2 photos', { exact: true })).toBeVisible();
+  await page.waitForTimeout(400);
+  await sheet.getByRole('button', { name: 'File them' }).click();
+  await expect(sheet).toBeHidden({ timeout: 20_000 });
+  await expect.poll(() => journal.created.length).toBe(1);
+  const [id] = journal.created;
+  if (!id) throw new Error('The dump filed nothing');
+  await expect(page.locator(`article[data-entry-id="${id}"]`)).toBeVisible();
+  await page.waitForTimeout(400);
+  return id;
+}
+
 test.beforeEach(async ({ page }) => {
   await page.addInitScript(watchMotion);
 });
@@ -473,6 +507,19 @@ test.describe('with reduced motion', () => {
     page,
   }) => {
     await saveQuickLine(page);
+    const { animations, transforms } = await motionSeen(page);
+    expect(animations.filter(moves).filter((seen) => seen.end > 1)).toEqual([]);
+    for (const [name, samples] of Object.entries(transforms)) {
+      expect(new Set(samples).size, `${name} stayed in one place`).toBe(1);
+    }
+  });
+
+  // Task 4.24: the dump's sheet opens with the picker, files, and goes; the filed entry appears; nothing moves.
+  test('a photo dump: the sheet comes and goes and the filed entry appears, without moving', async ({
+    page,
+    journal,
+  }) => {
+    await fileTodaysDump(page, journal);
     const { animations, transforms } = await motionSeen(page);
     expect(animations.filter(moves).filter((seen) => seen.end > 1)).toEqual([]);
     for (const [name, samples] of Object.entries(transforms)) {
@@ -616,6 +663,20 @@ test.describe('without reduced motion', () => {
     const exitEnds = Math.max(...leaving.map((seen) => seen.startedAt + seen.end));
     // A frame's grace: both times are read once a frame.
     expect(rising[0]?.startedAt).toBeGreaterThanOrEqual(exitEnds - 20);
+    expect(animations.filter((seen) => seen.name !== 'twinkle' && seen.end > 300)).toEqual([]);
+  });
+
+  // Task 4.24 (REVIEW.md #22): the dump's filed entry rises in once on the feed, and every motion of the dump is
+  // over within 300 ms.
+  test('a photo dump: the filed entry rises in once, and all is done within 300 ms', async ({
+    page,
+    journal,
+  }) => {
+    const id = await fileTodaysDump(page, journal);
+    const { animations } = await motionSeen(page);
+    expect(
+      animations.filter((seen) => seen.name === 'rise-in' && seen.entryId === id),
+    ).toHaveLength(1);
     expect(animations.filter((seen) => seen.name !== 'twinkle' && seen.end > 300)).toEqual([]);
   });
 

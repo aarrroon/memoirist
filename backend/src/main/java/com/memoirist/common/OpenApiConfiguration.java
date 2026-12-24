@@ -123,8 +123,15 @@ class OpenApiConfiguration {
         schema.getProperties().replaceAll((name, property) -> {
             boolean nullable =
                     property.getTypes() != null && property.getTypes().contains("null");
-            if (property.get$ref() == null || !nullable) {
+            if (property.get$ref() == null) {
                 return property;
+            }
+            if (!nullable) {
+                // A document that is never null (a template's contentJson, task 4.29) points at the caption schema
+                // too, because the JsonNode schema it was generated with is removed above.
+                return property.get$ref().endsWith("/JsonNode")
+                        ? new Schema<>().$ref("#/components/schemas/" + TIPTAP_DOCUMENT)
+                        : property;
             }
             return new Schema<>()
                     .oneOf(List.of(

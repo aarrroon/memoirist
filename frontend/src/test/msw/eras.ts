@@ -1,5 +1,7 @@
+import type { JSONContent } from '@tiptap/react';
 import type { Era, EraDetail, EraWeek } from '../../api/eras';
 import type { Template } from '../../api/templates';
+import { headingsDoc } from '../../lib/templateDoc';
 
 // Sample Eras and templates for task 4.9's tests, shaped as the server sends them. An Era page's weeks come already
 // filtered and counted by the server (D-22): a week whose only entries are sealed, in Recently deleted or outside
@@ -57,6 +59,14 @@ export const japan = eraOf('era-jap', 'Japan, finally', '2025-04-05', '2025-04-1
 export const uni = eraOf('era-uni', 'Uni Days', '2019-02-25', '2023-11-24');
 export const sampleEras: Era[] = [grampians, japan, brunswick, uni];
 
-export function template(id: string, name: string, subheadings: string[]): Template {
-  return { id, name, subheadings, createdAt: STAMP, updatedAt: STAMP };
+/** A template whose document is one heading per prompt (task 4.29), or `contentJson` as given. */
+export function template(id: string, name: string, content: string[] | JSONContent): Template {
+  const contentJson = Array.isArray(content) ? headingsDoc(...content) : content;
+  return {
+    id,
+    name,
+    contentJson: contentJson as Template['contentJson'],
+    createdAt: STAMP,
+    updatedAt: STAMP,
+  };
 }

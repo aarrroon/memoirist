@@ -1,5 +1,5 @@
 import { ChevronRight } from 'lucide-react';
-import { Fragment, type ReactNode } from 'react';
+import { Fragment, memo, type ReactNode } from 'react';
 import { ErrorBoundary } from 'react-error-boundary';
 import { Link } from 'react-router';
 import type { Media, WeekEra } from '../../api/feed';
@@ -26,7 +26,7 @@ function weekName(placed: PlacedWeek, zone: string, now: Date): string {
   return formatWeekRange(week.startDate, week.endDate);
 }
 
-export function WeekSection({
+function WeekSectionView({
   placed,
   eagerPhotoId,
   cover = null,
@@ -127,6 +127,25 @@ export function WeekSection({
     </section>
   );
 }
+
+type WeekSectionProps = Parameters<typeof WeekSectionView>[0];
+
+/**
+ * Memoised (task 4.24 review, SPRINT_PLAN 4.24 Done when: no long task over 200 ms after Save): a save's refetch draws
+ * the feed again, and each week worked out its name in the user's zone (TZDate) though only the saved entry's week
+ * had changed. `placed` is made anew on every draw by groupFeed, but all of it comes from its week, which structural
+ * sharing keeps the same object while nothing in it changed; so the week is compared, not `placed`.
+ */
+export const WeekSection = memo(
+  WeekSectionView,
+  (before: WeekSectionProps, after: WeekSectionProps) =>
+    before.placed.week === after.placed.week &&
+    before.eagerPhotoId === after.eagerPhotoId &&
+    before.cover === after.cover &&
+    before.afterFirstEntry === after.afterFirstEntry &&
+    before.zone === after.zone &&
+    before.now === after.now,
+);
 
 /**
  * The left of the line: the Era's 32 px cover, its title page in small (D-36, task 4.14), or its initial on

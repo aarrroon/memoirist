@@ -101,7 +101,13 @@ export function EntryEditor({
         )}
         <EditorContent editor={editor} />
       </div>
-      {error && <p className="text-small text-danger">{error}</p>}
+      {/* role="alert", as FormDialog's error: the text box is TipTap's, so a screen reader hears a 413 or a refused
+          document when Save is pressed, not only someone who sees the line (task 4.29 review). */}
+      {error && (
+        <p role="alert" className="text-small text-danger">
+          {error}
+        </p>
+      )}
     </div>
   );
 }

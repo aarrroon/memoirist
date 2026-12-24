@@ -11,7 +11,7 @@ final class TemplateMapper {
         return new TemplateResponse(
                 template.getId(),
                 template.getName(),
-                template.getSubheadings(),
+                template.getContentJson(),
                 template.getCreatedAt(),
                 template.getUpdatedAt());
     }

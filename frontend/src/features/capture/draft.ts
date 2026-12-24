@@ -49,9 +49,10 @@ const DraftSchema = z.object({
   entryVersion: z.number().int().nonnegative().nullable(),
   entryDate: z.iso.date(),
   templateId: id.nullable(),
-  // No count limit: each template chosen adds up to 20 prompts (API_CONTRACT §Templates), and a capped list would
-  // drop the whole draft, typed text included. Local storage's own size limit bounds it (review fix, task 4.6).
-  prompts: z.array(z.string().max(200)),
+  // No count or length limit: a template's prompts are its headings, and since task 4.29 neither their number nor
+  // their length has a limit of its own (only the template's 200 KB). A capped list would drop the whole draft, typed
+  // text included. Local storage's own size limit bounds it (review fix, task 4.6).
+  prompts: z.array(z.string()),
   title: z.string().max(150),
   content: z.looseObject({ type: z.literal('doc') }).nullable(),
   tagIds: z.array(id).max(20),
@@ -76,6 +77,26 @@ export function readDraft(): Draft | null {
     return parsed.success ? parsed.data : null;
   } catch {
     // Storage blocked (a private window) or not JSON: capture works without a draft.
+    return null;
+  }
+}
+
+/**
+ * Only the stored draft's client id, without checking the rest (task 4.24 review): a save asks just whose draft is
+ * stored before clearing it, and the full check (zod's first parse) cost 70 ms at 4x CPU in the save's long task. The
+ * id is only compared, never used, so an unchecked value can do no harm.
+ */
+export function storedDraftClientId(): string | null {
+  try {
+    const raw = localStorage.getItem(STORAGE_KEY);
+    if (raw === null) return null;
+    const parsed: unknown = JSON.parse(raw);
+    const clientId =
+      typeof parsed === 'object' && parsed !== null && 'clientId' in parsed
+        ? parsed.clientId
+        : null;
+    return typeof clientId === 'string' ? clientId : null;
+  } catch {
     return null;
   }
 }

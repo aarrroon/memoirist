@@ -372,6 +372,20 @@ describe('capture', { timeout: 15_000 }, () => {
     );
   });
 
+  test('a 413 shows one alert, under the text, and none in the footer (task 4.29 review)', async () => {
+    server.use(http.post('*/api/v1/entries', () => backend.problem(413, 'payload-too-large')));
+    const { user, sheet } = await openCapture();
+    await user.type(
+      within(sheet).getByRole('textbox', { name: 'Title (optional)' }),
+      'A very long day',
+    );
+    await user.click(saveButton(sheet));
+
+    const alert = await within(sheet).findByRole('alert');
+    expect(alert).toHaveTextContent('This entry is too long to save. Shorten the text.');
+    expect(within(sheet).getAllByRole('alert')).toHaveLength(1);
+  });
+
   test('a 409 entry-stale keeps the typed text and offers to load the latest version (D-23)', async () => {
     backend.state.entries.set(
       'entry-saved',
@@ -553,7 +567,8 @@ describe('sealing from capture', { timeout: 15_000 }, () => {
     expect(backend.state.calls.at(-1)?.body).toEqual({ unlockDate: '2026-11-29T22:00:00.000Z' });
 
     const thisWeek = await screen.findByRole('region', { name: 'This week · 1 entry' });
-    const cards = within(thisWeek).getAllByRole('article', { name: 'Sealed Loot Drop' });
+    // The new weeks are drawn as a transition (task 4.24 review, useShownWeeks in FeedPage), a moment after the region.
+    const cards = await within(thisWeek).findAllByRole('article', { name: 'Sealed Loot Drop' });
     expect(cards).toHaveLength(1);
     expect(within(cards[0] as HTMLElement).getByRole('link')).toHaveAccessibleName(
       'Sealed Loot Drop. Opens Mon 30 Nov 2026, in 6 days.',
@@ -825,7 +840,7 @@ describe('photo dates in capture', { timeout: 15_000 }, () => {
     await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
     const upload = backend.state.calls.find((c) => c.path.endsWith('/media'));
     expect(upload?.body).toMatchObject({ purpose: 'PAGE_SCAN', name: 'page.jpg' });
-    // Shrunk once, when it uploaded and its purpose was known, with the page setting.
+    // Shrunk once, with the page setting: since task 4.24 when it was picked, and the upload reused it.
     expect(compress).toHaveBeenCalledTimes(1);
     expect(compress).toHaveBeenLastCalledWith(
       expect.objectContaining({ name: 'page.jpg' }),

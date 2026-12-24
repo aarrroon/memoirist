@@ -294,9 +294,14 @@ describe('saveEntry with smaller copies', () => {
       seconds: 5.2004,
     };
     await saveEntry(input({ items: [photo('p'), voice] }), noop);
+    // Uploads run two at a time since task 4.24, and the note has nothing to prepare, so it can arrive first: find
+    // each by its type, not its place.
     const uploads = backend.state.calls.filter((c) => c.path.endsWith('/media'));
-    expect(uploads[0]?.body).not.toHaveProperty('durationMs');
-    expect(uploads[1]?.body).toMatchObject({ durationMs: '5200' });
+    const sent = (type: string) =>
+      uploads.find((c) => (c.body as { type?: string }).type === type)?.body;
+    expect(uploads).toHaveLength(2);
+    expect(sent('image/jpeg')).not.toHaveProperty('durationMs');
+    expect(sent('audio/webm')).toMatchObject({ durationMs: '5200' });
     expect(backend.state.entries.get('client-1')?.media.map((m) => m.durationMs)).toEqual([
       null,
       5200,

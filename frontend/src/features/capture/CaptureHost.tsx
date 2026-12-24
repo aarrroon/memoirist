@@ -68,19 +68,6 @@ export function CaptureHost() {
     );
   }, [write, openCapture, setParams]);
 
-  // A saved entry is brought into view when the feed draws it (FeedEntry). One that never shows up (saved from another
-  // screen, a refetch that failed) is let go when the screen changes or after a while, so it never jumps into view
-  // later, out of the blue. Its arriving mark goes with it (task 4.20 review): drawn later, it is an entry loaded
-  // from the server, which never rises (DESIGN.md §7).
-  const landing = useUiStore((s) => s.landing);
-  const { pathname } = useLocation();
-  useEffect(() => useUiStore.getState().letGoLanding(), [pathname]);
-  useEffect(() => {
-    if (!landing) return;
-    const id = setTimeout(() => useUiStore.getState().letGoLanding(), LANDING_WAIT);
-    return () => clearTimeout(id);
-  }, [landing]);
-
   // Set while rendering, not in an effect: React re-renders at once with the new value and no extra commit.
   if (
     capture !== null &&
@@ -101,6 +88,7 @@ export function CaptureHost() {
 
   return (
     <>
+      <LetGoLanding />
       {shown && (
         <Suspense
           fallback={
@@ -125,6 +113,29 @@ export function CaptureHost() {
       )}
     </>
   );
+}
+
+/**
+ * A saved entry is brought into view when the feed draws it (FeedEntry). One that never shows up (saved from another
+ * screen, a refetch that failed) is let go when the screen changes or after a while, so it never jumps into view
+ * later, out of the blue. Its arriving mark goes with it (task 4.20 review): drawn later, it is an entry loaded from
+ * the server, which never rises (DESIGN.md §7).
+ *
+ * Its own component (task 4.24 review, SPRINT_PLAN 4.24 Done when: no long task over 200 ms after Save): read in
+ * CaptureHost, the landing drew the closed sheet again when the feed cleared it, and Vaul reads the window's size on
+ * every draw, which made the browser lay out the whole feed at once just after the saved entry was added, 86 ms of a
+ * long task at 4x CPU.
+ */
+function LetGoLanding() {
+  const landing = useUiStore((s) => s.landing);
+  const { pathname } = useLocation();
+  useEffect(() => useUiStore.getState().letGoLanding(), [pathname]);
+  useEffect(() => {
+    if (!landing) return;
+    const id = setTimeout(() => useUiStore.getState().letGoLanding(), LANDING_WAIT);
+    return () => clearTimeout(id);
+  }, [landing]);
+  return null;
 }
 
 /**
