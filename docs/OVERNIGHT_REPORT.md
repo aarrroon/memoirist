@@ -139,6 +139,9 @@ Five reviewers (a senior UX designer, a first-time user, a daily writer on a pho
 | 2026-12-24 18:50 | (next check-in) | (next check-in) | **Merge done** (`b809385`, pushed): conflicts in saveEntry.ts, API_CONTRACT, DESIGN.md and the D-43 row resolved; `./gradlew build` 1,668 tests, `npm test` 731, Playwright 65 passed, budget 199.14 of 200 kB. It fixed a 4.24 bug (a failed Opened-row dismiss lost its error message). Worktree and `memoirist_wt_a` removed; the guard is retired. 4.25's partial work committed on its branch (`f68a5c8`), the UX branch merge started there with two conflicts for its builder, and 4.25 started (run `wf_b2e8f16a-fe5`) |
 | 2026-12-24 18:58 | 42% | 6% | Check-in: 4.25's builder resolved the two conflicts and committed the merge on its branch (`90969d6`), and is building (writing at 18:58); about 0.4% a minute, well under the cap |
 | 2026-12-24 19:13 | 47% | 7% | Check-in: 4.25 is built and its spec review is running; under the cap |
+| 2026-12-24 19:20 | (next check-in) | (next check-in) | **4.25 done** (`ceafa4e` on its branch, pushed). Its merge into the UX branch and the preparation of 4.27's worktree started (run `wf_a59c1d52-15c`) |
+| 2026-12-24 19:28 | 58% | 8% | Check-in: the merge agent is working; about 0.7% a minute, under the cap |
+| 2026-12-24 19:43 | 61% | 9% | Check-in: 4.25 merged into the UX branch (`4d4474d`); the agent is preparing 4.27's worktree |
 
 ### UX Assumptions
 | # | Task | From | Assumption |
