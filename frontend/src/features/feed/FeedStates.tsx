@@ -1,7 +1,5 @@
-import { CloudOff, Images, Plus, RefreshCw } from 'lucide-react';
-import { problemMessage, type ApiProblem } from '../../api/problem';
+import { Images, Plus } from 'lucide-react';
 import { useRef } from 'react';
-import { RetryButton } from '../../components/LoadState';
 import { StarMark, TravellingStar } from '../../components/TravellingStar';
 import { Button } from '../../components/ui/button';
 import { skipFirstLetter, useFirstLetterDone } from '../../lib/firstLetter';
@@ -16,10 +14,12 @@ import { openDumpPicker } from '../capture/dumpPicks';
 /**
  * Loading: nothing for 300 ms, then the shape of the first week (its Era line, a day line and a photo) in
  * `--surface`, so a fast answer never flashes and a slow one shows where things will be. The status line is for
- * screen readers from the start.
+ * screen readers from the start. Since task 4.25 the feed says when (`show`, from useOutline), so it knows to fade the
+ * weeks in over the shapes (DESIGN.md §7).
  */
-export function FeedLoading() {
-  const showShapes = useDelayed(300);
+export function FeedLoading({ show }: { show?: boolean }) {
+  const waited = useDelayed(300);
+  const showShapes = show ?? waited;
   return (
     <div className="flex flex-col gap-6">
       <p role="status" className="sr-only">
@@ -141,27 +141,5 @@ export function FirstLetter({
         </Button>
       </div>
     </section>
-  );
-}
-
-/**
- * A whole screen that couldn't load (DESIGN.md §6 `#error`, F-14): the *Can't reach memoirist* block, never
- * technical detail. When the server did answer, its kind picks the friendly sentence (problem.ts).
- */
-export function FeedError({ error, onRetry }: { error: ApiProblem | Error; onRetry: () => void }) {
-  const unreachable = 'kind' in error && error.kind === 'network';
-  return (
-    <div role="alert" className="flex flex-col items-start gap-4 pt-8">
-      <CloudOff size={20} aria-hidden className="text-ink-2" />
-      <h2 className="font-display text-title">Can’t reach memoirist</h2>
-      <p className="text-body text-ink-2">
-        {unreachable ? 'Check your connection, then try again.' : problemMessage(error)} Anything
-        you were writing is still here.
-      </p>
-      <RetryButton variant="secondary" onRetry={onRetry}>
-        <RefreshCw size={20} aria-hidden />
-        Try again
-      </RetryButton>
-    </div>
   );
 }

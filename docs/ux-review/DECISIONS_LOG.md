@@ -1896,3 +1896,115 @@ Decisions 59 to 63 come from your own feedback on 2026-12-04, after using the ap
 - Someone who sealed a different entry, not a letter, also won't be offered the first letter.
 
 **To change it:** "Only hide it after Skip or a written letter" (the 4.22 behaviour).
+
+---
+
+### 117. (task 4.25) Try again refetches every failed query on the screen
+**The question:** what should *Try again* refetch on a screen that reads several queries?
+
+**What was chosen:** every active query in error, in one call: `queryClient.refetchQueries({ type: 'active', predicate: status === 'error' })` in `api/retry.ts`.
+
+**Pros**
+- No screen can forget one of its queries (the Timeline's two-press bug).
+- A list the user is reading never reloads.
+
+**Cons**
+- A failed query the screen shows but doesn't block on (such as On this day) is retried too, which is harmless.
+
+**To change it:** pass `onRetry` to `LoadError` on a screen that should retry something else.
+
+---
+
+### 118. (task 4.25) Content fades in over its outline only when the outline was drawn
+**The question:** how should content replace its outline?
+
+**What was chosen:** `useOutline(loading)` returns `show` and `reveal`. The content fades in (opacity, quick) only if the outline was drawn after 300 ms; under reduced motion it is swapped at once.
+
+**Pros**
+- No fade for a quick answer.
+- Opacity only: no layout shift.
+- Tiny, so the feed's budget holds.
+
+**Cons**
+- Every screen adds one hook call and a class.
+
+**To change it:** edit `useOutline` in `lib/useDelayed.ts` and the DESIGN.md §7 row.
+
+---
+
+### 119. (task 4.25) "Not here" for a week, Era or entry that isn't the user's
+**The question:** what does a week, Era or entry that isn't the user's show?
+
+**What was chosen:** "Not here", one line and *Go to your journal* (`NotHere`), with no *Try again*. A network failure shows the *Can't reach* block as the screen's `h1`.
+
+**Pros**
+- Retrying a 404 gets the same answer.
+- Matches the unknown-address screen.
+- No bare "Week" heading.
+
+**Cons**
+- Two components instead of one.
+
+**To change it:** the failure branches of `WeekSummaryPage`, `EraPage` and `EntryPage`.
+
+---
+
+### 120. (task 4.25) You keeps working when the user query fails
+**The question:** what does You show when the user query fails?
+
+**What was chosen:** the block in About you's place, while Appearance and the journal rows keep working.
+
+**Pros**
+- Appearance is stored on this device and the rows are only links.
+
+**Cons**
+- The screen is half working.
+
+**To change it:** `SettingsPage`: render `LoadError` instead of the whole page.
+
+---
+
+### 121. (task 4.25) Timeline rows and week bars are named from their own words
+**The question:** how are Timeline rows and week bars named for screen readers (axe's `label-content-name-mismatch`, WCAG 2.5.3)?
+
+**What was chosen:** from their own words: the short day column is `aria-hidden`, and `sr-only` words (the full date, "photos", "tagged") are added through a shared `components/Unseen.tsx`. No `aria-label`.
+
+**Pros**
+- Axe passes on both screens.
+- Voice-control users can say what they see.
+
+**Cons**
+- Names come from hidden spans, and tests must check accessible names.
+
+**To change it:** put an `aria-label` back on the rows (axe would fail again).
+
+---
+
+### 122. (task 4.25) The first letter hides from data the feed already has
+**The question:** how does the feed know the journal already holds a Loot Drop, so it can hide the first letter (decision 116)?
+
+**What was chosen:** any loaded entry with an `unlockDate`, or rows in the Opened row (`holdsLootDrop` in `lib/firstLetter.ts`).
+
+**Pros**
+- No new query.
+- Nothing is counted or shown beyond what a sealed card already shows (D-10).
+
+**Cons**
+- A journal whose only Loot Drop is further back than the loaded pages still sees the card.
+
+**To change it:** a small server flag on `/users/me`, if it must be exact.
+
+---
+
+### 123. (task 4.25) Audit the offline screen on a preview that answers 400
+**The question:** how should the offline screen be audited, since `audit.mjs` can't block requests?
+
+**What was chosen:** a preview server whose middleware answers every `/api` call with a 400, which the app doesn't retry.
+
+**Pros**
+- The audit sees the settled block, the same component and layout.
+
+**Cons**
+- Its line reads "Something went wrong. Try again." rather than the connection sentence.
+
+**To change it:** give `audit.mjs` an `--offline` flag that blocks `/api` through the browser's DevTools protocol.

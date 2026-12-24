@@ -334,7 +334,7 @@ flowchart TD
 ## F-14 Things going wrong (every flow)
 | Situation | Behaviour |
 |---|---|
-| Server unreachable | Reads show *can't reach memoirist* with retry; anything being written stays on screen and can be retried with the same `id` |
+| Server unreachable | Reads show *can't reach memoirist* with retry; anything being written stays on screen and can be retried with the same `id`. The block is the same on every screen, and its one *Try again* refetches every read on the screen that failed (task 4.25) |
 | `400 validation-failed` | Message next to the field named in `fieldErrors`; nothing else on the screen is lost |
 | `404 not-found` | *This no longer exists*, then back to the feed |
 | `409 entry-sealed` | *This memory is sealed until …* |

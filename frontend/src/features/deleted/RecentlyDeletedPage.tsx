@@ -38,11 +38,13 @@ import {
   weekOf,
   type IsoDate,
 } from '../../lib/time';
+import { useOutline } from '../../lib/useDelayed';
 
 // Recently deleted, at /recently-deleted (task 4.12, D-30, F-18, DESIGN.md §6 `#deleted`): the entries the user
 // deleted, the most recent first, each with its memory date and the day the daily sweep erases it, and *Restore* and
 // *Erase now*. A sealed Loot Drop is a locked row the server has redacted (D-10): its memory date, the day it opens
-// and *Restore, still sealed*. Reached from You and from the foot of the Timeline. Restoring needs no question, as it
+// and *Restore, still sealed*. Reached from You, the laptop's side nav and, on a phone, the foot of the Timeline
+// (task 4.25, decision 62). Restoring needs no question, as it
 // undoes nothing; erasing asks first, because it can't be undone.
 
 /** What the screen says after a restore or an erase, where the row was. */
@@ -110,19 +112,23 @@ export function RecentlyDeletedPage() {
   const onErase = (row: DeletedRow) =>
     erase.mutate(row.id, { onError: (error) => failed(error, erasing.hide) });
 
+  // Task 4.25 (REVIEW.md #32, #47): one *Can't reach memoirist* block for both queries, whose *Try again* refetches
+  // whichever failed; and the list fades in over its outline, only if the outline was drawn (#34).
+  const deletedFailed = deleted.isError && !deleted.data;
+  const cantLoad = deletedFailed || (me.isError && !me.data);
+  const outline = useOutline(!(deleted.data && me.data) && !cantLoad);
+
   let body;
-  if (deleted.isError && !deleted.data) {
-    body = <LoadError error={deleted.error} onRetry={() => void deleted.refetch()} />;
-  } else if (me.isError) {
-    body = <LoadError error={me.error} onRetry={() => void me.refetch()} />;
+  if (cantLoad) {
+    body = <LoadError error={deletedFailed ? deleted.error : me.error} />;
   } else if (!deleted.data || !me.data) {
-    body = <ListLoading label="Opening Recently deleted…" rows={3} />;
+    body = <ListLoading label="Opening Recently deleted…" rows={3} show={outline.show} />;
   } else if (rows.length === 0) {
-    body = <p className="text-body text-ink-2">Nothing is waiting here.</p>;
+    body = <p className={cn('text-body text-ink-2', outline.reveal)}>Nothing is waiting here.</p>;
   } else {
     const zone = me.data.timezone;
     body = (
-      <div className="flex flex-col gap-4">
+      <div className={cn('flex flex-col gap-4', outline.reveal)}>
         <ul className="flex flex-col divide-y divide-line border-y border-line">
           {rows.map((row) => (
             <li

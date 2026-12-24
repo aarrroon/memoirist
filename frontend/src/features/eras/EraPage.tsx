@@ -1,14 +1,16 @@
 import { useState } from 'react';
 import { Link, useParams } from 'react-router';
 import { useEra, useEras, type EraDetail, type EraWeek } from '../../api/eras';
-import { useMe } from '../../api/users';
-import { ListLoading, LoadError } from '../../components/LoadState';
+import { ApiProblem } from '../../api/problem';
+import { ListLoading, LoadError, NotHere } from '../../components/LoadState';
 import { Button } from '../../components/ui/button';
+import { cn } from '../../lib/cn';
 import { pictureUrl } from '../../lib/media';
-import { eraLength, formatEraDates, formatWeekRange, todayIn } from '../../lib/time';
+import { formatWeekRange } from '../../lib/time';
+import { useOutline } from '../../lib/useDelayed';
 import { SoundtrackPlayer } from '../music/SoundtrackPlayer';
 import { EraForm } from './EraForm';
-import { EraRow } from './ErasPage';
+import { EraDates, EraRow } from './ErasPage';
 import { erasInside } from './eraTree';
 
 /** Weeks listed before "Show N earlier weeks" (DESIGN.md §6 `#era`). */
@@ -21,37 +23,33 @@ export const FIRST_WEEKS = 20;
 export function EraPage() {
   const { eraId = '' } = useParams();
   const era = useEra(eraId);
-  if (era.isPending) return <ListLoading label="Opening this Era…" />;
+  const outline = useOutline(era.isPending);
+  if (era.isPending) return <ListLoading label="Opening this Era…" show={outline.show} />;
   if (era.isError) {
-    return (
-      <section className="flex flex-col gap-4">
-        <title>Era · memoirist</title>
-        <h1 className="font-display text-heading">Era</h1>
-        <LoadError error={era.error} onRetry={() => void era.refetch()} />
-      </section>
-    );
+    // Task 4.25 (REVIEW.md #47, UX-15): no "Era" heading while nothing about the Era is known. An Era that isn't the
+    // user's (or was deleted) says so; anything else is the one *Can't reach memoirist* block.
+    if (era.error instanceof ApiProblem && era.error.kind === 'not-found') {
+      return <NotHere line="This Era isn’t in your journal." />;
+    }
+    return <LoadError error={era.error} heading="h1" />;
   }
-  return <EraView era={era.data} />;
+  return <EraView era={era.data} reveal={outline.reveal} />;
 }
 
-function EraView({ era }: { era: EraDetail }) {
-  const me = useMe();
+function EraView({ era, reveal }: { era: EraDetail; reveal: string }) {
   const eras = useEras();
   const [editing, setEditing] = useState(false);
   const [showAll, setShowAll] = useState(false);
   // How many edits were saved here: a polite line says so after each (task 4.23, UX-08); the key makes a second
   // save a new line, said again.
   const [saves, setSaves] = useState(0);
-  const today = me.data ? todayIn(me.data.timezone) : null;
-  const end = era.endDate ?? today;
-  const length = end ? eraLength(era.startDate, end) : null;
   const entries = era.weeklyLogs.reduce((sum, week) => sum + week.entryCount, 0);
   const shown = showAll ? era.weeklyLogs : era.weeklyLogs.slice(0, FIRST_WEEKS);
   const hidden = era.weeklyLogs.length - shown.length;
   const inside = eras.data ? erasInside(era, eras.data) : [];
 
   return (
-    <section className="flex flex-col gap-8">
+    <section className={cn('flex flex-col gap-8', reveal)}>
       <title>{`${era.title} · memoirist`}</title>
       {/* The cover is the photo's screen copy (D-43, task 4.18). DESIGN.md §4 puts it beside the band on a laptop, but
           at half the column (about 320 px) even the 1600 px screen copy is 5x the width it is drawn at, over
@@ -79,8 +77,7 @@ function EraView({ era }: { era: EraDetail }) {
             </Button>
           </div>
           <p className="text-small text-on-band-2">
-            {formatEraDates(era.startDate, era.endDate)}
-            {length && ` · ${length}`}
+            <EraDates era={era} />
             {era.pinnedInFeed && ' · Shown first in the feed'}
           </p>
           {era.description && <p className="text-body whitespace-pre-line">{era.description}</p>}
