@@ -32,6 +32,9 @@ export function backOnLaptop({ place, back }: ShellHandle): boolean {
   return back !== undefined && tabFor(place) === place;
 }
 
+/** The id of the box at the right of the shell's bar, where a screen draws its one quiet action (ShellAction.tsx). */
+export const SHELL_ACTION = 'shell-action';
+
 /** What the shell shows when no route says (an unknown address): Journal current, and a way back to it. */
 export const FALLBACK_SHELL: ShellHandle = {
   place: 'journal',

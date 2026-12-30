@@ -182,9 +182,7 @@ async function innerScreens(request: APIRequestContext) {
 }
 
 // Task 4.27 (UX-09, decision 31; DESIGN.md §4 Shell): every inner screen has its bar at both widths, the back link
-// first and then at most the screen's one quiet action; a sealed Loot Drop has none (D-10). Each passes axe, except
-// that the week's axe check belongs to task 4.25's spec, which first fixes its entry rows' names (they predate 4.27:
-// `label-content-name-mismatch`, the visible "Tue 1" is not in the row's label).
+// first and then at most the screen's one quiet action; a sealed Loot Drop has none (D-10). Each passes axe.
 test('F-08: inner screens show their back link and one action in the bar, and pass axe', async ({
   page,
   request,
@@ -192,14 +190,14 @@ test('F-08: inner screens show their back link and one action in the bar, and pa
   const laptop = testInfo.project.name === 'laptop';
   const { week, open, sealed, era } = await innerScreens(request);
   const screens = [
-    { path: `/weeks/${week}`, bar: ['Journal', 'Edit week'], axe: false },
-    { path: `/entries/${open}`, bar: ['Journal', 'Edit'], axe: true },
-    { path: `/entries/${sealed}`, bar: ['Journal'], axe: true },
-    { path: `/eras/${era}`, bar: ['Eras', 'Edit'], axe: true },
+    { path: `/weeks/${week}`, bar: ['Journal', 'Edit week'] },
+    { path: `/entries/${open}`, bar: ['Journal', 'Edit'] },
+    { path: `/entries/${sealed}`, bar: ['Journal'] },
+    { path: `/eras/${era}`, bar: ['Eras', 'Edit'] },
     // Templates sits inside You on a phone; on a laptop the side nav lists it as a place of its own, so no back link.
-    { path: '/templates', bar: laptop ? null : ['You'], axe: true },
+    { path: '/templates', bar: laptop ? null : ['You'] },
   ];
-  for (const { path, bar, axe } of screens) {
+  for (const { path, bar } of screens) {
     await page.goto(path);
     await expect(page.getByRole('heading', { level: 1 })).toBeAttached();
     if (bar) {
@@ -208,7 +206,7 @@ test('F-08: inner screens show their back link and one action in the bar, and pa
     } else {
       await expect(page.locator('header').first()).toBeHidden();
     }
-    if (axe) await expectAccessible(page, path);
+    await expectAccessible(page, path);
   }
 
   // On a laptop the sealed Loot Drop is one block centred in the space right of the side nav (UX-07, design.md §10).

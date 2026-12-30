@@ -1,11 +1,10 @@
-import { lazy, Suspense, useEffect, useRef, useState } from 'react';
+import { lazy, Suspense, useEffect, useRef } from 'react';
 import { Outlet, ScrollRestoration, useLocation, useMatches } from 'react-router';
 import { focusLost, focusMain } from '../../lib/dialog';
 import { useUiStore } from '../../stores/ui';
 import { Announcer } from './Announcer';
 import { useHistoryTrail } from './history';
 import { useScreenEntrance } from './screenEntrance';
-import { ActionSlot } from './actionSlot';
 import { SideNav } from './SideNav';
 import { TabBar } from './TabBar';
 import { TopBar } from './TopBar';
@@ -57,12 +56,10 @@ function useFocusOnNewScreen() {
 // which place is current and whether there's a back link (places.ts).
 // Task 4.27: the screen sits in a container keyed by its pathname, so each new screen mounts afresh and plays its
 // entrance once (screenEntrance.ts); a change of only the query (the Timeline's ?tag=) keeps it. The bars and the side
-// nav sit outside it and never move. A screen's one quiet action is drawn in the top bar's slot (ShellAction.tsx).
+// nav sit outside it and never move. A screen's one quiet action is drawn in the top bar (ShellAction.tsx).
 export function AppShell() {
   const shell = shellFor(useMatches());
   const { pathname } = useLocation();
-  // The bar's action slot, as state: a callback ref sets it once the bar is drawn, and the screens re-render with it.
-  const [slot, setSlot] = useState<HTMLDivElement | null>(null);
   const entrance = useScreenEntrance();
   useFocusOnNewScreen();
   useHistoryTrail();
@@ -85,21 +82,19 @@ export function AppShell() {
       <SideNav place={shell.place} />
       {/* pb-16 keeps the end of the screen clear of the 64 px tab bar on a phone. */}
       <div className="flex min-w-0 flex-1 flex-col pb-16 lg:pb-0">
-        <ActionSlot value={slot}>
-          <TopBar back={shell.back} laptop={backOnLaptop(shell)} slot={setSlot} />
-          {/* A sealed Loot Drop's page is one short block, centred in the space right of the side nav on a laptop
-              (DESIGN.md §4 Loot Drops, design.md §10, UX-07): the column lets go of its width for it, and the block
-              keeps its own 640 px and centres itself. Every other screen starts at the column's left. */}
-          <main
-            id="main"
-            tabIndex={-1}
-            className="mx-auto w-full max-w-160 px-4 py-6 outline-none md:px-6 lg:mx-0 lg:max-w-174 lg:px-8 lg:py-8 lg:has-[[data-centred]]:max-w-none"
-          >
-            <div key={pathname} className={entrance}>
-              <Outlet />
-            </div>
-          </main>
-        </ActionSlot>
+        <TopBar back={shell.back} laptop={backOnLaptop(shell)} />
+        {/* A sealed Loot Drop's page is one short block, centred in the space right of the side nav on a laptop
+            (DESIGN.md §4 Loot Drops, design.md §10, UX-07): the column lets go of its width for it, and the block
+            keeps its own 640 px and centres itself. Every other screen starts at the column's left. */}
+        <main
+          id="main"
+          tabIndex={-1}
+          className="mx-auto w-full max-w-160 px-4 py-6 outline-none md:px-6 lg:mx-0 lg:max-w-174 lg:px-8 lg:py-8 lg:has-[[data-centred]]:max-w-none"
+        >
+          <div key={pathname} className={entrance}>
+            <Outlet />
+          </div>
+        </main>
       </div>
       <TabBar tab={tabFor(shell.place)} />
       {/* Capture, opened by Write (task 4.6): a sheet on a phone, a dialog on a laptop, loaded on first use. */}

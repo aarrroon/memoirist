@@ -10,10 +10,11 @@ import { NavigationType, useLocation, useNavigationType, type Location } from 'r
 // Only what this tab has seen is known. After a reload, or on a deep link, nothing is known, and the back link links
 // as before: navigate(-1) is used only when it is sure to land on the place the link names.
 
-/** For each history entry seen in this tab (its location key), the pathname of the entry before it. */
+/**
+ * For each history entry seen in this tab (its location key), the pathname of the entry before it. One short pair
+ * per screen visited, so it isn't trimmed: a thousand screens in one visit hold well under 100 kB.
+ */
 const before = new Map<string, string>();
-/** A long visit makes one entry per screen; the oldest are dropped past this, long after anyone goes back to them. */
-const KEEP = 200;
 
 /** The pathname of the history entry before the one with this key, when this tab saw it made. */
 export function pageBefore(key: string): string | undefined {
@@ -35,7 +36,6 @@ function remember(previous: Location | null, location: Location, type: Navigatio
     const earlier = before.get(previous.key);
     if (earlier !== undefined) before.set(location.key, earlier);
   }
-  if (before.size > KEEP) before.delete(before.keys().next().value!);
 }
 // └── END ANSWER ▲ ──
 

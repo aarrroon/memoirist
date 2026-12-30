@@ -588,7 +588,7 @@ The overnight UX run on 2026-12-02 walked the whole Phase 1 app with five review
     - `./gradlew build` ends in `BUILD SUCCESSFUL` and `/sync-docs` finds no drift.
     - `audit.mjs` on `/templates` and an open template at both widths, in light and dark; the axe helper passes on `/templates`. The budget passes.
 
-- [ ] **4.27 Moving between screens**
+- [x] **4.27 Moving between screens**
   - **Read:** DESIGN.md §3, §4 Shell and §7, design.md §10, React Router's `useNavigationType` (context7), REVIEW.md #13, #16, #28 and #31, decisions 6, 31 and 32.
   - **Do:**
     - **Screen motion** (MO-10, decision 6): the route's container takes `rise-in` on a forward step and `fade-in` (no rise) on Back (`useNavigationType()` is `POP`), keyed by the location. Use fill-mode `backwards`, so nothing stays transformed and sticky and fixed children keep working. The top bar, tab bar and side nav don't move. No view transition.

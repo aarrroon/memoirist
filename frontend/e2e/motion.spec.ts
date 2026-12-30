@@ -980,7 +980,10 @@ test.describe('moving between screens (task 4.27)', () => {
     });
 
     await page.locator('main a[href^="/weeks/"]').first().click();
-    const row = page.locator('main a[href^="/entries/"]').first();
+    await expect(page).toHaveURL(/\/weeks\/[0-9a-f-]{36}$/);
+    // A row of the week's own screen, the one rising: until the router commits the week, the feed's entry links
+    // match `main a[href^="/entries/"]` too, and one of those would leave the page under the tap.
+    const row = page.locator('main > .screen-rise a[href^="/entries/"]').first();
     await expect(row).toBeVisible();
     // By position, as a finger lands: Playwright's own click would wait for the row to stop moving.
     const box = await row.boundingBox();
@@ -1002,5 +1005,37 @@ test.describe('moving between screens (task 4.27)', () => {
     expect(tap).toMatchObject({ pointerEvents: 'auto', inert: false });
     // And it acted at once: the entry opens without waiting for the held entrance to end.
     await expect(page).toHaveURL(/\/entries\/[0-9a-f-]{36}$/);
+  });
+
+  test('the screen changes shift no layout: forward, Back and on to an entry stay at 0.1 or less', async ({
+    page,
+  }) => {
+    // Layout shift is counted for the whole visit (one document), as Chrome's CLS is: the entrances move the screen
+    // by transform, which isn't a shift, and the bars never move. Like CLS, it leaves out shifts within 500 ms of an
+    // input (hadRecentInput), and every step here starts with a click, so this is the CLS figure, not a proof that
+    // nothing at all moved in those windows (the 4.27 review).
+    await page.addInitScript(() => {
+      const seen = { total: 0 };
+      (window as unknown as { __shift: typeof seen }).__shift = seen;
+      new PerformanceObserver((list) => {
+        for (const entry of list.getEntries() as (PerformanceEntry & {
+          value: number;
+          hadRecentInput: boolean;
+        })[]) {
+          if (!entry.hadRecentInput) seen.total += entry.value;
+        }
+      }).observe({ type: 'layout-shift', buffered: true });
+    });
+    await feedToWeekAndBack(page);
+    await page.locator('main a[href^="/weeks/"]').first().click();
+    await page.locator('main > .screen-rise a[href^="/entries/"]').first().click();
+    await expect(page).toHaveURL(/\/entries\/[0-9a-f-]{36}$/);
+    await expect(page.getByRole('heading', { level: 1 })).toBeVisible();
+    await page.waitForTimeout(400);
+    const shift = await page.evaluate(
+      () => (window as unknown as { __shift: { total: number } }).__shift.total,
+    );
+    console.log(`layout shift over feed → week → Journal → week → entry: ${shift.toFixed(4)}`);
+    expect(shift).toBeLessThanOrEqual(0.1);
   });
 });

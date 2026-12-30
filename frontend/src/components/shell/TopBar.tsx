@@ -1,29 +1,20 @@
 import { ArrowLeft } from 'lucide-react';
-import type { Ref } from 'react';
 import { Link, useLocation, useNavigate } from 'react-router';
 import { cn } from '../../lib/cn';
 import { pageBefore } from './history';
 import { MoonLine } from './MoonLine';
-import type { ShellHandle } from './places';
+import { SHELL_ACTION, type ShellHandle } from './places';
 
 // The phone's top bar (DESIGN.md §4 Shell): 56 px, sticky, `--page`. The Journal, Timeline, Eras and You show the
 // moon date line; an inner screen shows a back link that names where it goes, in `body` 600 with an arrow, and at
-// most one quiet action on the right (Edit, Edit week), which the screen puts in `slot` (ShellAction.tsx). The
-// background spans the width, but the content sits in the same centred 640 px column as <main>, so on a tablet it
-// starts on the screen's gutter (design.md §1).
+// most one quiet action on the right (Edit, Edit week), which the screen draws into the box with the id SHELL_ACTION
+// (ShellAction.tsx). The background spans the width, but the content sits in the same centred 640 px column as
+// <main>, so on a tablet it starts on the screen's gutter (design.md §1).
 // From `lg` the side nav carries the moon line, so a screen without a back link has no bar. An inner screen keeps it
 // as the row at the top of the column, not sticky, spanning the space right of the side nav: the back link on the
 // column's edge, the action on the far right, as in the round 3 mockup (task 4.27, UX-09, decision 31). `laptop`
 // says whether the screen is inner on a laptop too (places.ts, backOnLaptop).
-export function TopBar({
-  back,
-  laptop,
-  slot,
-}: {
-  back: ShellHandle['back'];
-  laptop: boolean;
-  slot: Ref<HTMLDivElement>;
-}) {
+export function TopBar({ back, laptop }: { back: ShellHandle['back']; laptop: boolean }) {
   return (
     <header
       className={cn(
@@ -35,7 +26,7 @@ export function TopBar({
         {back ? <BackLink {...back} /> : <MoonLine />}
         {/* The screen's one quiet action. A quiet button's 12 px sides reach into the gutter, so its word sits on
             the gutter's edge, as the back link's arrow does on the other side. */}
-        <div ref={slot} className="-mr-3 flex shrink-0 items-center empty:hidden" />
+        <div id={SHELL_ACTION} className="-mr-3 flex shrink-0 items-center empty:hidden" />
       </div>
     </header>
   );
@@ -64,11 +55,12 @@ function BackLink({ to, label }: { to: string; label: string }) {
         event.preventDefault();
         void navigate(-1);
       }}
-      className="group flex min-h-11 items-center gap-2 text-body font-strong"
+      // Text links underline under a pointer that can hover (DESIGN.md §4 Controls, task 4.22). The line is drawn
+      // under the label's text only: an underline never marks an icon.
+      className="flex min-h-11 items-center gap-2 text-body font-strong decoration-1 underline-offset-4 hover:underline"
     >
       <ArrowLeft size={20} aria-hidden />
-      {/* Text links underline under a pointer that can hover (DESIGN.md §4 Controls, task 4.22). */}
-      <span className="decoration-1 underline-offset-4 group-hover:underline">{label}</span>
+      {label}
     </Link>
   );
 }
