@@ -173,6 +173,8 @@ Five reviewers (a senior UX designer, a first-time user, a daily writer on a pho
 | 2026-12-31 16:58 | 54% | 8% | Check-in: the close-out is running its tests |
 | 2026-12-31 17:13 | 56% | 8% | Check-in: its full Playwright run is at 92 of 120 with no failures |
 | 2026-12-31 17:16 | 60% | 8% | **4.28 done** (`5d80966`, pushed): 783 unit tests, Playwright 114 passed and 6 skipped. The wrap-up started |
+| 2026-12-31 17:28 | 69% | 10% | Check-in: the wrap-up's commits are landing; about 0.75% a minute, under the stop |
+| 2026-12-31 17:35 | 70% | 10% | **The run is done.** The private summary page is up, PR 5 is next, and the check-in is deleted |
 
 ### UX Assumptions
 | # | Task | From | Assumption |
@@ -303,7 +305,7 @@ Five reviewers (a senior UX designer, a first-time user, a daily writer on a pho
 - **Wrap-up, the showcase page replaces your current site:** GitHub Pages is already on for this public repository. It serves the design explorations from the `gh-pages` branch. Nothing is published until you do it: get `pages.yml` onto `main` (GitHub offers a manual run only from the default branch), set Settings, Pages, Source to *GitHub Actions*, then run *Showcase page* on `main`. To go back, set Source to *Deploy from a branch*, `gh-pages`.
 - **Wrap-up, `pages.yml` hasn't run on GitHub.** Its copy step was run locally and the site it made was checked: 34 pictures and 22 recordings load in light and dark, nothing leaves localhost, and there is no sideways scroll at 375 px.
 - **Wrap-up, the design check on the showcase page fails one line, `images`:** a phone screenshot is 750 px wide and is shown at about 170 px. The full size is there for the larger view on a tap. Every other line passes.
-- **Wrap-up, broken picture links in three journals:** 4.22, 4.23 and 4.24 point at `../screens/…` where the folder is `screens/…` (52 links). 4.19 also links two files that later tasks removed (`CaptureToaster.tsx`, `motion.list.test.tsx`). Not fixed here, because the wrap-up's commit covers the overview and the showcase only.
+- **Wrap-up, two dead links in 4.19's journal:** it links two files that later tasks moved or removed (`CaptureToaster.tsx`, `motion.list.test.tsx`). The 52 broken picture links in the journals of 4.22, 4.23 and 4.24 were fixed after the wrap-up.
 - **Wrap-up, some clips show older words:** the 4.19 clips were recorded before the later tasks, so a few show "Add" for "Add photos" and a Delete that isn't red yet.
 - **Practice blocks in 4.19 to 4.24** (the later tasks list theirs above), answers in place: 4.19 `frontend/src/lib/motion.test.ts:148` and `frontend/scripts/budget.ts:29`; 4.20 `frontend/src/features/capture/returnFocus.ts:21` and `frontend/e2e/axe.ts:28`; 4.21 `frontend/src/features/capture/editEntry.ts:24`; 4.22 `frontend/src/lib/files.ts:95` and `frontend/src/lib/firstLetter.ts:77`; 4.23 `frontend/src/api/deleted.ts:125` and `frontend/src/components/Toaster.test.tsx:61`; 4.24 `frontend/src/features/capture/prepare.ts:48` and `frontend/src/lib/limit.ts:8`.
 
