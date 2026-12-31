@@ -33,6 +33,7 @@ Five reviewers (a senior UX designer, a first-time user, a daily writer on a pho
 | 4.25 Lists and screens: the small fixes | done | Sprint 4.25: One Can't-reach block, outline fades and list fixes | One *Can't reach memoirist* block with one *Try again* that refetches every failed query (the Timeline's two-press bug); "Not here" for another user's week, Era or entry; outlines fade into content only when drawn; Timeline's Recently deleted row phone-only, last, after the last page (CLS 0.063 to 0); chips end on the gutter; You 32 px sections; Era dates unbroken; week's Era link 44 px; first letter hidden once a Loot Drop exists; rows and week bars named from their own words; lists.spec with axe on six screens at both widths (750 Vitest tests; budget 199.54 of 200 kB; review: pass with notes) | [4.25](build-journal/sprint-4/4.25-lists-small-fixes.md) |
 | 4.26 What the server adds: On this day pictures, Era counts and voice-note lengths | done | Sprint 4.26: Add On this day pictures, Era media counts and note lengths (`c86dfeb`) | Each *On this day* row carries one presigned picture (`thumbnailUrl`, only on that list, D-43's fallback) in its 40 px tile; an Era's band counts photos and voice notes in one JPQL statement with the seal clause inside (a zero kind left out); a voice note stores the length its recorder measured (V4, `durationMs`), so its row says "0:05" before Play; the Era page's week rows got a space axe asked for (budget 198.60 of 200 kB, 668 Vitest tests, 1,675 Gradle tests) | [4.26](build-journal/sprint-4/4.26-backend-counts.md) |
 | 4.27 Moving between screens | done | Sprint 4.27: Screen entrances, a back link that keeps your place | A new screen rises in (200 ms), Back only fades (150 ms), nothing under reduced motion; "← Journal" returns to the same place in the feed (was 1800 to 0); laptop back-link row with Edit or Edit week; sealed page centred at 1440 px (margins 268 / 268); CLS across screen changes 0.0000 (765 Vitest tests; budget 199.98 of 200 kB; review: pass with notes, its 5 minors handled) | [4.27](build-journal/sprint-4/4.27-moving-between-screens.md) |
+| 4.28 Signature moments: a Loot Drop opening, and sealing | done | Sprint 4.28: A Loot Drop's opening, and the sealing moment | The first time an opened Loot Drop's page is seen, its light travels to *You*, *You* fills and the words fade up (700 ms, once, a tap finishes it), with Motion in a chunk of its own; after *Seal it* the new card fades in and its trail draws (600 ms); a Loot Drop that opens while the feed shows it crossfades into its entry, uncovered as what follows slides down (layout shift 0.27 to 0.00 with a tall photo), and a reader further down sees nothing move; `moments.spec.ts` (783 Vitest tests; Playwright 114 passed, 6 skipped; budget 199.52 of 200 kB; two reviews, both "changes needed", every finding fixed) | [4.28](build-journal/sprint-4/4.28-signature-moments.md) |
 | 4.29 Templates written as rich text | done | Sprint 4.29: Write templates as rich text in capture's editor | V5 turns each template's prompts into level-2 headings in SQL and drops `subheadings`; `contentJson` in the API, checked by `EntryContentValidator` (400, 413, 404); the Templates screen writes a template in capture's editor with no trailing empty line; choosing a template in Write inserts it as written above existing text, and empty prompts go on save; starters as documents; the editor's error line is one alert; F-11 Playwright spec with axe (budget 198.19 of 200 kB, 705 Vitest tests, 1668 Gradle tests) | [4.29](build-journal/sprint-4/4.29-rich-text-templates.md) |
 
 ### UX Usage
@@ -155,6 +156,18 @@ Five reviewers (a senior UX designer, a first-time user, a daily writer on a pho
 | 2026-12-31 13:06 | 0% | 0% | A session restart had stopped the merge at 05:51, before its Playwright run finished; Docker was down again. Both windows had reset. The main session finished the merge from the tree as it was |
 | 2026-12-31 13:13 | 3% | 0% | Check-in: the merge's full Playwright run is going (7 of 98 passed); no build is running |
 | 2026-12-31 13:28 | 3% | 0% | Check-in: Playwright is at test 82 of 98 with no failures; no build is running |
+| 2026-12-31 13:36 | 3% | 0% | **4.27 merged** (`8a4a6a5`): Playwright 92 passed, 6 skipped. 4.28 started in the main checkout |
+| 2026-12-31 13:43 | 10% | 2% | Check-in: 4.28 building; about 1% a minute, well under the cap |
+| 2026-12-31 13:58 | 14% | 2% | Check-in: 4.28 building (the opening and the sealing sequence are in the tree); about 0.3% a minute |
+| 2026-12-31 14:13 | 18% | 3% | Check-in: 4.28 building (component tests for both moments written); about 0.3% a minute |
+| 2026-12-31 14:28 | 20% | 3% | Check-in: 4.28 building (on its Playwright spec, `moments.spec.ts`); about 0.1% a minute |
+| 2026-12-31 14:43 | 23% | 3% | Check-in: 4.28 building (browser tests); about 0.2% a minute |
+| 2026-12-31 14:58 | 27% | 4% | Check-in: 4.28 has its screenshots, clips, docs and journal; its last checks and the review are next; about 0.3% a minute |
+| 2026-12-31 15:13 | 29% | 4% | Check-in: 4.28's builder is on a long check (last write 15:06, which fits the 20-minute Playwright suite); about 0.1% a minute |
+| 2026-12-31 15:28 | 33% | 5% | Check-in: 4.28's builder has finished and the spec-reviewer is reading the change; about 0.3% a minute |
+| 2026-12-31 15:43 | 37% | 5% | Check-in: the review of 4.28 found 2 majors (a stale motion line in CLAUDE.md, and the feed sliding under a scrolled reader when the Opened row arrives); the fix agent is on them; about 0.3% a minute |
+| 2026-12-31 15:58 | 39% | 6% | Check-in: the fix agent is still on 4.28's review findings (last write 15:55); about 0.1% a minute |
+| 2026-12-31 16:13 | 44% | 6% | Check-in: the fixes are in and 4.28's second review is running; about 0.3% a minute |
 
 ### UX Assumptions
 | # | Task | From | Assumption |
@@ -211,6 +224,9 @@ Five reviewers (a senior UX designer, a first-time user, a daily writer on a pho
 | 50 | 4.25 | The first attempt's lost notes | Its choices in `f68a5c8` (NotHere for 404s, You's block in About you's place, the letter check from loaded pages) were inspected and kept |
 | 51 | 4.27 | DESIGN.md §4 was silent on Templates and Recently deleted on a laptop, though REVIEW.md #28 names both | No back-link row: the side nav lists them as places of their own. Written into DESIGN.md §4 Shell; decision 127 |
 | 52 | 4.27 | The docs don't say how a screen's action reaches the shell's bar | A portal into `#shell-action`, found by id; decision 124 |
+| 53 | 4.28 | DESIGN.md §7 ("travels the rest of the trail") | Nothing records how far the light had come when the Loot Drop was last seen, so it sets out from the star. When the Loot Drop opens on its own open page the light is already at *You*, so that step is left out and the moment lasts 300 ms ([decision 130](ux-review/DECISIONS_LOG.md)) |
+| 54 | 4.28 | SPRINT_PLAN 4.28 ("still in the Opened list") | "First time seen" means `GET /entries/opened` still lists it. If that list can't be read, the page shows without the moment |
+| 55 | 4.28 | SPRINT_PLAN 4.28 ("only in the Loot Drop page's chunk") | A chunk of its own that only the Loot Drop page loads meets this, because the same page also shows ordinary entries ([decision 128](ux-review/DECISIONS_LOG.md)) |
 
 ### UX Needs attention
 - Put back your settings after the run if you changed them: `git restore .claude/settings.json` (and `settings.local.json`).
@@ -270,6 +286,12 @@ Five reviewers (a senior UX designer, a first-time user, a daily writer on a pho
 - **4.27, REVIEW.md #28:** the week, entry, Loot Drop and Era screens got the laptop back-link row; Templates and Recently deleted did not, by choice (decision 127).
 - **4.27, layout shift across screens:** 0.0000 is the CLS figure, which leaves out shifts within 500 ms of a tap or click. It doesn't prove that nothing moved in those windows.
 - **4.27, practice blocks:** `frontend/src/components/shell/screenEntrance.ts:19` (a motion hook that honours reduced motion) and `frontend/src/components/shell/history.ts:24` (modelling the browser's history stack).
+- **4.28, the feed's budget:** 199.52 of 200 kB (0.48 kB left). Sprint 5 needs to make room before it adds anything to the feed or the shell.
+- **4.28, worth a look, a Loot Drop with a photo opening in the feed:** what follows it slides down by several hundred pixels in 250 ms (`showcase/media/4.28-feed-opening.webm`). It was built so the 0.1 layout-shift limit holds; the other choice was to let the feed jump ([decision 134](ux-review/DECISIONS_LOG.md)). It was added after the second review, so no reviewer has read `slideBelow.ts`.
+- **4.28, the opening from the first draw:** the 700 ms sequence starts after the page's own busy first draw, so from the first frame it is 733 to 783 ms on a production build and up to 867 ms on the development server. `moments.spec.ts` keeps it under 1000 ms.
+- **4.28, Safari and Firefox weren't tried** (Chromium only). A reader further down the feed is held still by the browser's scroll anchoring; in a browser without it, the feed would move under them as a Loot Drop opens above, as it did before this task.
+- **4.28, `makes-room` depends on the Opened row's size** (64 px, with a 32 px gap). A small change to it wouldn't trip the layout-shift test; the comment in `index.css` is the guard.
+- **4.28, practice blocks:** `frontend/src/features/lootdrop/LootDropOpening.tsx:86` (overlapping animation steps on one clock, and a tap that finishes them) and `frontend/src/features/lootdrop/sealing.ts:29` (keyframes sampled from a curve).
 
 ## Sprint 4: the React UI
 

@@ -2,7 +2,7 @@ import { act, render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { useRef, useState } from 'react';
 import { afterEach, beforeEach, expect, test, vi } from 'vitest';
-import { leave } from './motion';
+import { leave } from './play';
 
 // A component test of leave() (task 4.19), as 4.23's deletes will use it: the request goes first, then the row
 // leaves, then the list drops it. jsdom has no Web Animations API and no matchMedia, so the test gives both.

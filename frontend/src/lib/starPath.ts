@@ -1,8 +1,17 @@
+import starUrl from '../assets/travelling-star.svg?no-inline';
+
 // The travelling star's trail, worked out along its length (task 4.8, DESIGN.md §5). The drawing itself lives in
 // src/assets/travelling-star.svg; these are the same four points as its `trail` path (starPath.test.ts reads the file
 // and fails if they drift apart). Two things depend on the dates and can't be in the file: how much of the trail is
 // lit, and where the light front is. Both are measured along the curve's length, not its parameter t: a cubic
 // Bézier's t runs faster where the curve is straight, so half of t is not half of the way.
+
+/**
+ * The `href` that draws one part of the star with <use>: `star`, `trail`, `front`, `you` or `specks`. `?no-inline`
+ * keeps the drawing a real URL: Vite would otherwise turn a file this small into a data: URL, and Chrome refuses <use>
+ * on data: URLs. The file is fetched once and cached; the parts are referenced by their ids.
+ */
+export const starPart = (id: string) => `${starUrl}#${id}`;
 
 type Point = readonly [number, number];
 

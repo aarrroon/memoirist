@@ -173,7 +173,7 @@ flowchart TD
 2. They pick an unlock day, or tap a suggestion: *in a month*, *in a year* or *on my next birthday* (D-33). Past days and today are unavailable. It opens at 09:00 on that day in their timezone (D-23).
 3. A confirmation repeats the date and time in words and how far away it is ("Opens Thursday 21 October 2027 at 9:00 am — in 1 year"), and that it can still be deleted; it doesn't repeat step 1's explanation (task 4.23). This catches typos like 2072 for 2027.
 4. They confirm. The app calls `POST /entries/{id}/seal`.
-5. The card turns into a *vault card*: the memory date, the unlock date and a countdown. No title, caption, photos or tags are visible.
+5. The card turns into a *vault card*: the memory date, the unlock date and a countdown. No title, caption, photos or tags are visible. The card fades in once the sheet has gone, and its star's trail draws (DESIGN.md §7, task 4.28).
 
 **Edge cases**
 | Situation | What the user sees | API |
@@ -191,7 +191,7 @@ flowchart TD
 
 **Happy path**
 1. The vault card shows in its week like any other entry, with a live countdown in the user's timezone.
-2. When the unlock time passes, the entry appears in an *Opened* strip at the top of the feed until the user opens or dismisses it (`GET /entries/opened`, `POST /entries/{id}/mark-seen`, D-10). Its card in its own week shows the full entry again. How the opening looks is in `docs/design/DESIGN.md` (D-41): the Opened row takes On this day's place at the top of the feed until it is dismissed.
+2. When the unlock time passes, the entry appears in an *Opened* strip at the top of the feed until the user opens or dismisses it (`GET /entries/opened`, `POST /entries/{id}/mark-seen`, D-10). The first time they open it, its light travels to *You* and its words fade up, once; a tap skips it (DESIGN.md §7, task 4.28). Its card in its own week shows the full entry again. How the opening looks is in `docs/design/DESIGN.md` (D-41): the Opened row takes On this day's place at the top of the feed until it is dismissed.
 3. Once it has opened, the user can choose *reply to past you*: a new entry linked to the Loot Drop (`replyToEntryId`, D-33). Each shows a link to the other.
 
 **What the user can and can't do while it is sealed**
@@ -206,7 +206,7 @@ flowchart TD
 **Edge cases**
 | Situation | What the user sees |
 |---|---|
-| Countdown hits zero while the card is on screen | The card refreshes itself and opens |
+| Countdown hits zero while the card is on screen | The card refreshes itself and opens: it fades out as the entry fades in where it was, and the Opened strip arrives (task 4.28) |
 | It unlocks while the user is away | It waits in the Opened strip until they next open the app |
 | Replying before it opens | Not offered; a reply needs an opened Loot Drop (`400` if it gets through) |
 | User changes timezone | The countdown and unlock date display in the new zone; the moment itself doesn't change |

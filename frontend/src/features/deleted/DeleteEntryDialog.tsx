@@ -1,5 +1,5 @@
 import { useEffect, useRef, type RefObject } from 'react';
-import { useDeleteEntry } from '../../api/lootDrops';
+import { useDeleteEntry } from '../../api/deleteEntry';
 import { problemMessage } from '../../api/problem';
 import {
   AlertDialog,

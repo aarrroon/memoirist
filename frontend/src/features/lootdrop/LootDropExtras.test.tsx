@@ -1,11 +1,20 @@
 import { screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { http, HttpResponse } from 'msw';
-import { afterEach, beforeAll, beforeEach, describe, expect, test, vi } from 'vitest';
+import {
+  afterEach,
+  beforeAll,
+  beforeEach,
+  describe,
+  expect,
+  onTestFinished,
+  test,
+  vi,
+} from 'vitest';
 import { useUiStore } from '../../stores/ui';
 import type { EntrySummary } from '../../api/lootDrops';
 import { fakeBackend } from '../../test/msw/capture';
-import { doc, entry, page, sampleWeeks, sealedEntry } from '../../test/msw/feed';
+import { doc, entry, page, sampleWeeks, sealedEntry, week } from '../../test/msw/feed';
 import { devUser } from '../../test/msw/handlers';
 import { server } from '../../test/msw/server';
 import { renderApp } from '../../test/render';
@@ -346,6 +355,25 @@ describe('the first letter (D-33, F-01)', SLOW, () => {
   });
 
   test('Write the letter saves it and seals it for a month, after the usual question', async () => {
+    const played: string[] = [];
+    Object.defineProperty(Element.prototype, 'animate', {
+      configurable: true,
+      value(this: Element) {
+        const part = this.getAttribute('href')?.split('#')[1] ?? this.tagName;
+        // Nothing plays under the sheet: the moment starts when capture has gone.
+        played.push(screen.queryByRole('dialog') ? `${part} under the sheet` : part);
+        return { finished: Promise.resolve() } as unknown as Animation;
+      },
+    });
+    onTestFinished(() => void Reflect.deleteProperty(Element.prototype, 'animate'));
+    // The journal is empty until the letter is sealed; then the feed holds its sealed card.
+    server.use(
+      http.get('*/api/v1/feed', () => {
+        const sealedNow = [...backend.state.entries.values()].filter((e) => e.isLocked);
+        const weeks = [week('week-this', '2026-11-23', '2026-11-29', [], sealedNow)];
+        return HttpResponse.json(page(sealedNow.length > 0 ? weeks : []));
+      }),
+    );
     const user = userEvent.setup();
     renderApp('/');
     const card = await screen.findByRole('region', { name: 'A letter to open in a month' });
@@ -373,6 +401,9 @@ describe('the first letter (D-33, F-01)', SLOW, () => {
       `/entries/${(writes[0]?.body as { id: string }).id}/seal`,
     ]);
     expect(writes[1]?.body).toEqual({ unlockDate: '2026-12-23T22:00:00.000Z' });
+    // Task 4.28 (MO-14): its sealed card fades in in the feed and its trail draws, as after any seal. The light waits at
+    // the star: it has only just set out.
+    expect(played).toEqual(['ARTICLE', 'trail', 'front']);
     // Task 4.22: written, so the card is never offered again, in the feed either.
     expect(localStorage.getItem('memoirist.first-letter')).toBe('written');
     expect(

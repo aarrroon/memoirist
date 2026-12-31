@@ -37,6 +37,8 @@ interface Seen {
   screen: boolean;
   /** Task 4.27: it runs on the shell's bars or side nav (a <header> or <nav> outside <main>, or inside one). */
   shell: boolean;
+  /** Task 4.28: it runs on a part of the travelling star: the sealing moment, which has its own budget of 600 ms. */
+  star: boolean;
 }
 
 interface MotionRecord {
@@ -90,6 +92,7 @@ function watchMotion() {
           effect.target instanceof Element &&
           !effect.target.closest('main') &&
           effect.target.closest('header, nav') !== null,
+        star: effect.target instanceof Element && effect.target.closest('svg') !== null,
         properties: [...properties],
       });
     }
@@ -733,7 +736,11 @@ test.describe('without reduced motion', () => {
       (seen) => seen.name === 'transition: transform' || seen.name === 'transition: opacity',
     );
     expect(toastMoves).not.toEqual([]);
-    expect(animations.filter((seen) => seen.name !== 'twinkle' && seen.end > 300)).toEqual([]);
+    expect(animations.filter((seen) => !seen.star && seen.end > 300)).toEqual([]);
+    // This toast comes with a seal, so the sealing moment plays too (task 4.28, e2e/moments.spec.ts), within its 600 ms.
+    const sealing = animations.filter((seen) => seen.star && seen.name !== 'twinkle');
+    expect(sealing).not.toEqual([]);
+    expect(sealing.filter((seen) => seen.end > 600)).toEqual([]);
     // It rose: the first visible frame sat lower than where it rests.
     const toastSamples =
       Object.entries(transforms).find(([name]) => name.startsWith('toast'))?.[1] ?? [];

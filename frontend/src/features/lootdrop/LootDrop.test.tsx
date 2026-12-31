@@ -1,4 +1,4 @@
-import { screen, waitFor, within } from '@testing-library/react';
+import { fireEvent, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { delay, http, HttpResponse } from 'msw';
 import { afterEach, beforeAll, beforeEach, describe, expect, test, vi } from 'vitest';
@@ -433,12 +433,49 @@ describe('the Opened row (D-10, D-41)', SLOW, () => {
     );
     renderApp('/');
     expect(await screen.findByText('today')).toBeInTheDocument();
+    const article = document.querySelector('[data-entry-id="entry-soon"]')!;
 
     open = true;
     vi.setSystemTime(new Date(NOW.getTime() + 1000));
     expect(
       await screen.findByRole('heading', { name: 'A note to tonight' }, { timeout: 4000 }),
     ).toBeInTheDocument();
-    expect(await screen.findByText('A Loot Drop opened')).toBeInTheDocument();
+    // Task 4.28 (DESIGN.md §7): its card fades out over the entry, out of the way of a tap, as the entry fades in;
+    // then it is gone. The Opened row rises in.
+    const card = article.querySelector('a[aria-label^="Sealed Loot Drop"]')!.parentElement!;
+    expect(card).toHaveClass('absolute', 'animate-fade-out');
+    expect(card).toHaveAttribute('inert');
+    const body = article.querySelector('.entry-opens')!;
+    expect(body).toHaveTextContent('A note to tonight');
+    // jsdom has no AnimationEvent, so React listens for the old WebKit name.
+    fireEvent(body, new Event('webkitAnimationEnd', { bubbles: true }));
+    expect(card).not.toBeInTheDocument();
+    expect(body).not.toHaveClass('entry-opens');
+    await screen.findByText('A Loot Drop opened');
+    expect(screen.getByRole('region', { name: 'Opened Loot Drops' })).toHaveClass(
+      'animate-rise-in',
+      'makes-room',
+    );
+  });
+
+  test('an entry and an Opened row that were there when the feed loaded just show (task 4.28)', async () => {
+    const already = entry('entry-letter', '2026-11-24', {
+      title: 'A note to tonight',
+      unlockDate: '2026-11-23T22:00:00Z',
+    });
+    server.use(
+      http.get('*/api/v1/feed', () =>
+        HttpResponse.json(
+          page([week('week-this', '2026-11-23', '2026-11-29', [], [already], null)]),
+        ),
+      ),
+      http.get('*/api/v1/entries/opened', () =>
+        HttpResponse.json([openedRow('entry-letter', 'A note to tonight')]),
+      ),
+    );
+    renderApp('/');
+    const row = await screen.findByRole('region', { name: 'Opened Loot Drops' });
+    expect(row).not.toHaveClass('animate-rise-in');
+    expect(document.querySelector('.entry-opens')).toBeNull();
   });
 });

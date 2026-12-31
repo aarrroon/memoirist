@@ -86,6 +86,8 @@ Motion stays installed and listed in D-13, used nowhere for now.
 - The old screen doesn't cross-fade out, and nothing can fly from one screen to the next (such as an Era cover).
 - The signature sequences are written by hand.
 
+**Changed by decision 44 (task 4.28):** the Loot Drop opening is built with Motion, in a chunk of its own. Sealing and `leave()` still use `element.animate`, now through `src/lib/play.ts`. See decision 128.
+
 **To change it:** "Use View Transitions for screen changes": task 4.27 wraps `<Outlet/>` in React's `<ViewTransition>`, and 4.19's reduced-motion rule already covers it. Or "Use Motion on the Loot Drop page": allowed in that lazily loaded chunk, under `<MotionConfig reducedMotion="user">`.
 
 ---
@@ -2073,3 +2075,118 @@ Decisions 59 to 63 come from your own feedback on 2026-12-04, after using the ap
 - These two screens differ from the other inner screens on a laptop, and from their own phone layout.
 
 **To change it:** `backOnLaptop` in `components/shell/places.ts`, and DESIGN.md §4 Shell.
+
+---
+
+### 128. (task 4.28) Motion's code is a chunk of its own
+**The question:** where does Motion's code go?
+
+**What was chosen:** a chunk of its own (36 kB gzip, `LazyMotion` with `m` and `domMin`), fetched by the Loot Drop page when there is an opening to play, or ahead of one, for a sealed page on its opening day.
+
+**Pros**
+- Ordinary entry pages and later visits never download it.
+- If it fails to load, the page simply shows without the moment.
+
+**Cons**
+- One extra request on a first opening.
+- A few lines of hand-written loading code instead of `React.lazy`.
+
+**To change it:** import `LootDropOpening` directly in `EntryPage.tsx` and drop `loadOpening()`.
+
+---
+
+### 129. (task 4.28) Room in the feed's first JavaScript came from moving code
+**The question:** the feed had 0.02 kB of its budget left. How is room made?
+
+**What was chosen:** `useDeleteEntry` moved to `api/deleteEntry.ts`, and `play()` and `leave()` to `lib/play.ts`, because only code that loads later uses them (199.98 to 198.99 kB).
+
+**Pros**
+- No behaviour change.
+- The budget is untouched.
+
+**Cons**
+- The motion helpers are now two files.
+- Very little room is still left for Sprint 5 (0.48 kB at the end of the task).
+
+**To change it:** move the functions back into `lootDrops.ts` and `motion.ts`.
+
+---
+
+### 130. (task 4.28) The opening's light sets out from the star
+**The question:** nothing records how far the light had come when the Loot Drop was last seen. Where does it start?
+
+**What was chosen:** at the star, or already at *You* when the Loot Drop opens on its own open page.
+
+**Pros**
+- No new stored data.
+- It never moves the light back from what the page just showed.
+
+**Cons**
+- The version seen when it opens on its page is shorter, 300 ms.
+
+**To change it:** the `from` value in `OpenedLootDrop`, `EntryPage.tsx`.
+
+---
+
+### 131. (task 4.28) The opening animates three values on one clock
+**The question:** what does the opening animate: elements, or values?
+
+**What was chosen:** three motion values on one clock, with everything drawn from them.
+
+**Pros**
+- *You* can't fill before the light arrives. With element animations it did, by about 100 ms on a busy first draw.
+
+**Cons**
+- Opacity runs on the main thread for 700 ms.
+
+**To change it:** `Opening` in `LootDropOpening.tsx`.
+
+---
+
+### 132. (task 4.28) The sealed card's trail is uncovered, not drawn dash by dash
+**The question:** how does the dashed trail draw when sealing?
+
+**What was chosen:** uncovered from left to right with `clip-path`, through `play()`.
+
+**Pros**
+- The approved drawing is unchanged, and its dashes stay still.
+- Paint only, no layout.
+
+**Cons**
+- Works only while the curve never turns back.
+
+**To change it:** `drawingFrames` in `sealing.ts`.
+
+---
+
+### 133. (task 4.28) The feed slides to make room for the Opened row
+**The question:** the Opened row pushes the feed down 96 px as it arrives. What does the reader see?
+
+**What was chosen:** the feed is laid out in its new place at once and slides there from 96 px higher (`makes-room`, 200 ms), only while the row's place is on screen.
+
+**Pros**
+- Layout shift falls from 0.144 to 0.039.
+- A reader further down sees nothing move.
+
+**Cons**
+- Tied to the row's 64 px height and 32 px gap.
+- Relies on the browser's scroll anchoring further down; Safari wasn't tried.
+
+**To change it:** `makes-room` in `index.css`, and `placeInView` in `OpenedRow.tsx`.
+
+---
+
+### 134. (task 4.28) What follows a Loot Drop slides down as it opens in the feed
+**The question:** an entry with a photo is several times as tall as its sealed card, so everything under it dropped at once (layout shift 0.27 on a phone, over the 0.1 limit). Build a slide, or accept an exception?
+
+**What was chosen:** build it. What follows slides by the measured difference over 250 ms, while the entry is uncovered in step, only when some of it is on screen (`slideBelow.ts`).
+
+**Pros**
+- Layout shift 0.00 at both sizes, so the limit stands with no exception.
+- Reduced motion still swaps at once.
+
+**Cons**
+- One more small file, loaded when the feed shows a sealed card.
+- The distance can be several hundred pixels, more movement than most quiet moments.
+
+**To change it:** to accept the jump, remove the layout effect in `FeedEntry.tsx` and `slideBelow.ts`, and write the exception into DESIGN.md §7, D-44 and design.md §6.

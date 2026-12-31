@@ -601,7 +601,7 @@ The overnight UX run on 2026-12-02 walked the whole Phase 1 app with five review
     - `audit.mjs` on a week, an entry (open and sealed), an Era and `/templates` at both widths, in light and dark; at 1440 px the sealed block's left and right margins are equal. Layout shift is 0.1 or less on every screen changed.
     - A clip of feed → entry → back.
 
-- [ ] **4.28 Signature moments: a Loot Drop opening, and sealing** (D-44)
+- [x] **4.28 Signature moments: a Loot Drop opening, and sealing** (D-44)
   - **Read:** D-10, D-33, D-39, D-41, D-44, DESIGN.md §5 and §7 (the signature moments), `lib/starPath.ts`, `TravellingStar.tsx`, `useUnlockWatch`, Motion for React (`motion/react`: `MotionConfig`, `useAnimate`, `motion` components, `useReducedMotion`; context7), REVIEW.md #19, decisions 5 and 44.
   - **Do:**
     - **A Loot Drop opening, built with Motion** (MO-06, BM-09, decision 44): the first time an opened Loot Drop's page is seen (it is still in the Opened list), the light front travels the rest of the trail to *You*, *You* fills, then the words fade up, as DESIGN.md §7 says. Build it with `motion/react` (installed; no new library) on the lazily loaded Loot Drop page only, under `<MotionConfig reducedMotion="user">`, with durations and easings from `MOTION` and `EASE` in `lib/motion.ts`, placed along the curve by `lib/starPath.ts`. It starts only after the opened entry has arrived, plays once, and a tap or a key skips to the end. Update D-44 and DESIGN.md §7, which say Motion is unused.

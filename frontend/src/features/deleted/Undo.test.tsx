@@ -150,7 +150,7 @@ describe('the leaving entry (DESIGN.md §7, "An entry or row leaves")', { timeou
         screen.queryByRole('heading', { name: 'Post-trip blues', hidden: true }),
       ).not.toBeInTheDocument(),
     );
-    // First the fade, then the gap: opacity, then height (leave() in lib/motion.ts).
+    // First the fade, then the gap: opacity, then height (leave() in lib/play.ts).
     expect(moved.some((keys) => keys.includes('opacity'))).toBe(true);
     expect(moved.some((keys) => keys.includes('height'))).toBe(true);
   });

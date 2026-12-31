@@ -119,7 +119,7 @@ export async function afterRestore(queryClient: QueryClient, restored: Entry): P
 /**
  * The delete toast's *Undo* (task 4.23, decision 20): POST /entries/{id}/restore, the endpoint Recently deleted
  * already uses (D-30), so it adds no feature. The entry rises back into the feed, and the shell's live region says so.
- * Loaded only when Undo is pressed (lootDrops.ts useDeleteEntry).
+ * Loaded only when Undo is pressed (deleteEntry.ts useDeleteEntry).
  */
 export async function undoDelete(queryClient: QueryClient, entryId: string): Promise<void> {
   // TODO(human) PRACTICE: Write Undo for a delete. Restore the entry on the server, then make it rise back into the

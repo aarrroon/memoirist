@@ -7,7 +7,7 @@ import { notify } from '../lib/notify';
 import { entry, photo, sealedEntry } from '../test/msw/feed';
 import { server } from '../test/msw/server';
 import type { Entry } from './entries';
-import { useDeleteEntry } from './lootDrops';
+import { useDeleteEntry } from './deleteEntry';
 import { createQueryClient } from './queryClient';
 import { queryKeys } from './queryKeys';
 

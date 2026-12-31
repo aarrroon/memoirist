@@ -18,6 +18,7 @@ import {
   DialogTitle,
 } from '../../components/ui/dialog';
 import { useUiStore, type CaptureKind, type CloseOptions } from '../../stores/ui';
+import { playSealing, sealedCard } from '../lootdrop/sealing';
 import { CaptureForm } from './CaptureForm';
 import { clearDraft } from './draft';
 import { PhotoDump } from './PhotoDump';
@@ -35,9 +36,20 @@ import { returnFocus } from './returnFocus';
 
 const LAPTOP = '(min-width: 64rem)';
 
-/** Drawn inside the content: Radix unmounts it when the exit animation has ended, so capture has gone. */
+/**
+ * Drawn inside the content: Radix unmounts it when the exit animation has ended, so capture has gone. After a seal
+ * (the first letter's too) that is when the sealing moment plays, on the sealed card the feed has already drawn and
+ * kept unseen until now (task 4.28, DESIGN.md §7). It starts in the same turn, so no frame shows the card before it.
+ */
 function Gone() {
-  useEffect(() => () => useUiStore.getState().captureGone(), []);
+  useEffect(
+    () => () => {
+      const { landing, captureGone } = useUiStore.getState();
+      captureGone();
+      if (landing?.sealed) playSealing(sealedCard(landing.id));
+    },
+    [],
+  );
   return null;
 }
 

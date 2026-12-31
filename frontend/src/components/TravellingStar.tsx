@@ -1,18 +1,15 @@
-import starUrl from '../assets/travelling-star.svg?no-inline';
 import { cn } from '../lib/cn';
-import { frontAt, travelledPath } from '../lib/starPath';
+import { frontAt, starPart as part, travelledPath } from '../lib/starPath';
 
 // The travelling star (D-41, DESIGN.md §5, task 4.8). The drawing is the one SVG file in src/assets; each of its parts
 // is placed here with <use>, which copies the part and lets it inherit `color` and `fill` from the <use>, so the
 // token classes below colour it and it follows light and dark mode (design.md §5: token colours only).
 //
-// `?no-inline` keeps the file a real URL: Vite would otherwise turn a file this small into a data: URL, and Chrome
-// refuses <use> on data: URLs. The file is fetched once and cached; the parts are referenced by their ids.
-//
 // Two things change with the dates and so can't be in the file: how much of the trail is lit and where the light
 // front is. Both come from lib/starPath.ts, measured along the file's own curve.
-
-const part = (id: string) => `${starUrl}#${id}`;
+//
+// The Loot Drop opening draws the same parts with its light moving (features/lootdrop/LootDropOpening.tsx, task 4.28),
+// and the sealing moment finds them here by their ids (features/lootdrop/sealing.ts): change a part in all three.
 
 export function TravellingStar({
   fraction,

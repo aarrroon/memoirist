@@ -88,23 +88,24 @@ export async function openCapture(page: Page): Promise<void> {
 }
 
 /**
- * A real JPEG drawn in the browser: 1200 × 900 with a gradient, so it has a size the server stores (D-17) and
- * enough detail for browser-image-compression to do real work. Made fresh each run, so no binary sits in the repo.
+ * A real JPEG drawn in the browser: 1200 × 900 unless told otherwise, with a gradient, so it has a size the server
+ * stores (D-17) and enough detail for browser-image-compression to do real work. Made fresh each run, so no binary
+ * sits in the repo.
  */
-export async function drawJpeg(page: Page): Promise<Buffer> {
-  const dataUrl = await page.evaluate(() => {
+export async function drawJpeg(page: Page, size = { width: 1200, height: 900 }): Promise<Buffer> {
+  const dataUrl = await page.evaluate(({ width, height }) => {
     const canvas = document.createElement('canvas');
-    canvas.width = 1200;
-    canvas.height = 900;
+    canvas.width = width;
+    canvas.height = height;
     const context = canvas.getContext('2d');
     if (!context) throw new Error('No 2D canvas in this browser');
-    const gradient = context.createLinearGradient(0, 0, 1200, 900);
+    const gradient = context.createLinearGradient(0, 0, width, height);
     gradient.addColorStop(0, 'rgb(30, 60, 120)');
     gradient.addColorStop(1, 'rgb(230, 180, 80)');
     context.fillStyle = gradient;
-    context.fillRect(0, 0, 1200, 900);
+    context.fillRect(0, 0, width, height);
     return canvas.toDataURL('image/jpeg', 0.9);
-  });
+  }, size);
   return Buffer.from(dataUrl.slice(dataUrl.indexOf(',') + 1), 'base64');
 }
 

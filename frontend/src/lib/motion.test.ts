@@ -4,19 +4,17 @@ import css from '../index.css?raw';
 import { useUiStore } from '../stores/ui';
 import {
   EASE,
-  leave,
   markArriving,
   MOTION,
-  play,
   prefersReducedMotion,
-  stillFrames,
   useArriving,
   useReducedMotion,
 } from './motion';
+import { leave, play, stillFrames, TRAVEL } from './play';
 
-// The motion module (task 4.19, D-44). Its numbers must be index.css's tokens, and under reduced motion nothing it
-// starts may move (DESIGN.md §7). jsdom has neither matchMedia nor the Web Animations API, so each test hands in the
-// ones it needs.
+// The motion modules, motion.ts and play.ts (task 4.19, D-44; two files since task 4.28). Their
+// numbers must be index.css's tokens, and under reduced motion nothing they start may move (DESIGN.md §7). jsdom has
+// neither matchMedia nor the Web Animations API, so each test hands in the ones it needs.
 
 // ── The phone's setting, as a media query the test controls ─────────────────────────────────────────────────────
 
@@ -242,6 +240,18 @@ describe('play', () => {
       fill: 'forwards',
     });
     expect(calls[0]?.options).toMatchObject({ duration: 150, easing: EASE.in, fill: 'forwards' });
+  });
+
+  test('`travel` is twice base, and stays within a signature moment (task 4.28)', () => {
+    const { element, calls } = animatable();
+    play(element, RISE, { duration: 'travel', easing: 'inOut', delay: 'quick', fill: 'backwards' });
+    expect(calls[0]?.options).toEqual({
+      duration: 2 * MOTION.base,
+      easing: EASE.inOut,
+      delay: MOTION.quick,
+      fill: 'backwards',
+    });
+    expect(TRAVEL).toBeLessThan(MOTION.moment);
   });
 
   test('plays nothing where the browser has no Web Animations API, leaving the element as it is styled', () => {

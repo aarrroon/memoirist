@@ -26,7 +26,7 @@ import {
 } from '../../components/ui/dialog';
 import { cn } from '../../lib/cn';
 import { isFocusable, useDialog } from '../../lib/dialog';
-import { leave } from '../../lib/motion';
+import { leave } from '../../lib/play';
 import { displayTitle } from '../../lib/displayTitle';
 import {
   dayIn,

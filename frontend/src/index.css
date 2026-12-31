@@ -358,6 +358,27 @@
   animation: var(--animate-fade-in) backwards;
 }
 
+/* A Loot Drop that opens while the feed shows it (task 4.28, MO-06, DESIGN.md §7): the entry fades in over `panel`
+   where its sealed card was, while the card fades out over `quick`. Opacity only. */
+@utility entry-opens {
+  animation: fade-in var(--duration-panel) var(--ease-out);
+}
+/* The Opened row that arrives with it, at the top of the feed, with nothing in its place before: it takes 6rem, its own
+   height (min-h-16) and the gap below it (gap-8). What follows is laid out in its new place at once and slides there
+   from its old one, so nothing jumps and no layout shift is counted (design.md §6). Only while the row's place is
+   on screen (OpenedRow.tsx): further down the browser's scroll anchoring keeps what is on screen still, and this transform
+   would switch it off. */
+@keyframes make-room {
+  from {
+    transform: translateY(-6rem);
+  }
+}
+@utility makes-room {
+  & ~ * {
+    animation: make-room var(--duration-base) var(--ease-out);
+  }
+}
+
 /* The star twinkles about its own centre (task 4.8): a <use> in an SVG scales from the drawing's corner unless its
    box is its own shape. The reduced-motion rule below stops it. */
 @utility twinkle {
@@ -425,8 +446,8 @@
 
 /* prefers-reduced-motion stops motion everywhere, whatever a component asks for (DESIGN.md §7: nothing moves).
    CSS animations and transitions end at once, so things appear and go in their final state. Motion started from
-   JavaScript (element.animate) isn't touched by CSS: it goes through src/lib/motion.ts, which asks the same
-   question. */
+   JavaScript isn't touched by CSS, so it asks the same question itself: play() and leave() in src/lib/play.ts, and
+   the Loot Drop opening (features/lootdrop/LootDropOpening.tsx). */
 @media (prefers-reduced-motion: reduce) {
   *,
   ::before,

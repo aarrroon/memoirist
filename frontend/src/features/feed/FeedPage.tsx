@@ -9,16 +9,20 @@ import { LoadError, RetryButton } from '../../components/LoadState';
 import { Page } from '../../components/Page';
 import { Button } from '../../components/ui/button';
 import { cn } from '../../lib/cn';
+import { markArriving } from '../../lib/motion';
 import { todayIn } from '../../lib/time';
 import { useOutline } from '../../lib/useDelayed';
 import { useNow } from '../../lib/useNow';
-import { OpenedRow } from '../lootdrop/OpenedRow';
+import { OPENED_ROW, OpenedRow } from '../lootdrop/OpenedRow';
 import { useUnlockWatch } from '../lootdrop/useUnlockWatch';
 import { holdsLootDrop, useFirstLetterDone } from '../../lib/firstLetter';
 import { FeedEmpty, FeedLoading, FirstLetter } from './FeedStates';
 import { groupFeed, type FeedSection } from './grouping';
 import { OnThisDay } from './OnThisDay';
 import { WeekSection } from './WeekSection';
+
+/** Task 4.28: an Opened row that appears while the feed is on screen rises in. One function for useUnlockWatch's timer. */
+const openedRowArrives = () => markArriving(OPENED_ROW);
 
 // The Journal, at / (task 4.4, DESIGN.md §4 Feed and §6, F-08): the user's weeks, newest first, filed under their
 // Eras (D-22), loaded a page at a time as the reader nears the end. The moon line above names the day, so the
@@ -56,7 +60,7 @@ export function FeedPage() {
     [weeks],
   );
   // A sealed card on screen turns into its entry, and the Opened row appears, when it opens (F-07).
-  useUnlockWatch(sealed, now);
+  useUnlockWatch(sealed, now, openedRowArrives);
   const { fetchNextPage } = feed;
   const loadMore = useCallback(() => void fetchNextPage(), [fetchNextPage]);
 
@@ -129,7 +133,11 @@ export function FeedPage() {
       );
     body = (
       <div className={cn('flex flex-col gap-8', outline.reveal)}>
-        {hasOpened ? <OpenedRow rows={opened.data ?? []} markSeen={markSeen} /> : memories}
+        {hasOpened ? (
+          <OpenedRow rows={opened.data ?? []} alone={!memories} markSeen={markSeen} />
+        ) : (
+          memories
+        )}
         {groups.map((group) => (
           <section
             key={group.key}

@@ -1,7 +1,17 @@
 import { screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { afterEach, beforeAll, beforeEach, describe, expect, test, vi } from 'vitest';
+import {
+  afterEach,
+  beforeAll,
+  beforeEach,
+  describe,
+  expect,
+  onTestFinished,
+  test,
+  vi,
+} from 'vitest';
 import { useUiStore } from '../../stores/ui';
+import { finishExits, playExits } from '../../test/exitAnimations';
 import { fakeBackend } from '../../test/msw/capture';
 import { doc, entry, photo } from '../../test/msw/feed';
 import { server } from '../../test/msw/server';
@@ -46,6 +56,20 @@ afterEach(() => {
     captureShown: false,
   });
 });
+
+/** Writes down each part element.animate is asked to play: a part of the star by its id, else the element's tag. */
+function recordAnimations(): string[] {
+  const played: string[] = [];
+  Object.defineProperty(Element.prototype, 'animate', {
+    configurable: true,
+    value(this: Element) {
+      played.push(this.getAttribute('href')?.split('#')[1] ?? this.tagName);
+      return { finished: Promise.resolve() } as unknown as Animation;
+    },
+  });
+  onTestFinished(() => void Reflect.deleteProperty(Element.prototype, 'animate'));
+  return played;
+}
 
 describe('the more-actions menu', { timeout: 20_000 }, () => {
   test('offers Open, Edit, Seal as Loot Drop and Delete, in that order, with Edit above Delete', async () => {
@@ -100,6 +124,8 @@ describe('the more-actions menu', { timeout: 20_000 }, () => {
   });
 
   test('Seal as Loot Drop asks, seals, and the entry becomes its sealed card with nothing of it showing', async () => {
+    const played = recordAnimations();
+    playExits();
     const user = userEvent.setup();
     renderApp('/');
     await screen.findByText('Figs and coffee, and a secret worth sealing.');
@@ -126,9 +152,16 @@ describe('the more-actions menu', { timeout: 20_000 }, () => {
         body: { unlockDate: '2026-12-23T22:00:00.000Z' },
       }),
     );
-    await waitFor(() =>
-      expect(screen.queryByRole('dialog', { name: 'Seal as Loot Drop' })).not.toBeInTheDocument(),
-    );
+    // Task 4.28 (DESIGN.md §7): while the panel slides away the sealed card is there, unseen; the sealing moment starts
+    // once the panel has gone, on the card and not on the day line above it.
+    await waitFor(() => expect(panel).toHaveAttribute('data-state', 'closed'));
+    const hidden = document.querySelector('[data-entry-id="entry-menu"] a')!.parentElement!;
+    expect(hidden).toHaveClass('opacity-0');
+    expect(played).toEqual([]);
+    finishExits();
+    expect(panel).not.toBeInTheDocument();
+    expect(played).toEqual([hidden.tagName, 'trail', 'path', 'front']);
+    await waitFor(() => expect(hidden).not.toHaveClass('opacity-0'));
     // The feed now shows two sealed cards (the sample's and this one), and nothing this entry held.
     expect(await screen.findAllByRole('article', { name: 'Sealed Loot Drop' })).toHaveLength(2);
     expect(screen.queryByText('Market morning')).not.toBeInTheDocument();

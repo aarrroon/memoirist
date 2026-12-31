@@ -3,7 +3,7 @@ import { useQuery } from '@tanstack/react-query';
 import { ChevronRight, CornerUpLeft, PenLine, Trash2 } from 'lucide-react';
 import { Link, useLocation, useNavigate, useParams } from 'react-router';
 import type { Entry } from '../../api/entries';
-import { useEntry, useMarkSeen, useReplies } from '../../api/lootDrops';
+import { useEntry, useMarkSeen, useOpened, useReplies } from '../../api/lootDrops';
 import { useOnThisDay } from '../../api/onThisDay';
 import { ApiProblem, problemMessage } from '../../api/problem';
 import { templatesQuery } from '../../api/templates';
@@ -22,6 +22,7 @@ import { fromOnThisDay, readEntryLinkState } from '../../lib/entryLinks';
 import { isPicture, storedSeconds } from '../../lib/media';
 import { hasText } from '../../lib/tiptap';
 import {
+  dayIn,
   formatDay,
   formatShortDay,
   formatWeekRange,
@@ -56,6 +57,18 @@ export function EntryPage() {
   // Memoised, so the watch's own memo and timer re-run only when the entry changes, not on every render.
   const watched = useMemo(() => (entry.data?.isLocked ? [entry.data] : []), [entry.data]);
   useUnlockWatch(watched, now);
+  // Task 4.28: the Loot Drop this page has shown sealed. If the server opens it now, its opening plays, whatever the
+  // Opened list says. On the day it opens, the opening's code is fetched ahead.
+  const [sealedHere, setSealedHere] = useState<string | null>(null);
+  const sealed = watched[0];
+  if (sealed && sealed.id !== sealedHere) setSealedHere(sealed.id);
+  const opensToday =
+    sealed?.unlockDate && me.data
+      ? dayIn(sealed.unlockDate, me.data.timezone) <= todayIn(me.data.timezone, now)
+      : false;
+  useEffect(() => {
+    if (opensToday) void loadOpening().catch(() => undefined);
+  }, [opensToday]);
 
   if (entry.isError || me.isError) {
     const error = entry.error ?? me.error;
@@ -66,22 +79,106 @@ export function EntryPage() {
     }
     return <LoadError error={error} heading="h1" />;
   }
-  if (!entry.data || !me.data) {
-    return (
-      <p role="status" className="text-body text-ink-2">
-        Opening…
-      </p>
-    );
-  }
+  if (!entry.data || !me.data) return <Arriving />;
   const zone = me.data.timezone;
   if (entry.data.isLocked) {
     return <LootDropPage entry={entry.data} zone={zone} birthday={me.data.birthday} now={now} />;
   }
-  return <OpenEntry key={entry.data.id} entry={entry.data} zone={zone} now={now} />;
+  if (entry.data.unlockDate === null) {
+    return <OpenEntry key={entry.data.id} entry={entry.data} zone={zone} now={now} />;
+  }
+  return (
+    <OpenedLootDrop
+      key={entry.data.id}
+      entry={entry.data}
+      openedAt={Date.parse(entry.data.unlockDate)}
+      watched={sealedHere === entry.data.id}
+      zone={zone}
+      now={now}
+    />
+  );
 }
 
+/** The line while the entry, or its opening, is on its way. */
+function Arriving() {
+  return (
+    <p role="status" className="text-body text-ink-2">
+      Opening…
+    </p>
+  );
+}
+
+/**
+ * An opened Loot Drop, with or without its opening (task 4.28, MO-06, DESIGN.md §7). It plays the first time the page is
+ * seen: while the Loot Drop is still in the Opened list, or when it opened on this very page a moment ago (`watched`).
+ * Drawing the page marks it seen (OpenEntry), so the answer is taken once, before that, and kept. It is only ever
+ * mounted with the entry the server has opened (D-10).
+ */
+function OpenedLootDrop({
+  entry,
+  openedAt,
+  watched,
+  zone,
+  now,
+}: {
+  entry: Entry;
+  openedAt: number;
+  watched: boolean;
+  zone: string;
+  now: Date;
+}) {
+  const opened = useOpened(openedAt);
+  const [plays, setPlays] = useState<boolean | null>(watched || null);
+  if (plays === null) {
+    // Usually the feed has just read the list. If it can't be read, the page is shown without the moment.
+    if (opened.data?.some((row) => row.id === entry.id)) setPlays(true);
+    else if (!opened.isFetching || opened.failureCount > 0) setPlays(false);
+  }
+  // Its code loads now, unless the sealed page fetched it ahead on the opening day (EntryPage above). By hand, not with React.lazy: Suspense may hold a new screen back for up to 300 ms
+  // after its code is in, and a load that fails must show the page, not an error.
+  const [code, setCode] = useState(opening);
+  useEffect(() => {
+    if (!plays || code) return;
+    let gone = false;
+    loadOpening().then(
+      (loaded) => !gone && setCode(loaded),
+      () => !gone && setPlays(false),
+    );
+    return () => {
+      gone = true;
+    };
+  }, [plays, code]);
+
+  if (plays === null || (plays && !code)) return <Arriving />;
+  return (
+    <OpenEntry
+      entry={entry}
+      zone={zone}
+      now={now}
+      // On its opening day the light has reached You, so a page that was showing it has none of the way left to draw.
+      // Otherwise nobody knows how far it had come when it was last seen: it makes the whole journey.
+      moment={plays && code ? { Opening: code.default, from: watched ? 1 : 0 } : undefined}
+    />
+  );
+}
+
+type OpeningModule = typeof import('./LootDropOpening');
+let opening: OpeningModule | null = null;
+const loadOpening = async () => (opening = await import('./LootDropOpening'));
+
 /** An entry that can be read: an opened Loot Drop with its whole trail lit, or an ordinary entry. */
-function OpenEntry({ entry, zone, now }: { entry: Entry; zone: string; now: Date }) {
+function OpenEntry({
+  entry,
+  zone,
+  now,
+  moment,
+}: {
+  entry: Entry;
+  zone: string;
+  now: Date;
+  /** The opening to play around the page (task 4.28), for a Loot Drop seen for the first time. */
+  moment?: { Opening: OpeningModule['default']; from: number };
+}) {
   const opened = entry.unlockDate !== null;
   const navigate = useNavigate();
   const openCapture = useUiStore((s) => s.openCapture);
@@ -118,7 +215,9 @@ function OpenEntry({ entry, zone, now }: { entry: Entry; zone: string; now: Date
   // "1 year ago" under its date (BM-05): `meta` in --ink-2.
   const agoLine = ago && <p className="text-meta text-ink-2">{ago}</p>;
 
-  return (
+  const answers = entry.replyToEntryId && <AnswersLink entryId={entry.replyToEntryId} />;
+
+  const page = (
     <Page title={title} headingRef={heading}>
       {/* Edit is the page's one quiet action, at the right of the shell's bar: the phone's top bar, or the laptop's
           back-link row (task 4.27, DESIGN.md §4 Shell; it sat beside the heading from task 4.21). Capture opens from
@@ -134,31 +233,18 @@ function OpenEntry({ entry, zone, now }: { entry: Entry; zone: string; now: Date
           Edit
         </Button>
       </ShellAction>
-      <div className="order-first flex flex-col gap-2">
-        {opened && entry.unlockDate && (
-          <>
-            <TravellingStar
-              fraction={1}
-              opened
-              specks
-              label={`A star whose light set out on ${formatDay(entry.entryDate, { year: true })}. It has reached you.`}
-              className="w-full"
-            />
-            <p className="flex justify-between gap-4 text-meta text-ink-2">
-              <span>Written {formatShortDay(entry.entryDate)}</span>
-              <span>{openedLabel(entry.unlockDate, zone, now)}</span>
-            </p>
-            {agoLine}
-          </>
-        )}
-        {!opened && entry.title && (
-          <div className="flex flex-col">
-            <p className="text-small font-strong">{formatDay(entry.entryDate, { year: true })}</p>
-            {agoLine}
-          </div>
-        )}
-        {entry.replyToEntryId && <AnswersLink entryId={entry.replyToEntryId} />}
-      </div>
+      {/* An opened Loot Drop's star stands above all this, outside the page (below, task 4.28). */}
+      {!opened && (
+        <div className="order-first flex flex-col gap-2">
+          {entry.title && (
+            <div className="flex flex-col">
+              <p className="text-small font-strong">{formatDay(entry.entryDate, { year: true })}</p>
+              {agoLine}
+            </div>
+          )}
+          {answers}
+        </div>
+      )}
       {/* An untitled entry's date is its heading (decision 16), so "1 year ago" comes straight after it. */}
       {!opened && !entry.title && agoLine}
       {/* A photo dump's undated photos (D-34, UX-11): the same badge and date picker as on the feed's card. */}
@@ -241,6 +327,37 @@ function OpenEntry({ entry, zone, now }: { entry: Entry; zone: string; now: Date
         onDeleted={() => void navigate('/', { replace: true })}
       />
     </Page>
+  );
+  if (!entry.unlockDate) return page;
+
+  // An opened Loot Drop: the star with its whole trail lit, its two dates, then the page. The opening (task 4.28) draws
+  // the same star with its light arriving, and the page fading up under it, in the same places.
+  const label = `A star whose light set out on ${formatDay(entry.entryDate, { year: true })}. It has reached you.`;
+  const foot = (
+    <>
+      <p className="flex justify-between gap-4 text-meta text-ink-2">
+        <span>Written {formatShortDay(entry.entryDate)}</span>
+        <span>{openedLabel(entry.unlockDate, zone, now)}</span>
+      </p>
+      {agoLine}
+      {answers}
+    </>
+  );
+  if (moment) {
+    return (
+      <moment.Opening from={moment.from} label={label} foot={foot}>
+        {page}
+      </moment.Opening>
+    );
+  }
+  return (
+    <div className="flex flex-col gap-4">
+      <div className="flex flex-col gap-2">
+        <TravellingStar fraction={1} opened specks label={label} className="w-full" />
+        {foot}
+      </div>
+      {page}
+    </div>
   );
 }
 

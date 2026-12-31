@@ -1,4 +1,14 @@
-import { lazy, memo, Suspense, useEffect, useMemo, useRef, useState, type RefObject } from 'react';
+import {
+  lazy,
+  memo,
+  Suspense,
+  useEffect,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+  type RefObject,
+} from 'react';
 import { Link, useNavigate } from 'react-router';
 import type { Entry } from '../../api/feed';
 import { RichText } from '../../components/RichText';
@@ -19,6 +29,11 @@ import { SealedCard } from './SealedCard';
 
 // Seal as Loot Drop from the menu (task 4.21): the panel and its date picker load on the first Seal (design.md §6).
 const SealFromMenu = lazy(() => import('./SealFromMenu'));
+
+// What slides the feed when a Loot Drop opens in it (task 4.28). A sealed card asks for it as it is drawn, so it is in
+// hand before the card can open; if it never came, the entry simply takes its place at once.
+let below: typeof import('./slideBelow') | null = null;
+const loadBelow = async () => (below = await import('./slideBelow'));
 
 // One entry in the feed (tasks 4.4 and 4.5, DESIGN.md §4 Feed, D-41): the day line, the swipe of its photos,
 // then 12 px below the title, the caption (three lines, drawn from its TipTap JSON), its voice notes, its soundtrack
@@ -86,8 +101,9 @@ function land(article: HTMLElement, inPlace: boolean) {
  * Task 4.20 review (D-10, DESIGN.md §7 "Nothing hints at a sealed entry"):
  * - A seal lands only on its sealed card. A feed can still hold the entry whole from before the seal (a save whose
  *   photo failed, a restored draft): that copy is never jumped to or focused, and the landing waits for the card.
- * - A sealed card moves only its star: it fades in at its fixed size, never rises (the sealing moment's first step,
- *   task 4.28).
+ * - A sealed card moves only its star: it fades in at its fixed size, never rises. One capture has just sealed waits
+ *   unseen under the sheet, whether the feed draws it for the first time or held it whole before; when the sheet has
+ *   gone, capture plays the sealing moment on it (features/lootdrop/sealing.ts, task 4.28), over this fade.
  */
 function useArrival(entry: Entry, article: RefObject<HTMLElement | null>): string | undefined {
   const arriving = useArriving(entry.id);
@@ -113,8 +129,8 @@ function useArrival(entry: Entry, article: RefObject<HTMLElement | null>): strin
       }, 0);
     });
   }, [ready, landing, article]);
+  if (waiting || (covered && landing?.sealed && entry.isLocked)) return 'opacity-0';
   if (!arriving) return undefined;
-  if (waiting) return 'opacity-0';
   return entry.isLocked ? 'animate-fade-in' : 'animate-rise-in';
 }
 
@@ -159,7 +175,37 @@ export const FeedEntry = memo(function FeedEntry({
   // Seal as Loot Drop (task 4.21): the panel belongs to the article, not to the menu, because sealing swaps the
   // entry's body (and its menu) for the sealed card while the panel is still on its way out. Mounted on first use.
   const [sealing, setSealing] = useState(false);
+  // Until the panel has gone, a card it sealed stays unseen under it; then the panel plays the sealing moment (4.28).
   const [sealAsked, setSealAsked] = useState(false);
+  // A Loot Drop that opens while the feed shows it (task 4.28, MO-06, DESIGN.md §7): its card stays a moment longer,
+  // over the entry and inert, and fades out as the entry fades in where it was. Only the server's opened entry starts
+  // it (`isLocked` turns false), so nothing hints at an opening before it (D-10). An entry first drawn open never does.
+  const [cardShown, setCardShown] = useState(entry.isLocked);
+  if (entry.isLocked && !cardShown) setCardShown(true);
+  const opening = cardShown && !entry.isLocked;
+  const card = useRef<HTMLDivElement>(null);
+  const opened = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (!entry.isLocked) return;
+    let stop: (() => void) | undefined;
+    let gone = false;
+    loadBelow().then(
+      ({ follow }) => {
+        if (!gone && article.current) stop = follow(article.current);
+      },
+      () => undefined,
+    );
+    return () => {
+      gone = true;
+      stop?.();
+    };
+  }, [entry.isLocked]);
+  // Before the open entry is painted: what follows it slides to its new place in place of dropping there in one frame.
+  useLayoutEffect(() => {
+    if (!opening || !below || !article.current || !card.current || !opened.current) return;
+    const sliding = below.slideBelow(article.current, card.current, opened.current);
+    return () => sliding.forEach((animation) => animation.cancel());
+  }, [opening]);
 
   return (
     <article
@@ -188,19 +234,38 @@ export const FeedEntry = memo(function FeedEntry({
         )}
       </div>
 
-      <div className="flex min-w-0 flex-col gap-3">
-        {entry.isLocked ? (
-          <SealedCard entry={entry} zone={zone} now={now} />
-        ) : (
-          <EntryBody
-            entry={entry}
-            eagerPhotoId={eagerPhotoId}
-            zone={zone}
-            onSeal={() => {
-              setSealAsked(true);
-              setSealing(true);
-            }}
-          />
+      <div className="relative flex min-w-0 flex-col gap-3">
+        {cardShown && (
+          <div
+            // A new element for the leaving card, absolute from its first frame: an element that turns absolute
+            // switches scroll anchoring off, and a reader further down the feed would see it jump (task 4.28 review).
+            key={opening ? 'leaving' : 'sealed'}
+            ref={card}
+            inert={opening}
+            className={cn(
+              opening && 'absolute inset-x-0 top-0 animate-fade-out',
+              sealAsked && 'opacity-0',
+            )}
+          >
+            <SealedCard entry={entry} zone={zone} now={now} />
+          </div>
+        )}
+        {!entry.isLocked && (
+          <div
+            ref={opened}
+            className={cn('flex flex-col gap-3', opening && 'entry-opens')}
+            onAnimationEnd={() => setCardShown(false)}
+          >
+            <EntryBody
+              entry={entry}
+              eagerPhotoId={eagerPhotoId}
+              zone={zone}
+              onSeal={() => {
+                setSealAsked(true);
+                setSealing(true);
+              }}
+            />
+          </div>
         )}
       </div>
       {sealAsked && (
@@ -209,6 +274,7 @@ export const FeedEntry = memo(function FeedEntry({
             entryId={entry.id}
             open={sealing}
             onOpenChange={setSealing}
+            onGone={() => setSealAsked(false)}
             returnFocus={article}
           />
         </Suspense>
