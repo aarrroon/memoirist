@@ -7,6 +7,7 @@ import { useMe } from '../../api/users';
 import { useEditWeek, useSetWeekClosed, useWeek } from '../../api/weeks';
 import { Field, FormDialog } from '../../components/FormDialog';
 import { ListLoading, LoadError, NotHere } from '../../components/LoadState';
+import { ShellAction } from '../../components/shell/ShellAction';
 import { StarMark } from '../../components/TravellingStar';
 import { Unseen } from '../../components/Unseen';
 import { Button } from '../../components/ui/button';
@@ -29,9 +30,9 @@ import { SoundtrackPlayer } from '../music/SoundtrackPlayer';
 import { mediaCounts, summarise, type Thumbnail } from './summary';
 
 // A week's summary, at /weeks/:weekId (task 4.10, D-25, F-15, DESIGN.md §6 `#week`): its name, dates and Eras, a
-// stats row, a few thumbnails, the tags used that week, then one bar per entry in day order. Edit week and Close
-// week (F-12) sit at the foot. Everything comes from GET /weekly-logs/{id}; sealed Loot Drops arrive redacted
-// (D-10) and are drawn as a star, the day and the opening date only, never counted.
+// stats row, a few thumbnails, the tags used that week, then one bar per entry in day order. Close week (F-12) sits at
+// the foot; Edit week is in the shell's bar (task 4.27). Everything comes from GET /weekly-logs/{id}; sealed Loot
+// Drops arrive redacted (D-10) and are drawn as a star, the day and the opening date only, never counted.
 
 const plural = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`;
 
@@ -80,6 +81,13 @@ function WeekView({ week, zone, reveal }: { week: Week; zone: string; reveal: st
   return (
     <section className={cn('flex flex-col gap-8', reveal)}>
       <title>{`${name} · memoirist`}</title>
+      {/* Edit week is the screen's one quiet action, at the right of the shell's bar (task 4.27, DESIGN.md §4 Shell,
+          the round 3 mockup); it sat at the foot beside Close week before. */}
+      <ShellAction>
+        <Button variant="quiet" onClick={() => setRenaming(true)}>
+          Edit week
+        </Button>
+      </ShellAction>
       <header className="flex flex-col gap-2">
         <h1 className="font-display text-heading">{name}</h1>
         {/* With an Era link the line is a 44 px row (task 4.25, REVIEW.md #40, UX-18: the link was 52 x 18 px); its
@@ -156,9 +164,11 @@ function WeekView({ week, zone, reveal }: { week: Week; zone: string; reveal: st
 
       <div className="flex flex-col items-start gap-2">
         <div className="flex flex-wrap gap-2">
-          <Button onClick={() => setRenaming(true)}>Edit week</Button>
+          {/* Alone at the foot since Edit week moved to the bar (task 4.27): its 12 px sides reach into the gutter, so
+              its word sits on the column's edge, as the entry view's Delete entry does. */}
           <Button
             variant="quiet"
+            className="-ml-3"
             disabled={setClosed.isPending}
             aria-busy={setClosed.isPending}
             onClick={() => {

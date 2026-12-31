@@ -12,6 +12,7 @@ import { useWeek } from '../../api/weeks';
 import { LoadError, NotHere } from '../../components/LoadState';
 import { Page } from '../../components/Page';
 import { RichText } from '../../components/RichText';
+import { ShellAction } from '../../components/shell/ShellAction';
 import { Swipe } from '../../components/Swipe';
 import { TravellingStar } from '../../components/TravellingStar';
 import { Button } from '../../components/ui/button';
@@ -41,8 +42,9 @@ import { useUnlockWatch } from './useUnlockWatch';
 // /entries/:entryId (task 4.8, DESIGN.md §6). While the entry is a sealed Loot Drop this is the Loot Drop page; once
 // it has opened it is the opened Loot Drop (DESIGN.md §4), and opening it here marks it seen, which takes it out of
 // the feed's Opened row (D-10). An entry that was never sealed is shown plainly with the same parts. Task 4.21 (F-09,
-// decision 59): *Edit* is the page's one quiet action at the top right, beside the heading; the foot says where the
-// entry lives; and Delete waits at the very end, below a hairline, no longer the only action under the text.
+// decision 59): *Edit* is the page's one quiet action at the top right (in the shell's bar since task 4.27); the foot
+// says where the entry lives; and Delete waits at the very end, below a hairline, no longer the only action under the
+// text.
 // Task 4.16 (D-33): an opened Loot Drop offers *Reply to past you* as the page's one primary button and lists its
 // replies; a reply says which Loot Drop it answers.
 export function EntryPage() {
@@ -117,23 +119,21 @@ function OpenEntry({ entry, zone, now }: { entry: Entry; zone: string; now: Date
   const agoLine = ago && <p className="text-meta text-ink-2">{ago}</p>;
 
   return (
-    <Page
-      title={title}
-      headingRef={heading}
-      action={
-        // Capture opens from state, so the button is handed over as its opener: Cancel brings focus back here
-        // (task 4.20). Its code starts loading as a pointer or the keyboard reaches the button (MO-03).
+    <Page title={title} headingRef={heading}>
+      {/* Edit is the page's one quiet action, at the right of the shell's bar: the phone's top bar, or the laptop's
+          back-link row (task 4.27, DESIGN.md §4 Shell; it sat beside the heading from task 4.21). Capture opens from
+          state, so the button is handed over as its opener: Cancel brings focus back here (task 4.20). Its code
+          starts loading as a pointer or the keyboard reaches the button (MO-03). */}
+      <ShellAction>
         <Button
           variant="quiet"
-          className="-mr-3 shrink-0 self-start"
           onPointerEnter={preloadCapture}
           onFocus={preloadCapture}
           onClick={(event) => openCapture('entry', { edit: entry.id, opener: event.currentTarget })}
         >
           Edit
         </Button>
-      }
-    >
+      </ShellAction>
       <div className="order-first flex flex-col gap-2">
         {opened && entry.unlockDate && (
           <>

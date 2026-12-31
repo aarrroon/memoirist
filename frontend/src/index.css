@@ -345,6 +345,19 @@
   }
 }
 
+/* Moving between screens (task 4.27, MO-10, DESIGN.md §7): the shell puts one of these on the new screen's container
+   (components/shell/screenEntrance.ts). Forward, the screen fades in rising 8 px over `base`; Back, it only fades, over
+   `quick`, because ScrollRestoration has already put the reader back. `backwards` fills only before the start: once
+   it ends nothing stays transformed, because a transform on the container would make it the box that its fixed and
+   sticky children are placed against. Only opacity and transform move, and the reduced-motion rule below ends both
+   at once (the shell also leaves the class off then). */
+@utility screen-rise {
+  animation: var(--animate-rise-in) backwards;
+}
+@utility screen-fade {
+  animation: var(--animate-fade-in) backwards;
+}
+
 /* The star twinkles about its own centre (task 4.8): a <use> in an SVG scales from the drawing's corner unless its
    box is its own shape. The reduced-motion rule below stops it. */
 @utility twinkle {

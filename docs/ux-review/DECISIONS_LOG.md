@@ -2008,3 +2008,68 @@ Decisions 59 to 63 come from your own feedback on 2026-12-04, after using the ap
 - Its line reads "Something went wrong. Try again." rather than the connection sentence.
 
 **To change it:** give `audit.mjs` an `--offline` flag that blocks `/api` through the browser's DevTools protocol.
+
+---
+
+### 124. (task 4.27) A screen draws its one action into the shell's bar through a portal
+**The question:** how does a screen put its one quiet action (Edit, Edit week) into the shell's bar, with the feed's first JavaScript at its 200 kB limit?
+
+**What was chosen:** `ShellAction` portals its children into the element with the id `SHELL_ACTION`. If the bar isn't there at first draw, it looks again on the next frame (added at the close-out, after the review).
+
+**Pros**
+- The budget passes: 199.98 of 200 kB (a context in the shell made it 200.03, a fail).
+- The action keeps the screen's state, handlers and context.
+- Tab order is the back link, the action, then the screen.
+
+**Cons**
+- Less usual in React than a context.
+- In the rare case the bar is missing at first draw, the action appears one frame late.
+
+**To change it:** restore `actionSlot.ts` and the slot state in `AppShell` (in commit `5e7a92d`) once the budget has room.
+
+---
+
+### 125. (task 4.27) The back link's history trail keeps every screen
+**The question:** should the trail be trimmed (it was capped at 200 entries)?
+
+**What was chosen:** keep every entry, one short key and path pair per screen visited.
+
+**Pros**
+- Simpler code, a few bytes smaller in the feed's chunk.
+
+**Cons**
+- No limit in theory (a thousand screens in one tab is well under 100 kB).
+
+**To change it:** restore the `KEEP = 200` cap in `remember()` in `history.ts`.
+
+---
+
+### 126. (task 4.27) The back link's hover underline is on the link itself
+**The question:** where does the back link's hover underline go?
+
+**What was chosen:** on the link, with `decoration-1 underline-offset-4 hover:underline`, as on the other text links. Text decoration never reaches the icon.
+
+**Pros**
+- Matches the feed's text links.
+- No extra span.
+
+**Cons**
+- None found.
+
+**To change it:** wrap the label in a span with `group-hover:underline`.
+
+---
+
+### 127. (task 4.27) Templates and Recently deleted have no back-link row on a laptop
+**The question:** REVIEW.md #28 and decision 31 give inner screens a back link at the top of the column on a laptop. Do Templates and Recently deleted get one?
+
+**What was chosen:** no. The side nav lists both as places of their own. On a phone they keep their back link. This narrows #28 and decision 31.
+
+**Pros**
+- No "← You" leading to a place the reader didn't come from.
+- The side nav already shows where they are.
+
+**Cons**
+- These two screens differ from the other inner screens on a laptop, and from their own phone layout.
+
+**To change it:** `backOnLaptop` in `components/shell/places.ts`, and DESIGN.md §4 Shell.

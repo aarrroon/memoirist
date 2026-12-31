@@ -32,6 +32,7 @@ Five reviewers (a senior UX designer, a first-time user, a daily writer on a pho
 | 4.24 Photos: ready while you type, and a quicker photo dump | done | Sprint 4.24: Prepare photos on pick in a worker, and a quicker dump | Each photo is prepared when picked in our own worker (comlink, a new library; the page takes over if it fails), so Save only uploads, two at a time, with a count and a word under each tile; Photo dump opens the picker in the Write menu's tap, counts photos as they are prepared, offers *Leave out*, and files two entries at a time; the feed now draws only what changed after a save. At 4x CPU: Save 0.7 to 3.2 s (was 11 to 17 s), a six-photo dump 4.8 to 9.4 s (was 43 s), no task after Save over 177 ms; F-19 Playwright spec (budget 199.00 of 200 kB, 707 tests) | [4.24](build-journal/sprint-4/4.24-photos-prepared-on-pick.md) |
 | 4.25 Lists and screens: the small fixes | done | Sprint 4.25: One Can't-reach block, outline fades and list fixes | One *Can't reach memoirist* block with one *Try again* that refetches every failed query (the Timeline's two-press bug); "Not here" for another user's week, Era or entry; outlines fade into content only when drawn; Timeline's Recently deleted row phone-only, last, after the last page (CLS 0.063 to 0); chips end on the gutter; You 32 px sections; Era dates unbroken; week's Era link 44 px; first letter hidden once a Loot Drop exists; rows and week bars named from their own words; lists.spec with axe on six screens at both widths (750 Vitest tests; budget 199.54 of 200 kB; review: pass with notes) | [4.25](build-journal/sprint-4/4.25-lists-small-fixes.md) |
 | 4.26 What the server adds: On this day pictures, Era counts and voice-note lengths | done | Sprint 4.26: Add On this day pictures, Era media counts and note lengths (`c86dfeb`) | Each *On this day* row carries one presigned picture (`thumbnailUrl`, only on that list, D-43's fallback) in its 40 px tile; an Era's band counts photos and voice notes in one JPQL statement with the seal clause inside (a zero kind left out); a voice note stores the length its recorder measured (V4, `durationMs`), so its row says "0:05" before Play; the Era page's week rows got a space axe asked for (budget 198.60 of 200 kB, 668 Vitest tests, 1,675 Gradle tests) | [4.26](build-journal/sprint-4/4.26-backend-counts.md) |
+| 4.27 Moving between screens | done | Sprint 4.27: Screen entrances, a back link that keeps your place | A new screen rises in (200 ms), Back only fades (150 ms), nothing under reduced motion; "← Journal" returns to the same place in the feed (was 1800 to 0); laptop back-link row with Edit or Edit week; sealed page centred at 1440 px (margins 268 / 268); CLS across screen changes 0.0000 (765 Vitest tests; budget 199.98 of 200 kB; review: pass with notes, its 5 minors handled) | [4.27](build-journal/sprint-4/4.27-moving-between-screens.md) |
 | 4.29 Templates written as rich text | done | Sprint 4.29: Write templates as rich text in capture's editor | V5 turns each template's prompts into level-2 headings in SQL and drops `subheadings`; `contentJson` in the API, checked by `EntryContentValidator` (400, 413, 404); the Templates screen writes a template in capture's editor with no trailing empty line; choosing a template in Write inserts it as written above existing text, and empty prompts go on save; starters as documents; the editor's error line is one alert; F-11 Playwright spec with axe (budget 198.19 of 200 kB, 705 Vitest tests, 1668 Gradle tests) | [4.29](build-journal/sprint-4/4.29-rich-text-templates.md) |
 
 ### UX Usage
@@ -142,6 +143,18 @@ Five reviewers (a senior UX designer, a first-time user, a daily writer on a pho
 | 2026-12-24 19:20 | (next check-in) | (next check-in) | **4.25 done** (`ceafa4e` on its branch, pushed). Its merge into the UX branch and the preparation of 4.27's worktree started (run `wf_a59c1d52-15c`) |
 | 2026-12-24 19:28 | 58% | 8% | Check-in: the merge agent is working; about 0.7% a minute, under the cap |
 | 2026-12-24 19:43 | 61% | 9% | Check-in: 4.25 merged into the UX branch (`4d4474d`); the agent is preparing 4.27's worktree |
+| 2026-12-24 19:58 | 67% | 9% | Check-in: 4.27 building (writing at 19:58); about 0.4% a minute, so it runs on (67 + 6 = 73%, under the stop); it will likely be paused at the next check-in |
+| 2026-12-24 20:14 | 70% | 10% | Check-in: the window reached 70%, so 4.27 was **paused for the cap** and its servers stopped; its work stays in its worktree. It resumes after the reset (about 22:30) |
+| 2026-12-24 22:44 | 0% | 10% | Check-in: the window reset; 4.27 resumed from its worktree (25 changed files) |
+| 2026-12-31 04:46 | 2% | 13% | 4.27 had stopped with a session restart (last write 2026-12-24 23:18), and Docker was down. Docker and the dev services restarted; 4.27 resumed from its worktree (26 changed files). The weekly window resets at 05:59 |
+| 2026-12-31 04:43 | 13% | 15% | Check-in: 4.27 building |
+| 2026-12-31 04:58 | 15% | 15% | Check-in: 4.27 building |
+| 2026-12-31 05:13 | 17% | 16% | Check-in: 4.27 building; it was done soon after (`8009cea` on its branch) and its merge started |
+| 2026-12-31 05:28 | 23% | 16% | Check-in: the 4.27 merge agent is working; the 5-hour window resets at 05:30 |
+| 2026-12-31 05:43 | 2% | 16% | Check-in: the window reset; the merge agent is on the browser tests |
+| 2026-12-31 13:06 | 0% | 0% | A session restart had stopped the merge at 05:51, before its Playwright run finished; Docker was down again. Both windows had reset. The main session finished the merge from the tree as it was |
+| 2026-12-31 13:13 | 3% | 0% | Check-in: the merge's full Playwright run is going (7 of 98 passed); no build is running |
+| 2026-12-31 13:28 | 3% | 0% | Check-in: Playwright is at test 82 of 98 with no failures; no build is running |
 
 ### UX Assumptions
 | # | Task | From | Assumption |
@@ -196,6 +209,8 @@ Five reviewers (a senior UX designer, a first-time user, a daily writer on a pho
 | 48 | 4.25 | F-19's host check names `localhost:5173` | The full Playwright run on :5193 failed F-19's last line twice; a copy allowing :5193 passed 2 of 2. Environment only |
 | 49 | 4.25 | Gate 3 (sealed, deleted and other users' entries) | No server query changed; the client lists touched (Timeline, week bars, the feed's letter check) have tests holding a sealed entry |
 | 50 | 4.25 | The first attempt's lost notes | Its choices in `f68a5c8` (NotHere for 404s, You's block in About you's place, the letter check from loaded pages) were inspected and kept |
+| 51 | 4.27 | DESIGN.md §4 was silent on Templates and Recently deleted on a laptop, though REVIEW.md #28 names both | No back-link row: the side nav lists them as places of their own. Written into DESIGN.md §4 Shell; decision 127 |
+| 52 | 4.27 | The docs don't say how a screen's action reaches the shell's bar | A portal into `#shell-action`, found by id; decision 124 |
 
 ### UX Needs attention
 - Put back your settings after the run if you changed them: `git restore .claude/settings.json` (and `settings.local.json`).
@@ -250,6 +265,11 @@ Five reviewers (a senior UX designer, a first-time user, a daily writer on a pho
 - **4.25, F-19 on another port:** `e2e/f19-photo-dump.spec.ts` hardcodes `localhost:5173` in its host check; it could read the port from `baseURL`.
 - **4.25, build-journal index:** the Sprint 4 row now links 4.25 on this branch; 4.24, 4.26 and 4.29 still need adding at the wrap-up.
 - **4.25, practice blocks:** `frontend/src/api/retry.ts:15` (TanStack Query filters: one `refetchQueries` for every failed active query) and `frontend/src/lib/useDelayed.ts:34` (a timer in an effect, and "storing information from previous renders").
+- **4.27, the feed's budget:** 199.98 of 200 kB (0.02 kB left). Anything 4.28 adds to the feed must load lazily, or the budget check fails.
+- **4.27, F-19 on another port:** its host check still names `localhost:5173` (also listed under 4.25), so it failed on the branch's own port. It passes on the standard ports, in the full run after the merge.
+- **4.27, REVIEW.md #28:** the week, entry, Loot Drop and Era screens got the laptop back-link row; Templates and Recently deleted did not, by choice (decision 127).
+- **4.27, layout shift across screens:** 0.0000 is the CLS figure, which leaves out shifts within 500 ms of a tap or click. It doesn't prove that nothing moved in those windows.
+- **4.27, practice blocks:** `frontend/src/components/shell/screenEntrance.ts:19` (a motion hook that honours reduced motion) and `frontend/src/components/shell/history.ts:24` (modelling the browser's history stack).
 
 ## Sprint 4: the React UI
 
