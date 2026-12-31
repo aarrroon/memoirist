@@ -1,0 +1,81 @@
+# The showcase page on GitHub Pages (Sprint 4, part 2: UX). It publishes showcase/, a static page of the app's screens,
+# before-and-after pairs and recordings, with sample content only.
+#
+# It runs ONLY when someone starts it by hand (Actions, Showcase page, Run workflow): no push ever publishes anything.
+# Before the first run, three things in the repository must be true (docs/build-journal/sprint-4/UX.md has the steps):
+# - this file is on the default branch, or GitHub doesn't offer the button;
+# - Settings, Pages, Source is "GitHub Actions", which replaces whatever the site serves now;
+# - the run is started from a branch the github-pages environment allows (main).
+#
+# Every `uses:` is pinned to a full commit SHA, with the release it stands for in the comment after it (see ci.yml).
+name: Showcase page
+
+on:
+  workflow_dispatch:
+
+# Read the code, publish to Pages, and prove to Pages which workflow is publishing (the OIDC token). Nothing else.
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+# One deployment at a time. A running one is never cancelled halfway, so the site is never left half published.
+concurrency:
+  group: pages
+  cancel-in-progress: false
+
+jobs:
+  build:
+    name: Build the site
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+
+    steps:
+      - name: Check out the code
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      # The screenshots live once, in the build journal. screens.txt names the ones the page uses, one path a line under
+      # docs/build-journal/sprint-4/screens/, and each lands flat in _site/screens/. A name that isn't there, or two
+      # files with the same name, stops the build.
+      - name: Put the page and its screenshots together
+        run: |
+          set -euo pipefail
+          mkdir _site
+          cp -R showcase/. _site/
+          rm _site/screens.txt
+          mkdir _site/screens
+          while IFS= read -r screen; do
+            screen="${screen%$'\r'}"
+            [ -n "$screen" ] || continue
+            target="_site/screens/$(basename "$screen")"
+            if [ -e "$target" ]; then
+              echo "::error::Two screenshots are called $(basename "$screen")"
+              exit 1
+            fi
+            cp "docs/build-journal/sprint-4/screens/$screen" "$target"
+          done < showcase/screens.txt
+          echo "$(ls _site/screens | wc -l) screenshots, $(ls _site/media | wc -l) recordings"
+
+      - name: Set up Pages
+        uses: actions/configure-pages@45bfe0192ca1faeb007ade9deae92b16b8254a0d # v6.0.0
+
+      - name: Upload the site
+        uses: actions/upload-pages-artifact@184611a949513b20f61dfa428290541c8711cfdf # v5.0.1
+        with:
+          path: _site
+
+  deploy:
+    name: Deploy to GitHub Pages
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+
+    steps:
+      - name: Deploy
+        id: deployment
+        uses: actions/deploy-pages@368f82528645a54fb793d4d04e342629a3f51346 # v5.0.1

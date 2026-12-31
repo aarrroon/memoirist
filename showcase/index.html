@@ -1,0 +1,734 @@
+<!doctype html>
+<!-- The showcase page (Sprint 4, part 2). One static file with no external requests: the fonts and the recordings sit
+     beside it, and .github/workflows/pages.yml copies the screenshots named in screens.txt into screens/ when it
+     builds the site, so the repo holds each one once. Sample content only: everything here is public once deployed. -->
+<html lang="en-AU">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <!-- Nothing may load from another host, whatever is added below. -->
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src 'self' data:; media-src 'self'; font-src 'self'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; base-uri 'none'; form-action 'none'">
+  <meta name="color-scheme" content="light dark">
+  <title>memoirist: the app in screens and motion</title>
+  <meta name="description" content="The memoirist journal in screenshots and short recordings, before and after its December 2026 UX pass.">
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath fill='%238f6614' d='M12 1.5c.55 5.5 5 9.95 10.5 10.5-5.5.55-9.95 5-10.5 10.5C11.45 16.5 7 12.05 1.5 12 7 11.45 11.45 7 12 1.5z'/%3E%3C/svg%3E">
+  <link rel="preload" href="fonts/instrument-sans-latin.woff2" as="font" type="font/woff2" crossorigin>
+  <style>
+    @font-face {
+      font-family: 'Instrument Sans';
+      font-weight: 400 600;
+      font-display: swap;
+      src: url('fonts/instrument-sans-latin.woff2') format('woff2');
+    }
+    @font-face {
+      font-family: 'Newsreader';
+      font-weight: 500;
+      font-display: swap;
+      src: url('fonts/newsreader-latin-500.woff2') format('woff2');
+    }
+
+    /* The app's own tokens (frontend/src/index.css, D-41): each mode designed on its own, never inverted. Spacing is the
+       app's scale (4, 8, 12, 16, 24, 32, 48, 64 px) and so are the type sizes. */
+    :root {
+      color-scheme: light dark;
+      --page: #ffffff;
+      --surface: #f4f4f3;
+      --ink: #111111;
+      --ink-2: #5b5b5b;
+      --line: #e2e2e0;
+      --control: #8a8a88;
+      --accent: #8f6614;
+      --scrim: rgb(17 17 17 / 0.48);
+      --float: 0 16px 48px rgb(0 0 0 / 0.18);
+      --font-text: 'Instrument Sans', ui-sans-serif, system-ui, sans-serif;
+      --font-display: 'Newsreader', ui-serif, Georgia, serif;
+      --radius-sm: 0.5rem;
+      --radius-lg: 1rem;
+      --gutter: 1rem;
+    }
+    @media (prefers-color-scheme: dark) {
+      :root {
+        --page: #161616;
+        --surface: #1f1f1f;
+        --ink: #ededed;
+        --ink-2: #a3a3a3;
+        --line: #2e2e2e;
+        --control: #6b6b6b;
+        --accent: #e3c06a;
+        --scrim: rgb(0 0 0 / 0.6);
+        --float: 0 16px 48px rgb(0 0 0 / 0.5);
+      }
+    }
+
+    *, ::before, ::after { box-sizing: border-box; }
+    html { -webkit-text-size-adjust: 100%; scroll-padding-top: 1rem; }
+    body {
+      margin: 0;
+      background: var(--page);
+      color: var(--ink);
+      font: 400 1rem/1.5 var(--font-text);
+      -webkit-font-smoothing: antialiased;
+    }
+    h1, h2, h3, p, figure { margin: 0; }
+    h1, h2, h3, .name { font-family: var(--font-display); font-weight: 500; line-height: 1.2; text-wrap: balance; }
+    h1 { font-size: 2.5rem; letter-spacing: -0.02em; }
+    h2 { font-size: 1.75rem; letter-spacing: -0.01em; }
+    h3, .name { font-size: 1.25rem; }
+    strong { font-weight: 600; }
+    a { color: var(--accent); font-weight: 600; text-underline-offset: 0.25rem; }
+    a, button { -webkit-tap-highlight-color: transparent; }
+    :focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+
+    header, main, footer { max-width: 72rem; margin-inline: auto; padding-inline: var(--gutter); }
+    header { padding-block: 2rem 3rem; }
+    .intro { display: grid; gap: 1rem; max-width: 40rem; }
+    .lead { color: var(--ink-2); max-width: 40rem; text-wrap: pretty; }
+    nav { display: flex; flex-wrap: wrap; column-gap: 1.5rem; }
+    nav a { display: inline-flex; align-items: center; min-height: 2.75rem; }
+
+    section { padding-block: 3rem; border-top: 1px solid var(--line); }
+    section > .lead { margin-top: 0.5rem; }
+    .grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 1.5rem 1rem; margin-top: 1.5rem; }
+    figure { display: flex; flex-direction: column; gap: 0.75rem; min-width: 0; }
+    figcaption { font-size: 0.875rem; color: var(--ink-2); }
+    figcaption strong { display: block; color: var(--ink); }
+
+    .shot {
+      display: block;
+      width: 100%;
+      padding: 0;
+      border: 1px solid var(--line);
+      border-radius: var(--radius-sm);
+      overflow: hidden;
+      background: var(--surface);
+      cursor: zoom-in;
+    }
+    .shot:hover { border-color: var(--control); }
+    .shot img, video { display: block; width: 100%; height: auto; }
+    video { aspect-ratio: 374 / 812; border: 1px solid var(--line); border-radius: var(--radius-sm); background: var(--surface); }
+
+    .pairs { display: grid; gap: 3rem; margin-top: 2rem; }
+    .laptops { margin-top: 3rem; }
+    .pair p { margin-top: 0.25rem; color: var(--ink-2); max-width: 40rem; text-wrap: pretty; }
+    .two { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 1rem; margin-top: 1rem; }
+    .two figure { gap: 0.5rem; }
+    .wide .two { grid-template-columns: minmax(0, 1fr); }
+
+    .group { margin-top: 3rem; }
+    .group > p { margin-top: 0.25rem; color: var(--ink-2); max-width: 40rem; text-wrap: pretty; }
+    .star { display: block; width: 100%; max-width: 30rem; height: auto; margin-bottom: 1rem; color: var(--accent); }
+    .dust { color: var(--control); fill: currentColor; }
+
+    footer { padding-block: 2rem 4rem; border-top: 1px solid var(--line); font-size: 0.875rem; color: var(--ink-2); }
+    footer p { max-width: 40rem; }
+
+    #viewer {
+      max-width: calc(100vw - 2rem);
+      max-height: calc(100dvh - 2rem);
+      padding: 0.5rem;
+      border: 0;
+      border-radius: var(--radius-lg);
+      background: var(--page);
+      color: var(--ink);
+      box-shadow: var(--float);
+    }
+    #viewer[open] { display: grid; justify-items: end; gap: 0.5rem; }
+    #viewer::backdrop { background: var(--scrim); }
+    #viewer img { display: block; width: auto; height: auto; max-width: 100%; max-height: calc(100dvh - 6.5rem); border-radius: var(--radius-sm); }
+    .close {
+      min-height: 2.75rem;
+      padding: 0 1rem;
+      border: 0;
+      border-radius: 9999px;
+      background: none;
+      color: inherit;
+      font: 600 1rem/1.5 var(--font-text);
+      cursor: pointer;
+    }
+    .close:hover { background: var(--surface); }
+
+    @media (min-width: 48rem) {
+      :root { --gutter: 1.5rem; }
+      header { padding-block: 4rem; }
+      .grid { grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 2rem 1.5rem; }
+      .pairs { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 3rem; }
+      .pair { display: grid; grid-template-rows: subgrid; grid-row: span 3; row-gap: 0; }
+      .laptops { grid-template-columns: minmax(0, 1fr); }
+      .wide .two { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    }
+    @media (min-width: 64rem) {
+      :root { --gutter: 2rem; }
+      .pairs:not(.laptops) { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+    }
+  </style>
+</head>
+<body>
+  <header>
+    <div class="intro">
+      <p class="name">memoirist</p>
+      <h1>Your life, written down as it happens.</h1>
+      <p class="lead">A private journal that feels as easy as posting on Instagram, but it&rsquo;s only for you. This page shows the app after its UX pass in December 2026. Everything in it is sample content.</p>
+      <nav aria-label="On this page">
+        <a href="#screens">The screens</a>
+        <a href="#before-and-after">Before and after</a>
+        <a href="#in-motion">In motion</a>
+      </nav>
+    </div>
+  </header>
+
+  <main>
+    <section id="screens" aria-labelledby="screens-title">
+      <h2 id="screens-title">The screens</h2>
+      <p class="lead">Tap one to see it larger. In dark mode, the page shows the app&rsquo;s dark mode.</p>
+      <div class="grid">
+        <figure>
+          <button class="shot" type="button">
+            <picture>
+              <source media="(prefers-color-scheme: dark)" srcset="screens/4.28-journal-after-dark.png">
+              <img src="screens/4.28-journal-after-light.png" width="750" height="1624" alt="The Journal: a Loot Drop that has opened, then the week of 23 to 29 November under the Era New job" decoding="async" fetchpriority="high">
+            </picture>
+          </button>
+          <figcaption><strong>Journal</strong> Your entries as a feed only you see, each week filed under its Era.</figcaption>
+        </figure>
+        <figure>
+          <button class="shot" type="button">
+            <picture>
+              <source media="(prefers-color-scheme: dark)" srcset="screens/4.26-on-this-day-after-dark.png">
+              <img src="screens/4.26-on-this-day-after-light.png" width="750" height="1624" alt="On this day, open at the top of the Journal, with one memory from a year ago and one from four years ago" decoding="async" fetchpriority="high">
+            </picture>
+          </button>
+          <figcaption><strong>On this day</strong> What you wrote on this date in earlier years, opened in place.</figcaption>
+        </figure>
+        <figure>
+          <button class="shot" type="button">
+            <picture>
+              <source media="(prefers-color-scheme: dark)" srcset="screens/4.29-write-template-after-dark.png">
+              <img src="screens/4.29-write-template-after-light.png" width="750" height="1624" alt="A new entry started from the Trip day template, with its four prompts as headings" decoding="async" loading="lazy">
+            </picture>
+          </button>
+          <figcaption><strong>New entry</strong> Text, photos, voice notes, tags and a song, here started from a template.</figcaption>
+        </figure>
+        <figure>
+          <button class="shot" type="button">
+            <picture>
+              <source media="(prefers-color-scheme: dark)" srcset="screens/4.24-photo-dump-menu-after-dark.png">
+              <img src="screens/4.24-photo-dump-menu-after-light.png" width="750" height="1624" alt="Photo dump: three photos sorted into two days, with the option to leave one out" decoding="async" loading="lazy">
+            </picture>
+          </button>
+          <figcaption><strong>Photo dump</strong> A pile of photos becomes one entry for each day they were taken.</figcaption>
+        </figure>
+        <figure>
+          <button class="shot" type="button">
+            <picture>
+              <source media="(prefers-color-scheme: dark)" srcset="screens/4.29-template-open-after-dark.png">
+              <img src="screens/4.29-template-open-after-light.png" width="750" height="1624" alt="The Trip day template open for editing, with bold, italic, heading and list buttons" decoding="async" loading="lazy">
+            </picture>
+          </button>
+          <figcaption><strong>Templates</strong> Your own prompts, written in the same editor as an entry.</figcaption>
+        </figure>
+        <figure>
+          <button class="shot" type="button">
+            <picture>
+              <source media="(prefers-color-scheme: dark)" srcset="screens/4.25-timeline-after-dark.png">
+              <img src="screens/4.25-timeline-after-light.png" width="750" height="1624" alt="The Timeline for November 2026, with tag filters and one sealed Loot Drop" decoding="async" loading="lazy">
+            </picture>
+          </button>
+          <figcaption><strong>Timeline</strong> Every entry, newest first. A sealed one shows only its star and dates.</figcaption>
+        </figure>
+        <figure>
+          <button class="shot" type="button">
+            <picture>
+              <source media="(prefers-color-scheme: dark)" srcset="screens/4.19-seal-panel-after-dark.png">
+              <img src="screens/4.19-seal-panel-after-light.png" width="750" height="1624" alt="The seal panel, offering in a month, in a year or a date you pick" decoding="async" loading="lazy">
+            </picture>
+          </button>
+          <figcaption><strong>Seal as Loot Drop</strong> Pick the day it opens. Until then nobody can read it, you included.</figcaption>
+        </figure>
+        <figure>
+          <button class="shot" type="button">
+            <picture>
+              <source media="(prefers-color-scheme: dark)" srcset="screens/4.28-sealed-loot-drop-after-dark.png">
+              <img src="screens/4.28-sealed-loot-drop-after-light.png" width="750" height="1624" alt="A sealed Loot Drop: a star, a trail lit two thirds of the way, and 23 days to go" decoding="async" loading="lazy">
+            </picture>
+          </button>
+          <figcaption><strong>A sealed Loot Drop</strong> Its light travels along the trail and arrives on the opening day.</figcaption>
+        </figure>
+      </div>
+    </section>
+
+    <section id="before-and-after" aria-labelledby="pairs-title">
+      <h2 id="pairs-title">Before and after</h2>
+      <p class="lead">Five AI reviewers used the app and listed 48 findings. These are the screens that changed most.</p>
+      <div class="pairs">
+        <article class="pair">
+          <h3>Journal</h3>
+          <p>On this day now leads with a photo. An entry opens from its title or its photo, not only from a menu.</p>
+          <div class="two">
+            <figure>
+              <figcaption>Before</figcaption>
+              <button class="shot" type="button">
+            <picture>
+              <source media="(prefers-color-scheme: dark)" srcset="screens/feed-375-dark.png">
+              <img src="screens/feed-375-light.png" width="750" height="1624" alt="The Journal, before the UX pass" decoding="async" loading="lazy">
+            </picture>
+          </button>
+            </figure>
+            <figure>
+              <figcaption>After</figcaption>
+              <button class="shot" type="button">
+            <picture>
+              <source media="(prefers-color-scheme: dark)" srcset="screens/4.26-feed-after-dark.png">
+              <img src="screens/4.26-feed-after-light.png" width="750" height="1624" alt="The Journal, after the UX pass" decoding="async" loading="lazy">
+            </picture>
+          </button>
+            </figure>
+          </div>
+        </article>
+        <article class="pair">
+          <h3>New entry</h3>
+          <p>It opens with the cursor in the text, and closes as soon as the entry has saved.</p>
+          <div class="two">
+            <figure>
+              <figcaption>Before</figcaption>
+              <button class="shot" type="button">
+            <picture>
+              <source media="(prefers-color-scheme: dark)" srcset="screens/4.15-capture-dark.png">
+              <img src="screens/4.15-capture-light.png" width="375" height="812" alt="The new entry sheet, before the UX pass" decoding="async" loading="lazy">
+            </picture>
+          </button>
+            </figure>
+            <figure>
+              <figcaption>After</figcaption>
+              <button class="shot" type="button">
+            <picture>
+              <source media="(prefers-color-scheme: dark)" srcset="screens/4.20-write-after-dark.png">
+              <img src="screens/4.20-write-after-light.png" width="750" height="1624" alt="The new entry sheet, after the UX pass" decoding="async" loading="lazy">
+            </picture>
+          </button>
+            </figure>
+          </div>
+        </article>
+        <article class="pair">
+          <h3>Entry</h3>
+          <p>Edit is new. The date is said once, the week and Eras are links, and Delete sits last, in red.</p>
+          <div class="two">
+            <figure>
+              <figcaption>Before</figcaption>
+              <button class="shot" type="button">
+            <picture>
+              <source media="(prefers-color-scheme: dark)" srcset="screens/entry-375-dark.png">
+              <img src="screens/entry-375-light.png" width="750" height="1624" alt="An entry with two photos, before the UX pass" decoding="async" loading="lazy">
+            </picture>
+          </button>
+            </figure>
+            <figure>
+              <figcaption>After</figcaption>
+              <button class="shot" type="button">
+            <picture>
+              <source media="(prefers-color-scheme: dark)" srcset="screens/4.27-entry-after-dark.png">
+              <img src="screens/4.27-entry-after-light.png" width="750" height="1624" alt="An entry with two photos, after the UX pass" decoding="async" loading="lazy">
+            </picture>
+          </button>
+            </figure>
+          </div>
+        </article>
+        <article class="pair">
+          <h3>Photo dump</h3>
+          <p>The photo picker opens straight away. On a slowed-down phone, filing six photos went from 43 seconds to under 10.</p>
+          <div class="two">
+            <figure>
+              <figcaption>Before</figcaption>
+              <button class="shot" type="button">
+            <picture>
+              <source media="(prefers-color-scheme: dark)" srcset="screens/photo-dump-375-dark.png">
+              <img src="screens/photo-dump-375-light.png" width="750" height="1624" alt="Photo dump, before the UX pass" decoding="async" loading="lazy">
+            </picture>
+          </button>
+            </figure>
+            <figure>
+              <figcaption>After</figcaption>
+              <button class="shot" type="button">
+            <picture>
+              <source media="(prefers-color-scheme: dark)" srcset="screens/4.24-photo-dump-after-dark.png">
+              <img src="screens/4.24-photo-dump-after-light.png" width="750" height="1624" alt="Photo dump, after the UX pass" decoding="async" loading="lazy">
+            </picture>
+          </button>
+            </figure>
+          </div>
+        </article>
+        <article class="pair">
+          <h3>The first letter</h3>
+          <p>The letter to future you used to vanish after your first entry. It now waits until you write it or skip it.</p>
+          <div class="two">
+            <figure>
+              <figcaption>Before</figcaption>
+              <button class="shot" type="button">
+            <picture>
+              <source media="(prefers-color-scheme: dark)" srcset="screens/first-run-375-dark.png">
+              <img src="screens/first-run-375-light.png" width="750" height="1624" alt="The first letter card, before the UX pass" decoding="async" loading="lazy">
+            </picture>
+          </button>
+            </figure>
+            <figure>
+              <figcaption>After</figcaption>
+              <button class="shot" type="button">
+            <picture>
+              <source media="(prefers-color-scheme: dark)" srcset="screens/4.22-letter-after-dark.png">
+              <img src="screens/4.22-letter-after-light.png" width="750" height="1624" alt="The first letter card, after the UX pass" decoding="async" loading="lazy">
+            </picture>
+          </button>
+            </figure>
+          </div>
+        </article>
+        <article class="pair">
+          <h3>An opened Loot Drop</h3>
+          <p>It says which week and Era it came from, and it can be edited. Its opening is now a moment of its own.</p>
+          <div class="two">
+            <figure>
+              <figcaption>Before</figcaption>
+              <button class="shot" type="button">
+            <picture>
+              <source media="(prefers-color-scheme: dark)" srcset="screens/lootdrop-opened-375-dark.png">
+              <img src="screens/lootdrop-opened-375-light.png" width="750" height="1624" alt="An opened Loot Drop, before the UX pass" decoding="async" loading="lazy">
+            </picture>
+          </button>
+            </figure>
+            <figure>
+              <figcaption>After</figcaption>
+              <button class="shot" type="button">
+            <picture>
+              <source media="(prefers-color-scheme: dark)" srcset="screens/4.28-opened-loot-drop-after-dark.png">
+              <img src="screens/4.28-opened-loot-drop-after-light.png" width="750" height="1624" alt="An opened Loot Drop, after the UX pass" decoding="async" loading="lazy">
+            </picture>
+          </button>
+            </figure>
+          </div>
+        </article>
+        <article class="pair">
+          <h3>Week</h3>
+          <p>Edit week moved to the top right, the same place as on every other screen.</p>
+          <div class="two">
+            <figure>
+              <figcaption>Before</figcaption>
+              <button class="shot" type="button">
+            <picture>
+              <source media="(prefers-color-scheme: dark)" srcset="screens/week-375-dark.png">
+              <img src="screens/week-375-light.png" width="750" height="1624" alt="A week summary, before the UX pass" decoding="async" loading="lazy">
+            </picture>
+          </button>
+            </figure>
+            <figure>
+              <figcaption>After</figcaption>
+              <button class="shot" type="button">
+            <picture>
+              <source media="(prefers-color-scheme: dark)" srcset="screens/4.27-week-after-dark.png">
+              <img src="screens/4.27-week-after-light.png" width="750" height="1624" alt="A week summary, after the UX pass" decoding="async" loading="lazy">
+            </picture>
+          </button>
+            </figure>
+          </div>
+        </article>
+        <article class="pair">
+          <h3>Era</h3>
+          <p>The title band counts photos and voice notes too, never the sealed ones.</p>
+          <div class="two">
+            <figure>
+              <figcaption>Before</figcaption>
+              <button class="shot" type="button">
+            <picture>
+              <source media="(prefers-color-scheme: dark)" srcset="screens/era-375-dark.png">
+              <img src="screens/era-375-light.png" width="750" height="1624" alt="The Tasmania Era, before the UX pass" decoding="async" loading="lazy">
+            </picture>
+          </button>
+            </figure>
+            <figure>
+              <figcaption>After</figcaption>
+              <button class="shot" type="button">
+            <picture>
+              <source media="(prefers-color-scheme: dark)" srcset="screens/4.27-era-after-dark.png">
+              <img src="screens/4.27-era-after-light.png" width="750" height="1624" alt="The Tasmania Era, after the UX pass" decoding="async" loading="lazy">
+            </picture>
+          </button>
+            </figure>
+          </div>
+        </article>
+        <article class="pair">
+          <h3>Eras</h3>
+          <p>An Era’s dates and its length each stay on one line.</p>
+          <div class="two">
+            <figure>
+              <figcaption>Before</figcaption>
+              <button class="shot" type="button">
+            <picture>
+              <source media="(prefers-color-scheme: dark)" srcset="screens/eras-375-dark.png">
+              <img src="screens/eras-375-light.png" width="750" height="1624" alt="The list of Eras, before the UX pass" decoding="async" loading="lazy">
+            </picture>
+          </button>
+            </figure>
+            <figure>
+              <figcaption>After</figcaption>
+              <button class="shot" type="button">
+            <picture>
+              <source media="(prefers-color-scheme: dark)" srcset="screens/4.25-eras-after-dark.png">
+              <img src="screens/4.25-eras-after-light.png" width="750" height="1624" alt="The list of Eras, after the UX pass" decoding="async" loading="lazy">
+            </picture>
+          </button>
+            </figure>
+          </div>
+        </article>
+        <article class="pair">
+          <h3>Recently deleted</h3>
+          <p>Erase now is red, and a row fades out when it goes.</p>
+          <div class="two">
+            <figure>
+              <figcaption>Before</figcaption>
+              <button class="shot" type="button">
+            <picture>
+              <source media="(prefers-color-scheme: dark)" srcset="screens/recently-deleted-375-dark.png">
+              <img src="screens/recently-deleted-375-light.png" width="750" height="1624" alt="Recently deleted, before the UX pass" decoding="async" loading="lazy">
+            </picture>
+          </button>
+            </figure>
+            <figure>
+              <figcaption>After</figcaption>
+              <button class="shot" type="button">
+            <picture>
+              <source media="(prefers-color-scheme: dark)" srcset="screens/4.23-recently-deleted-after-dark.png">
+              <img src="screens/4.23-recently-deleted-after-light.png" width="750" height="1624" alt="Recently deleted, after the UX pass" decoding="async" loading="lazy">
+            </picture>
+          </button>
+            </figure>
+          </div>
+        </article>
+        <article class="pair">
+          <h3>You</h3>
+          <p>More room between the sections than inside them.</p>
+          <div class="two">
+            <figure>
+              <figcaption>Before</figcaption>
+              <button class="shot" type="button">
+            <picture>
+              <source media="(prefers-color-scheme: dark)" srcset="screens/you-375-dark.png">
+              <img src="screens/you-375-light.png" width="750" height="1624" alt="The You screen, before the UX pass" decoding="async" loading="lazy">
+            </picture>
+          </button>
+            </figure>
+            <figure>
+              <figcaption>After</figcaption>
+              <button class="shot" type="button">
+            <picture>
+              <source media="(prefers-color-scheme: dark)" srcset="screens/4.25-you-after-dark.png">
+              <img src="screens/4.25-you-after-light.png" width="750" height="1624" alt="The You screen, after the UX pass" decoding="async" loading="lazy">
+            </picture>
+          </button>
+            </figure>
+          </div>
+        </article>
+      </div>
+      <div class="pairs laptops">
+        <article class="pair wide">
+          <h3>Entry on a laptop</h3>
+          <p>A way back to the Journal, and Edit on the same line.</p>
+          <div class="two">
+            <figure>
+              <figcaption>Before</figcaption>
+              <button class="shot" type="button">
+            <picture>
+              <source media="(prefers-color-scheme: dark)" srcset="screens/entry-1440-dark.png">
+              <img src="screens/entry-1440-light.png" width="1440" height="900" alt="An entry on a laptop, before the UX pass" decoding="async" loading="lazy">
+            </picture>
+          </button>
+            </figure>
+            <figure>
+              <figcaption>After</figcaption>
+              <button class="shot" type="button">
+            <picture>
+              <source media="(prefers-color-scheme: dark)" srcset="screens/4.27-entry-1440-after-dark.png">
+              <img src="screens/4.27-entry-1440-after-light.png" width="1440" height="900" alt="An entry on a laptop, after the UX pass" decoding="async" loading="lazy">
+            </picture>
+          </button>
+            </figure>
+          </div>
+        </article>
+        <article class="pair wide">
+          <h3>A sealed Loot Drop on a laptop</h3>
+          <p>One block in the centre, where it used to sit to the left.</p>
+          <div class="two">
+            <figure>
+              <figcaption>Before</figcaption>
+              <button class="shot" type="button">
+            <picture>
+              <source media="(prefers-color-scheme: dark)" srcset="screens/lootdrop-sealed-1440-dark.png">
+              <img src="screens/lootdrop-sealed-1440-light.png" width="1440" height="900" alt="A sealed Loot Drop on a laptop, before the UX pass" decoding="async" loading="lazy">
+            </picture>
+          </button>
+            </figure>
+            <figure>
+              <figcaption>After</figcaption>
+              <button class="shot" type="button">
+            <picture>
+              <source media="(prefers-color-scheme: dark)" srcset="screens/4.27-lootdrop-sealed-1440-after-dark.png">
+              <img src="screens/4.27-lootdrop-sealed-1440-after-light.png" width="1440" height="900" alt="A sealed Loot Drop on a laptop, after the UX pass" decoding="async" loading="lazy">
+            </picture>
+          </button>
+            </figure>
+          </div>
+        </article>
+      </div>
+    </section>
+
+    <section id="in-motion" aria-labelledby="motion-title">
+      <h2 id="motion-title">In motion</h2>
+      <p class="lead">Short recordings from a phone-sized screen, in light mode, with no sound. With reduced motion switched on, the app moves nothing.</p>
+      <div class="group">
+        <svg class="star" viewBox="0 0 240 96" role="img" aria-label="The travelling star: its light has crossed the trail and reached you">
+          <g class="dust"><circle cx="109.6" cy="26.6" r="1"/><circle cx="61.7" cy="6.4" r="1"/><circle cx="219.7" cy="24.5" r="1"/><circle cx="97.2" cy="80.8" r="1"/><circle cx="92.6" cy="16.4" r="1"/><circle cx="29.2" cy="55.9" r="1"/><circle cx="168.9" cy="17.2" r="1"/><circle cx="87.1" cy="90.0" r="1"/><circle cx="160.8" cy="69.7" r="1"/><circle cx="49.9" cy="21.9" r="1"/><circle cx="97.5" cy="27.5" r="1"/><circle cx="40.8" cy="61.2" r="1"/><circle cx="56.8" cy="19.4" r="1"/><circle cx="127.8" cy="29.8" r="1"/></g>
+          <path d="M44 30C104 30 150 74 212 74" fill="none" stroke="currentColor" stroke-width="2" vector-effect="non-scaling-stroke"/>
+          <path d="M24 6V42M8 24H40" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" vector-effect="non-scaling-stroke"/>
+          <path transform="translate(10 10) scale(1.1667)" fill="currentColor" d="M12 1.5c.55 5.5 5 9.95 10.5 10.5-5.5.55-9.95 5-10.5 10.5C11.45 16.5 7 12.05 1.5 12 7 11.45 11.45 7 12 1.5z"/>
+          <circle cx="220" cy="78" r="6" fill="currentColor" stroke="currentColor" stroke-width="2" vector-effect="non-scaling-stroke"/>
+        </svg>
+        <h3>Two signature moments</h3>
+        <p>Almost everything in memoirist moves for a quarter of a second or less. Two moments get longer: a Loot Drop opening, and sealing one.</p>
+        <div class="grid">
+          <figure>
+            <video src="media/4.28-opening.webm#t=5" width="374" height="812" muted playsinline controls loop preload="metadata" aria-label="Recording: A Loot Drop opens"></video>
+            <figcaption><strong>A Loot Drop opens</strong> The first time you see it, its light reaches you and the words fade up.</figcaption>
+          </figure>
+          <figure>
+            <video src="media/4.28-sealing.webm#t=6.5" width="374" height="812" muted playsinline controls loop preload="metadata" aria-label="Recording: Sealing a new entry"></video>
+            <figcaption><strong>Sealing a new entry</strong> The sheet leaves, and the star draws its trail on the sealed card.</figcaption>
+          </figure>
+          <figure>
+            <video src="media/4.28-sealing-from-menu.webm#t=6.5" width="374" height="812" muted playsinline controls loop preload="metadata" aria-label="Recording: Sealing a saved entry"></video>
+            <figcaption><strong>Sealing a saved entry</strong> The same moment, started from the entry’s menu.</figcaption>
+          </figure>
+          <figure>
+            <video src="media/4.28-feed-opening.webm#t=8" width="374" height="812" muted playsinline controls loop preload="metadata" aria-label="Recording: Opening while you watch"></video>
+            <figcaption><strong>Opening while you watch</strong> A sealed card in the Journal becomes its entry, and the rest slides down to make room.</figcaption>
+          </figure>
+        </div>
+      </div>
+      <div class="group">
+        <h3>Writing</h3>
+        <p>Quick to open, and nothing lost on the way.</p>
+        <div class="grid">
+          <figure>
+            <video src="media/4.20-save.webm#t=5.5" width="374" height="812" muted playsinline controls loop preload="metadata" aria-label="Recording: Save"></video>
+            <figcaption><strong>Save</strong> The sheet slides away, and the page goes to the entry you just wrote.</figcaption>
+          </figure>
+          <figure>
+            <video src="media/4.20-capture-close.webm#t=2.5" width="374" height="812" muted playsinline controls loop preload="metadata" aria-label="Recording: Discard"></video>
+            <figcaption><strong>Discard</strong> It asks first, then the sheet slides away.</figcaption>
+          </figure>
+          <figure>
+            <video src="media/4.20-cold-open.webm#t=2.4" width="374" height="812" muted playsinline controls loop preload="metadata" aria-label="Recording: A slow connection"></video>
+            <figcaption><strong>A slow connection</strong> The sheet arrives at once and fills in when its code has loaded.</figcaption>
+          </figure>
+          <figure>
+            <video src="media/4.21-edit-save.webm#t=5" width="374" height="812" muted playsinline controls loop preload="metadata" aria-label="Recording: Edit"></video>
+            <figcaption><strong>Edit</strong> A saved entry opens in the same sheet, with the cursor at the end.</figcaption>
+          </figure>
+          <figure>
+            <video src="media/4.29-template-inserted.webm#t=6.8" width="374" height="812" muted playsinline controls loop preload="metadata" aria-label="Recording: Use a template"></video>
+            <figcaption><strong>Use a template</strong> Its prompts go in above what you have already written.</figcaption>
+          </figure>
+          <figure>
+            <video src="media/4.24-dump-filing.webm#t=5" width="374" height="812" muted playsinline controls loop preload="metadata" aria-label="Recording: File a photo dump"></video>
+            <figcaption><strong>File a photo dump</strong> It counts the photos as they file, then offers to take you there.</figcaption>
+          </figure>
+          <figure>
+            <video src="media/4.19-tray-reorder.webm#t=3" width="374" height="812" muted playsinline controls loop preload="metadata" aria-label="Recording: Reorder photos"></video>
+            <figcaption><strong>Reorder photos</strong> The other photos slide aside to make room.</figcaption>
+          </figure>
+        </div>
+      </div>
+      <div class="group">
+        <h3>Reading and moving around</h3>
+        <p>New screens rise in, and Back brings you to the same place.</p>
+        <div class="grid">
+          <figure>
+            <video src="media/4.27-feed-entry-back.webm#t=3" width="374" height="812" muted playsinline controls loop preload="metadata" aria-label="Recording: Open an entry, then go back"></video>
+            <figcaption><strong>Open an entry, then go back</strong> The Journal is where you left it.</figcaption>
+          </figure>
+          <figure>
+            <video src="media/4.22-on-this-day.webm#t=3.5" width="374" height="812" muted playsinline controls loop preload="metadata" aria-label="Recording: On this day"></video>
+            <figcaption><strong>On this day</strong> The list opens in place, and stays open for the visit.</figcaption>
+          </figure>
+          <figure>
+            <video src="media/4.25-outline-to-feed.webm#t=1.6" width="374" height="812" muted playsinline controls loop preload="metadata" aria-label="Recording: Loading"></video>
+            <figcaption><strong>Loading</strong> Outlines keep the space, then fade into the entries.</figcaption>
+          </figure>
+          <figure>
+            <video src="media/4.19-swipe-glide.webm#t=1.6" width="374" height="812" muted playsinline controls loop preload="metadata" aria-label="Recording: Next photo"></video>
+            <figcaption><strong>Next photo</strong> The arrow keys glide to the next photo in a quarter of a second.</figcaption>
+          </figure>
+        </div>
+      </div>
+      <div class="group">
+        <h3>Undoing and confirming</h3>
+        <p>Every action says what it did.</p>
+        <div class="grid">
+          <figure>
+            <video src="media/4.23-delete-undo.webm#t=2" width="374" height="812" muted playsinline controls loop preload="metadata" aria-label="Recording: Delete, then Undo"></video>
+            <figcaption><strong>Delete, then Undo</strong> The entry fades and its gap closes. Undo brings it back.</figcaption>
+          </figure>
+          <figure>
+            <video src="media/4.23-restore.webm#t=1.2" width="374" height="812" muted playsinline controls loop preload="metadata" aria-label="Recording: Restore"></video>
+            <figcaption><strong>Restore</strong> The row leaves the list, and a line says which week it went back to.</figcaption>
+          </figure>
+          <figure>
+            <video src="media/4.19-dialog.webm#t=6" width="374" height="812" muted playsinline controls loop preload="metadata" aria-label="Recording: A question"></video>
+            <figcaption><strong>A question</strong> It rises 8 pixels as it fades in, and only fades on the way out.</figcaption>
+          </figure>
+          <figure>
+            <video src="media/4.19-dialog-close.webm#t=5" width="374" height="812" muted playsinline controls loop preload="metadata" aria-label="Recording: Rename a tag"></video>
+            <figcaption><strong>Rename a tag</strong> The dialog fades out where it used to vanish.</figcaption>
+          </figure>
+          <figure>
+            <video src="media/4.19-write-menu.webm#t=2.2" width="374" height="812" muted playsinline controls loop preload="metadata" aria-label="Recording: The Write menu"></video>
+            <figcaption><strong>The Write menu</strong> It arrives from the side of the button that opened it.</figcaption>
+          </figure>
+          <figure>
+            <video src="media/4.19-seal-panel.webm#t=4" width="374" height="812" muted playsinline controls loop preload="metadata" aria-label="Recording: The seal panel"></video>
+            <figcaption><strong>The seal panel</strong> It slides up from the bottom, and back down.</figcaption>
+          </figure>
+          <figure>
+            <video src="media/4.19-toast.webm#t=6" width="374" height="812" muted playsinline controls loop preload="metadata" aria-label="Recording: A notice"></video>
+            <figcaption><strong>A notice</strong> It rises above the tab bar, says its line and fades.</figcaption>
+          </figure>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <footer>
+    <p>The code, the review behind these changes and how each one was built are on <a href="https://github.com/aarrroon/memoirist">GitHub</a>. The typefaces are Instrument Sans and Newsreader, both under the <a href="fonts/OFL-InstrumentSans.txt">SIL Open Font</a> <a href="fonts/OFL-Newsreader.txt">Licence</a>.</p>
+  </footer>
+
+  <dialog id="viewer" aria-label="Screenshot">
+    <form method="dialog"><button class="close" type="submit">Close</button></form>
+    <img alt="">
+  </dialog>
+
+  <script>
+    // Tapping a screenshot shows it larger. Without this script the page still shows everything.
+    const viewer = document.getElementById('viewer');
+    const large = viewer.querySelector('img');
+    for (const shot of document.querySelectorAll('.shot')) {
+      const image = shot.querySelector('img');
+      shot.setAttribute('aria-haspopup', 'dialog');
+      shot.addEventListener('click', () => {
+        large.src = image.currentSrc || image.src; // the mode on show, light or dark
+        large.alt = image.alt;
+        large.width = image.getAttribute('width');
+        large.height = image.getAttribute('height');
+        viewer.showModal();
+      });
+    }
+    viewer.addEventListener('click', (event) => {
+      if (event.target === viewer || event.target === large) viewer.close();
+    });
+  </script>
+</body>
+</html>
