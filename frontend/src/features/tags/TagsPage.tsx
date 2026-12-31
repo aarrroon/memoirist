@@ -13,6 +13,9 @@ import {
   AlertDialogDescription,
   AlertDialogTitle,
 } from '../../components/ui/dialog';
+import { cn } from '../../lib/cn';
+import { useDialog } from '../../lib/dialog';
+import { useOutline } from '../../lib/useDelayed';
 
 // Tags, at /tags (task 4.11, D-26, F-17 step 4). DESIGN.md §6: it follows the Templates screen, one row per tag with
 // a rename and a delete. A row shows the tag's name and how many entries carry it; the server's entryCount already
@@ -25,9 +28,12 @@ const entries = (n: number) => `${n} ${n === 1 ? 'entry' : 'entries'}`;
 
 export function TagsPage() {
   const tags = useTags();
-  const [renaming, setRenaming] = useState<Tag | null>(null);
-  const [deleting, setDeleting] = useState<Tag | null>(null);
+  // Each dialog stays mounted while it fades out, with the tag it was about (lib/dialog.ts, DESIGN.md §7).
+  const renaming = useDialog<Tag>();
+  const deleting = useDialog<Tag>();
   const [done, setDone] = useState('');
+  // Task 4.25 (REVIEW.md #34): the list fades in over its outline, only if the outline was drawn.
+  const outline = useOutline(tags.isPending);
 
   return (
     <Page title="Tags">
@@ -36,15 +42,17 @@ export function TagsPage() {
         {done}
       </p>
       {tags.isPending ? (
-        <ListLoading label="Opening your tags…" />
+        <ListLoading label="Opening your tags…" show={outline.show} />
       ) : tags.isError ? (
-        <LoadError error={tags.error} onRetry={() => void tags.refetch()} />
+        <LoadError error={tags.error} />
       ) : tags.data.length === 0 ? (
-        <p className="text-body text-ink-2">
+        <p className={cn('text-body text-ink-2', outline.reveal)}>
           Tags you add to entries in Write are listed here, to rename or delete.
         </p>
       ) : (
-        <ul className="flex flex-col divide-y divide-line border-y border-line">
+        <ul
+          className={cn('flex flex-col divide-y divide-line border-y border-line', outline.reveal)}
+        >
           {tags.data.map((tag) => (
             <li key={tag.id} className="flex min-h-14 items-center gap-2 py-2">
               <span className="flex min-w-0 flex-1 flex-col">
@@ -53,15 +61,16 @@ export function TagsPage() {
               </span>
               <Button
                 aria-label={`Rename ${tag.name}`}
-                onClick={() => setRenaming(tag)}
+                onClick={() => renaming.show(tag)}
                 className="shrink-0"
               >
                 Rename
               </Button>
               <Button
                 variant="quiet"
+                tone="danger"
                 aria-label={`Delete ${tag.name}`}
-                onClick={() => setDeleting(tag)}
+                onClick={() => deleting.show(tag)}
                 className="shrink-0"
               >
                 Delete
@@ -70,22 +79,26 @@ export function TagsPage() {
           ))}
         </ul>
       )}
-      {renaming && (
+      {renaming.subject && (
         <RenameTag
-          tag={renaming}
-          others={(tags.data ?? []).filter((t) => t.id !== renaming.id)}
+          key={renaming.key}
+          tag={renaming.subject}
+          open={renaming.open}
+          others={(tags.data ?? []).filter((t) => t.id !== renaming.subject?.id)}
           onClose={(renamed) => {
-            setRenaming(null);
+            renaming.hide();
             if (renamed) setDone(`Renamed to ${renamed}.`);
           }}
         />
       )}
-      {deleting && (
+      {deleting.subject && (
         <DeleteTag
-          tag={deleting}
+          key={deleting.key}
+          tag={deleting.subject}
+          open={deleting.open}
           onClose={(deleted) => {
-            setDeleting(null);
-            if (deleted) setDone(`${deleting.name} is deleted.`);
+            deleting.hide();
+            if (deleted) setDone(`${deleting.subject?.name} is deleted.`);
           }}
         />
       )}
@@ -108,10 +121,12 @@ function conflictMessage(name: string, others: readonly Tag[]): string {
 /** Rename (PUT /tags/{id}): one field. Every entry shows the new name at once; none of them is changed (D-26). */
 function RenameTag({
   tag,
+  open,
   others,
   onClose,
 }: {
   tag: Tag;
+  open: boolean;
   others: readonly Tag[];
   onClose: (renamed?: string) => void;
 }) {
@@ -141,9 +156,9 @@ function RenameTag({
 
   return (
     <FormDialog
-      open
-      onOpenChange={(open) => {
-        if (!open) onClose();
+      open={open}
+      onOpenChange={(next) => {
+        if (!next) onClose();
       }}
       title="Rename tag"
       pending={rename.isPending}
@@ -164,7 +179,15 @@ function RenameTag({
 }
 
 /** Delete (DELETE /tags/{id}), after asking: the entries lose the tag and keep everything else (D-26, F-17). */
-function DeleteTag({ tag, onClose }: { tag: Tag; onClose: (deleted?: boolean) => void }) {
+function DeleteTag({
+  tag,
+  open,
+  onClose,
+}: {
+  tag: Tag;
+  open: boolean;
+  onClose: (deleted?: boolean) => void;
+}) {
   const remove = useDeleteTag();
   // Opened from state, not a Radix trigger, so focus goes back by hand to the Delete button that opened it, as
   // FormDialog does (DESIGN.md §8). After a delete that button has gone with its row, so focus goes to the
@@ -174,9 +197,9 @@ function DeleteTag({ tag, onClose }: { tag: Tag; onClose: (deleted?: boolean) =>
   );
   return (
     <AlertDialog
-      open
-      onOpenChange={(open) => {
-        if (!open) onClose();
+      open={open}
+      onOpenChange={(next) => {
+        if (!next) onClose();
       }}
     >
       <AlertDialogContent
@@ -201,7 +224,7 @@ function DeleteTag({ tag, onClose }: { tag: Tag; onClose: (deleted?: boolean) =>
           </AlertDialogCancel>
           <AlertDialogAction asChild>
             <Button
-              className="border-danger text-danger"
+              variant="danger"
               disabled={remove.isPending}
               aria-busy={remove.isPending}
               onClick={(event) => {

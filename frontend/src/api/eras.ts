@@ -5,6 +5,7 @@ import {
   useQuery,
   useQueryClient,
 } from '@tanstack/react-query';
+import { useNavigate } from 'react-router';
 import type { Media } from './feed';
 import { api } from './client';
 import { unwrap } from './problem';
@@ -115,12 +116,41 @@ export function useUpdateEra(era: Era | EraDetail) {
   });
 }
 
+/** What the Eras list is told when it opens after a delete (router state, task 4.23). */
+export interface ErasLocationState {
+  /** The deleted Era's name, for "Deleted Tasmania. Its weeks and entries are still in your journal." */
+  deleted?: string;
+}
+
+/**
+ * DELETE /eras/{id}. Task 4.23 (UX-02, REVIEW.md #7): it opens the Eras list from here, in the same moment the server
+ * answers, and the deleted Era's own query is removed, never refetched. Refetching it first answered 404 while its
+ * page was still on screen, which drew "This isn't here any more" with *Try again* and took the question away before
+ * the page could leave. Its weeks and entries stay (D-22), so the feed and the weeks are read again.
+ */
 export function useDeleteEra() {
-  const invalidate = useInvalidateEras();
+  const queryClient = useQueryClient();
+  const navigate = useNavigate();
   return useMutation({
-    mutationFn: async (eraId: string) =>
-      unwrap(await api.DELETE('/api/v1/eras/{eraId}', { params: { path: { eraId } } })),
-    onSuccess: invalidate,
+    mutationFn: async (era: Pick<Era, 'id' | 'title'>) =>
+      unwrap(await api.DELETE('/api/v1/eras/{eraId}', { params: { path: { eraId: era.id } } })),
+    onSuccess: async (_nothing, era) => {
+      // Replace: Back never returns to the deleted Era's page. The navigation resolves once the list is drawn (its
+      // screen loads lazily), and only then is the Era's query removed, so its page never draws it as missing.
+      await navigate('/eras', {
+        replace: true,
+        state: { deleted: era.title } satisfies ErasLocationState,
+      });
+      queryClient.removeQueries({ queryKey: queryKeys.era(era.id), exact: true });
+      await Promise.all([
+        queryClient.invalidateQueries({
+          queryKey: queryKeys.eras(),
+          predicate: (query) => query.queryKey[2] !== era.id,
+        }),
+        queryClient.invalidateQueries({ queryKey: queryKeys.feed() }),
+        queryClient.invalidateQueries({ queryKey: queryKeys.weeks() }),
+      ]);
+    },
   });
 }
 

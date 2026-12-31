@@ -75,7 +75,7 @@ flowchart TD
 1. The capture view opens with an empty editor and the memory date set to today. If a draft was left from last time, it is restored (D-23).
 2. The user types. A title, tags (F-17), a soundtrack (paste a Spotify link or search for one, D-35) and formatting (headings, lists, bold, links) are all optional.
 3. The user saves. The app sends `POST /entries` with an `id` it generated, the date, the title, the caption, any `tagIds` and any `soundtrack`.
-4. The capture view closes. The feed shows the entry at the top, inside the current week. If this is the week's first entry, the week appears too (D-08).
+4. The capture view closes. The entry takes its place in the current week, which reads oldest first (D-25), so on a busy week it is at the week's foot. The feed brings it into view, it rises in once and takes focus, and a polite announcement says it saved (DESIGN.md §7; task 4.20). If this is the week's first entry, the week appears too (D-08).
 
 **Edge cases**
 | Situation | What the user sees | API |
@@ -98,7 +98,7 @@ flowchart TD
 3. They optionally write a caption and change the date.
 4. On save, in this order (D-10, TECH_STACK §3):
    1. create the entry (`POST /entries`, client `id`)
-   2. upload each item (`POST /entries/{id}/media`), showing progress per item
+   2. upload each item (`POST /entries/{id}/media`), two at a time, showing progress per item: the header says "Saving… 2 of 5 photos" and each thumbnail *Waiting*, *Uploading* or *Saved*. Photos were shrunk and given their copies when they were picked, off the page's thread, so Save only uploads (task 4.24, D-43)
    3. set the final order (`PUT /entries/{id}/media/order`)
 5. The entry appears in the feed with its carousel in the chosen order.
 
@@ -113,6 +113,7 @@ flowchart TD
 | Storage is down | Same as above, with a *try again later* message | `503 storage-unavailable` |
 | Microphone permission denied | A message explaining how to allow it; photos still work | — |
 | Browser can't record a supported format | Voice note button hidden or explained | — |
+| *Save* or *Seal it* pressed while still recording | The recording stops, its voice note joins the strip, and the entry saves with it (D-23, task 4.20) | as above |
 | Photo only, no caption | Allowed: a photo-only post (D-05) | — |
 | The photo was taken on another day | Its own date is offered as the memory date, one tap to accept (D-34) | — |
 
@@ -170,9 +171,9 @@ flowchart TD
 **Happy path**
 1. The user chooses *seal*. A short explanation says that **nobody, including them, can open or change it until then**, and that it can still be deleted.
 2. They pick an unlock day, or tap a suggestion: *in a month*, *in a year* or *on my next birthday* (D-33). Past days and today are unavailable. It opens at 09:00 on that day in their timezone (D-23).
-3. A confirmation repeats the date and time in words and how far away it is ("Opens Thursday 21 October 2027 at 9:00 am — in 1 year"). This catches typos like 2072 for 2027.
+3. A confirmation repeats the date and time in words and how far away it is ("Opens Thursday 21 October 2027 at 9:00 am — in 1 year"), and that it can still be deleted; it doesn't repeat step 1's explanation (task 4.23). This catches typos like 2072 for 2027.
 4. They confirm. The app calls `POST /entries/{id}/seal`.
-5. The card turns into a *vault card*: the memory date, the unlock date and a countdown. No title, caption, photos or tags are visible.
+5. The card turns into a *vault card*: the memory date, the unlock date and a countdown. No title, caption, photos or tags are visible. The card fades in once the sheet has gone, and its star's trail draws (DESIGN.md §7, task 4.28).
 
 **Edge cases**
 | Situation | What the user sees | API |
@@ -190,7 +191,7 @@ flowchart TD
 
 **Happy path**
 1. The vault card shows in its week like any other entry, with a live countdown in the user's timezone.
-2. When the unlock time passes, the entry appears in an *Opened* strip at the top of the feed until the user opens or dismisses it (`GET /entries/opened`, `POST /entries/{id}/mark-seen`, D-10). Its card in its own week shows the full entry again. How the opening looks is in `docs/design/DESIGN.md` (D-41): the Opened row takes On this day's place at the top of the feed until it is dismissed.
+2. When the unlock time passes, the entry appears in an *Opened* strip at the top of the feed until the user opens or dismisses it (`GET /entries/opened`, `POST /entries/{id}/mark-seen`, D-10). The first time they open it, its light travels to *You* and its words fade up, once; a tap skips it (DESIGN.md §7, task 4.28). Its card in its own week shows the full entry again. How the opening looks is in `docs/design/DESIGN.md` (D-41): the Opened row takes On this day's place at the top of the feed until it is dismissed.
 3. Once it has opened, the user can choose *reply to past you*: a new entry linked to the Loot Drop (`replyToEntryId`, D-33). Each shows a link to the other.
 
 **What the user can and can't do while it is sealed**
@@ -198,14 +199,14 @@ flowchart TD
 |---|---|---|
 | Open it | Sees only the vault card | `GET` returns redacted entry |
 | Edit title, caption, date, template, tags or media | Not offered. If attempted, *This memory is sealed until …* | `409 entry-sealed` |
-| Extend the unlock date | Allowed: pick a later date, confirm as in F-06 | `POST …/seal` later date |
+| Extend the unlock date | Allowed: pick a later date, then "Extend the seal?" names the new moment and the one it replaces ("It will open on Friday 3 December 2027 at 9:00 am instead of Sunday 3 January 2027, in 365 days."); afterwards a status line says "Seal extended. Opens Fri 3 Dec 2027." (task 4.23) | `POST …/seal` later date |
 | Bring the date earlier | Not offered | `409 entry-sealed` |
 | Delete it | Allowed. It moves to *Recently deleted*, still sealed; if it isn't restored within 30 days it is erased unseen (D-30, F-18) | `DELETE /entries/{id}` |
 
 **Edge cases**
 | Situation | What the user sees |
 |---|---|
-| Countdown hits zero while the card is on screen | The card refreshes itself and opens |
+| Countdown hits zero while the card is on screen | The card refreshes itself and opens: it fades out as the entry fades in where it was, and the Opened strip arrives (task 4.28) |
 | It unlocks while the user is away | It waits in the Opened strip until they next open the app |
 | Replying before it opens | Not offered; a reply needs an opened Loot Drop (`400` if it gets through) |
 | User changes timezone | The countdown and unlock date display in the new zone; the moment itself doesn't change |
@@ -221,6 +222,7 @@ flowchart TD
 3. Scrolling down loads the next page (`GET /feed?page=n`) until there are no more.
 4. Each entry card shows its title (if any), carousel (swipe, arrow keys or buttons), caption and tags. Voice notes play inline. A soundtrack shows as a player that loads from Spotify only when tapped (D-35).
 5. Tapping a week's header opens its summary (F-15). A *show all entries* switch opens the timeline (F-16).
+6. Tapping an entry's title (or, with none, its display title or caption) opens the entry; tapping a photo opens it at that photo, while a swipe only moves the photos. A memory opened from *On this day* says how long ago it was and leads to the next memory from this day, the last one back to the Journal, where the strip is still open (task 4.22, `e2e/f08-browse-feed.spec.ts`). The entry's *← Journal* goes back to the feed at the place the reader left it, as the browser's Back does (task 4.27, BM-07).
 
 **Edge cases**
 | Situation | What the user sees |
@@ -228,7 +230,7 @@ flowchart TD
 | Tab left open for over an hour | Photos would break because links expire after 60 minutes; the app refetches when the tab regains focus, so they keep working |
 | One card fails to render | That card shows a small error; the rest of the feed works |
 | Loading the next page fails | A *retry* at the bottom; already-loaded weeks stay |
-| `prefers-reduced-motion` | No swipe or unlock animations |
+| `prefers-reduced-motion` | Nothing moves: no swipe glide, sheet, list, screen or Loot Drop motion. Things switch at once; only the two signature moments keep a short fade (DESIGN.md §7, D-44) |
 | Nothing from this day in earlier years | The *On this day* strip is hidden |
 
 ---
@@ -242,8 +244,9 @@ flowchart TD
 3. Save sends `PUT /entries/{id}` for title, text, date, template and tags, and the media calls from F-03 for media changes. Removing a photo is `DELETE /media/{id}`. Removing the last photo from an entry with no title or text offers to delete the entry instead (D-23).
 
 **Happy path: delete**
-1. The user chooses *delete*. A short confirmation says it moves to *Recently deleted*, where it can be restored for 30 days (F-18).
-2. `DELETE /entries/{id}`; the card disappears, and so does its week if it was the last entry (D-30).
+1. The user chooses *delete*, whose words are red, as is the confirmation's filled Delete button (D-40). A short confirmation says it moves to *Recently deleted*, where it can be restored for 30 days (F-18).
+2. `DELETE /entries/{id}`; the card fades and its gap closes, and so does its week if it was the last entry (D-30). From the entry's own page the Journal opens first. Focus goes to the Journal (`#main`).
+3. A toast says "Moved to Recently deleted" with *Undo* for 10 seconds (D-30); *Undo* calls `POST /entries/{id}/restore` and the entry rises back into its week (task 4.23, `e2e/f09-edit-entry.spec.ts`). An entry with no title, caption or media is erased at once (D-30), so its toast says only "Deleted." with no *Undo*.
 
 **Edge cases**
 | Situation | What the user sees | API |
@@ -270,7 +273,7 @@ flowchart TD
 | End date before start date | Field message | `400` |
 | Changing an Era's dates | It holds the weeks the new dates overlap, straight away | `PUT /eras/{id}` |
 | An Era that starts or ends mid-week, such as a weekend trip | The week is listed, but only the days inside the Era's dates count | `GET /eras/{id}` |
-| Delete an Era | Confirmation says entries are kept; only the Era goes | `DELETE /eras/{id}` |
+| Delete an Era | Confirmation says entries are kept; only the Era goes. The Eras list opens and says "Deleted Tasmania. Its weeks and entries are still in your journal.", with focus on that line (task 4.23, `e2e/f10-eras.spec.ts`) | `DELETE /eras/{id}` |
 | Two Eras partly overlap and the user wants the older one to win in the feed | They turn on *show first in the feed* for it; the shared weeks move under it (D-22) | `PUT /eras/{id}` with `pinnedInFeed` |
 | A new or backdated entry falls inside an Era's dates | It is in the Era automatically (D-22) | — |
 | The cover's entry is sealed or in Recently deleted | The Era shows no cover until the entry is back (D-36) | — |
@@ -281,14 +284,14 @@ flowchart TD
 **Starts from:** a *Templates* screen, or *use a template* in capture.
 
 **Happy path**
-1. The user creates a template with a name and up to 20 prompts, for example "Spiralling Check-in" (`POST /templates`), or adds one from the gallery of starter templates, which saves an editable copy (D-06).
-2. In capture they choose *use a template*. Its prompts are inserted as headings at the top of the editor; they can be edited or deleted like any text (D-06).
+1. The user creates a template with a name and its text, for example "Spiralling Check-in" (`POST /templates`), written in capture's editor: each heading is a prompt, and it may hold lists, bold, italic and links (task 4.29). Or they add one from the gallery of starter templates, which saves an editable copy (D-06).
+2. In capture they choose *use a template*. Its text is inserted as written at the top of the editor, its headings as headings; it can be edited or deleted like any text (D-06).
 3. Save as usual; the entry remembers which template it started from.
 
 **Edge cases**
 | Situation | What the user sees |
 |---|---|
-| Template chosen after typing | Headings are inserted above the existing text (D-23) |
+| Template chosen after typing | Its text is inserted above the existing text (D-23) |
 | A prompt left empty | Its heading is removed when the entry is saved (D-06) |
 | A template entry in the timeline | Its preview skips the template headings, so entries aren't all named after the first prompt (D-24) |
 | Template edited or deleted later | Existing entries are unchanged |
@@ -302,7 +305,7 @@ flowchart TD
 **Happy path**
 1. The user gives the week a title, for example "Grampians Trip Week", and a soundtrack if they like (`PUT /weekly-logs/{id}`, D-35).
 2. When the week feels done, they choose *close week* (`POST …/close`). In Phase 1 this only marks it. From Phase 4 it writes the weekly summary, and a *Wrap up* card at the top of the feed offers the latest finished week with one tap (D-28, F-22).
-3. A closed week can still be edited, and *reopen* undoes the close.
+3. A closed week can still be edited, and *reopen* undoes the close. Each change says so in a polite status line: "Week closed. You can still add to it.", "Week reopened.", "Week saved." (task 4.23).
 
 **Edge cases**
 | Situation | What the user sees |
@@ -331,7 +334,7 @@ flowchart TD
 ## F-14 Things going wrong (every flow)
 | Situation | Behaviour |
 |---|---|
-| Server unreachable | Reads show *can't reach memoirist* with retry; anything being written stays on screen and can be retried with the same `id` |
+| Server unreachable | Reads show *can't reach memoirist* with retry; anything being written stays on screen and can be retried with the same `id`. The block is the same on every screen, and its one *Try again* refetches every read on the screen that failed (task 4.25) |
 | `400 validation-failed` | Message next to the field named in `fieldErrors`; nothing else on the screen is lost |
 | `404 not-found` | *This no longer exists*, then back to the feed |
 | `409 entry-sealed` | *This memory is sealed until …* |
@@ -422,10 +425,10 @@ flowchart TD
 **Starts from:** a *photo dump* action next to *new entry*.
 
 **Happy path**
-1. The user picks many photos at once.
-2. The app reads each photo's own date before shrinking it, and shows the photos grouped by day: "12 Oct · 14 photos", "13 Oct · 25 photos".
-3. They choose *file them*. The app creates one backdated entry per day with no caption (`POST /entries` with `entryDate` and a client `id`), then uploads each day's photos (`POST /entries/{id}/media`), showing progress.
-4. The entries appear in their weeks, ready to caption later. A toast names the weeks they landed in, with *go there* (D-23).
+1. The user picks many photos at once. The tap on *Photo dump* opens the photo picker and the sheet together; *Choose photos* stays in the sheet for when nothing was picked (task 4.24).
+2. The app reads each photo's own date before shrinking it, and shows the photos grouped by day: "12 Oct · 14 photos", "13 Oct · 25 photos". While the plan shows, the photos are prepared (shrunk, with their copies) and the count says so: "Preparing 3 of 6 photos…". A wrong pick can be taken out with its thumbnail's *Leave out*.
+3. They choose *file them*. The app creates one backdated entry per day with no caption (`POST /entries` with `entryDate` and a client `id`), two entries at a time, then uploads each day's photos (`POST /entries/{id}/media`), two at a time across the dump, with the count moving as each is filed.
+4. The entries appear in their weeks, ready to caption later. A toast names the weeks they landed in, with *go there* (D-23): "Filed 3 entries across 2 weeks, starting 10–16 June 2019", naming the year when it isn't this year (task 4.23).
 
 **Edge cases**
 | Situation | What the user sees | API |
@@ -433,6 +436,8 @@ flowchart TD
 | More than 20 photos on one day | That day becomes two or more entries of up to 20 (D-17) | — |
 | A photo has no date | It goes into one entry dated today, with a *date unknown, fix it* badge until the user changes the date (F-05, D-34) | `POST /entries` with `dateUnknown: true`; a `PUT` with a new `entryDate` clears it |
 | An upload fails | That photo waits in a retry list; retrying reuses the entry's `id`, so nothing is duplicated (D-12) | `POST /entries` replay → `200` |
+| A photo was picked by mistake | Its thumbnail's options button offers *Leave out*, until filing starts; focus moves to the next photo (task 4.24) | — |
+| The picker is cancelled | The sheet stays open with *Choose photos* | — |
 | HEIC, video or another unsupported file | That file is marked *not supported*; the rest carry on (D-17) | `415` |
 | A day falls inside an Era | Its entry is in that Era automatically (D-22) | — |
 

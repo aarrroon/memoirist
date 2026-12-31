@@ -1,5 +1,6 @@
 package com.memoirist.era;
 
+import com.memoirist.entry.EntryMediaCounts;
 import com.memoirist.era.dto.EraDetailResponse;
 import com.memoirist.era.dto.EraResponse;
 import com.memoirist.era.dto.EraWeekResponse;
@@ -31,10 +32,15 @@ final class EraMapper {
 
     /**
      * The Era and the weeks it holds, newest first as they come. {@code entryCounts} maps a week's id to how many of
-     * its entries count; a week with none isn't in the map and shows {@code 0}.
+     * its entries count; a week with none isn't in the map and shows {@code 0}. {@code mediaCounts} are the pictures
+     * and voice notes of the same entries (task 4.26).
      */
     static EraDetailResponse toDetail(
-            Era era, MediaResponse cover, List<WeeklyLog> weeks, Map<UUID, Long> entryCounts) {
+            Era era,
+            MediaResponse cover,
+            List<WeeklyLog> weeks,
+            Map<UUID, Long> entryCounts,
+            EntryMediaCounts mediaCounts) {
         List<EraWeekResponse> weekResponses = weeks.stream()
                 .map(week -> new EraWeekResponse(
                         week.getId(),
@@ -55,6 +61,8 @@ final class EraMapper {
                 era.isPinnedInFeed(),
                 era.getCreatedAt(),
                 era.getUpdatedAt(),
-                weekResponses);
+                weekResponses,
+                mediaCounts.photoCount(),
+                mediaCounts.voiceNoteCount());
     }
 }

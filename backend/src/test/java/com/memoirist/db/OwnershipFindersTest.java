@@ -91,7 +91,7 @@ class OwnershipFindersTest {
 
     @Test
     void templatesAreScopedToTheirOwner() {
-        Template template = templates.save(new Template(UUID.randomUUID(), alice.getId(), "Morning", List.of("Goals")));
+        Template template = templates.save(Fixtures.template(alice.getId(), "Morning", "Goals"));
         em.flush();
         em.clear();
 

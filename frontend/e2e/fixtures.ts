@@ -1,4 +1,10 @@
-import { expect, test as base, type Page, type Response } from '@playwright/test';
+import {
+  expect,
+  test as base,
+  type APIRequestContext,
+  type Page,
+  type Response,
+} from '@playwright/test';
 
 // Shared pieces of the smoke tests (task 4.17).
 //
@@ -82,22 +88,92 @@ export async function openCapture(page: Page): Promise<void> {
 }
 
 /**
- * A real JPEG drawn in the browser: 1200 × 900 with a gradient, so it has a size the server stores (D-17) and
- * enough detail for browser-image-compression to do real work. Made fresh each run, so no binary sits in the repo.
+ * A real JPEG drawn in the browser: 1200 × 900 unless told otherwise, with a gradient, so it has a size the server
+ * stores (D-17) and enough detail for browser-image-compression to do real work. Made fresh each run, so no binary
+ * sits in the repo.
  */
-export async function drawJpeg(page: Page): Promise<Buffer> {
-  const dataUrl = await page.evaluate(() => {
+export async function drawJpeg(page: Page, size = { width: 1200, height: 900 }): Promise<Buffer> {
+  const dataUrl = await page.evaluate(({ width, height }) => {
     const canvas = document.createElement('canvas');
-    canvas.width = 1200;
-    canvas.height = 900;
+    canvas.width = width;
+    canvas.height = height;
     const context = canvas.getContext('2d');
     if (!context) throw new Error('No 2D canvas in this browser');
-    const gradient = context.createLinearGradient(0, 0, 1200, 900);
+    const gradient = context.createLinearGradient(0, 0, width, height);
     gradient.addColorStop(0, 'rgb(30, 60, 120)');
     gradient.addColorStop(1, 'rgb(230, 180, 80)');
     context.fillStyle = gradient;
-    context.fillRect(0, 0, 1200, 900);
+    context.fillRect(0, 0, width, height);
     return canvas.toDataURL('image/jpeg', 0.9);
-  });
+  }, size);
   return Buffer.from(dataUrl.slice(dataUrl.indexOf(',') + 1), 'base64');
+}
+
+/**
+ * A drawn JPEG (drawJpeg) that says, in an EXIF block a camera would write, it was taken at `dateTime`
+ * ("2026:10:20 10:00:00"), for the photo dump, which files photos by their own date (D-34, F-19, task 4.24). The
+ * block is an APP1 segment put straight after the start-of-image marker: "Exif\0\0", a little-endian TIFF header,
+ * IFD0 pointing at the Exif IFD, which holds DateTimeOriginal. (src/test/exif.ts builds the same for jsdom; it isn't
+ * imported, as the note at the top of this file says.)
+ */
+export async function datedJpeg(page: Page, dateTime: string): Promise<Buffer> {
+  const jpeg = await drawJpeg(page);
+  const text = Buffer.from(`${dateTime}\0`, 'ascii');
+  const ifd0 = 8;
+  const exifIfd = ifd0 + 2 + 12 + 4;
+  const data = exifIfd + 2 + 12 + 4;
+  const tiff = Buffer.alloc(data + text.length);
+  tiff.write('II*\0', 0, 'latin1');
+  tiff.writeUInt32LE(ifd0, 4);
+  tiff.writeUInt16LE(1, ifd0);
+  tiff.writeUInt16LE(0x8769, ifd0 + 2); // the Exif IFD's pointer
+  tiff.writeUInt16LE(4, ifd0 + 4); // LONG
+  tiff.writeUInt32LE(1, ifd0 + 6);
+  tiff.writeUInt32LE(exifIfd, ifd0 + 10);
+  tiff.writeUInt16LE(1, exifIfd);
+  tiff.writeUInt16LE(0x9003, exifIfd + 2); // DateTimeOriginal
+  tiff.writeUInt16LE(2, exifIfd + 4); // ASCII
+  tiff.writeUInt32LE(text.length, exifIfd + 6);
+  tiff.writeUInt32LE(data, exifIfd + 10);
+  text.copy(tiff, data);
+  const header = Buffer.from('Exif\0\0', 'latin1');
+  const length = 2 + header.length + tiff.length;
+  const app1 = Buffer.concat([Buffer.from([0xff, 0xe1, length >> 8, length & 0xff]), header, tiff]);
+  return Buffer.concat([jpeg.subarray(0, 2), app1, jpeg.subarray(2)]);
+}
+
+/** Today's date in the dev user's zone (Australia/Melbourne, users.timezone), as the server counts "today". */
+export function todayInMelbourne(): string {
+  return new Intl.DateTimeFormat('en-CA', { timeZone: 'Australia/Melbourne' }).format(new Date());
+}
+
+/**
+ * Makes two memories for *On this day* (task 4.22): entries on today's day and month, one and four years back, made
+ * through the API and handed to the journal fixture to erase. The dev journal's sample content rarely has one on the
+ * day the tests run. Returns them newest first, as GET /entries/on-this-day lists them.
+ */
+export async function makeMemories(
+  request: APIRequestContext,
+  journal: Journal,
+): Promise<{ id: string; title: string; years: number }[]> {
+  const [year, month, day] = todayInMelbourne().split('-').map(Number) as [number, number, number];
+  const pad = (n: number) => String(n).padStart(2, '0');
+  const memories = [
+    { title: uniqueCaption('Memory one year'), years: 1 },
+    { title: uniqueCaption('Memory four years'), years: 4 },
+  ];
+  const made: { id: string; title: string; years: number }[] = [];
+  for (const memory of memories) {
+    const id = crypto.randomUUID();
+    // 29 February has no anniversary in most years: the test then runs on 28 February's memories.
+    const date = `${year - memory.years}-${pad(month)}-${pad(month === 2 && day === 29 ? 28 : day)}`;
+    const response = await request.post('/api/v1/entries', {
+      headers: { [DEV_USER_HEADER]: DEV_USER },
+      data: { id, entryDate: date, title: memory.title },
+    });
+    expect(response.status(), `POST a memory dated ${date}`).toBe(201);
+    journal.created.push(id);
+    made.push({ id, ...memory });
+  }
+  return made;
 }

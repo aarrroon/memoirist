@@ -7,7 +7,8 @@ import {
 } from '@tanstack/react-query';
 import { api } from './client';
 import { getEntry, type Entry } from './entries';
-import { ApiProblem, unwrap } from './problem';
+import { unwrap } from './problem';
+import { STALE_TIME_MS } from './queryClient';
 import { queryKeys } from './queryKeys';
 import type { components } from './schema';
 
@@ -63,11 +64,16 @@ export function useReplies(ids: readonly string[]) {
   });
 }
 
-/** The Opened strip's Loot Drops (GET /entries/opened): opened and not yet seen, the newest first, at most 20. */
-export function useOpened() {
+/**
+ * The Opened strip's Loot Drops (GET /entries/opened): opened and not yet seen, the newest first, at most 20.
+ * `since` (task 4.28) is when the Loot Drop being asked about opened: a list read before then can't have it, so it is
+ * read again, whatever its age.
+ */
+export function useOpened(since = 0) {
   return useQuery({
     queryKey: queryKeys.opened(),
     queryFn: async ({ signal }) => unwrap(await api.GET('/api/v1/entries/opened', { signal })),
+    staleTime: (query) => (query.state.dataUpdatedAt < since ? 0 : STALE_TIME_MS),
   });
 }
 
@@ -146,46 +152,5 @@ export function useMarkSeen() {
     },
     onSettled: () => queryClient.invalidateQueries({ queryKey: queryKeys.opened() }),
     // └── END ANSWER ▲ ──
-  });
-}
-
-/**
- * DELETE /entries/{id}: moves the entry to Recently deleted for 30 days (D-30). A Loot Drop can always be deleted, and
- * it stays sealed there (D-10). Used by the Loot Drop page (task 4.8), the feed's and the entry's Delete (task 4.12).
- */
-export function useDeleteEntry(entryId: string) {
-  const queryClient = useQueryClient();
-  return useMutation({
-    mutationFn: async () =>
-      unwrap(await api.DELETE('/api/v1/entries/{entryId}', { params: { path: { entryId } } })),
-    onSuccess: async () => {
-      queryClient.removeQueries({ queryKey: queryKeys.entry(entryId) });
-      // The week page lists the entry too; it leaves for Recently deleted (D-30), so a cached week or feed page is
-      // dropped and read again, never drawn with the deleted entry first.
-      await Promise.all([
-        dropAndRefetch(queryClient, queryKeys.feed()),
-        dropAndRefetch(queryClient, queryKeys.onThisDay()),
-        dropAndRefetch(queryClient, queryKeys.weeks()),
-        dropAndRefetch(queryClient, queryKeys.timelines()),
-        queryClient.invalidateQueries({ queryKey: queryKeys.opened() }),
-        // Task 4.12: it now waits in Recently deleted (the list and the count on You), and it leaves its tags'
-        // counts and its Era's weeks (D-30).
-        queryClient.invalidateQueries({ queryKey: queryKeys.deleted() }),
-        queryClient.invalidateQueries({ queryKey: queryKeys.tags() }),
-        queryClient.invalidateQueries({ queryKey: queryKeys.eras() }),
-      ]);
-    },
-    // A 404 means another tab or device deleted or erased it first (F-09 edge case): read the screens again so the
-    // stale card leaves, as restore and erase do for their list (4.12 review).
-    onError: async (error) => {
-      if (!(error instanceof ApiProblem) || error.status !== 404) return;
-      await Promise.all([
-        dropAndRefetch(queryClient, queryKeys.feed()),
-        dropAndRefetch(queryClient, queryKeys.onThisDay()),
-        dropAndRefetch(queryClient, queryKeys.weeks()),
-        dropAndRefetch(queryClient, queryKeys.timelines()),
-        queryClient.invalidateQueries({ queryKey: queryKeys.deleted() }),
-      ]);
-    },
   });
 }

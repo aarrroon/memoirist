@@ -2,6 +2,7 @@ import { http, HttpResponse } from 'msw';
 import type { Entry, Media } from '../../api/entries';
 import type { Tag } from '../../api/tags';
 import type { Template } from '../../api/templates';
+import { headingsDoc } from '../../lib/templateDoc';
 import { weekOf } from '../../lib/time';
 import { entry, page, sampleWeeks, week } from './feed';
 
@@ -21,7 +22,8 @@ export const sampleTemplates: Template[] = [
   {
     id: 'template-night',
     name: 'Night out',
-    subheadings: ['Who was there', 'The best bit'],
+    // Task 4.29: rich text whose headings are the prompts.
+    contentJson: headingsDoc('Who was there', 'The best bit') as Template['contentJson'],
     createdAt: at,
     updatedAt: at,
   },
@@ -54,7 +56,12 @@ const problem = (status: number, suffix: string, fieldErrors?: Record<string, st
 /** What each upload's form held, in the order the forms were built (uploads go one at a time). */
 /** One part of an upload as the form held it. */
 type SentPart = { name: string; type: string; size: number };
-const sentForms: (SentPart & { purpose: string; thumbnail?: SentPart; screen?: SentPart })[] = [];
+const sentForms: (SentPart & {
+  purpose: string;
+  thumbnail?: SentPart;
+  screen?: SentPart;
+  durationMs?: string;
+})[] = [];
 let watching = false;
 
 /** Notes the file and purpose put in each FormData, so the upload handler can see them without reading the body. */
@@ -80,6 +87,8 @@ function watchForms() {
         last[key] = { name: filename ?? '', type: value.type, size: value.size };
       }
       if (key === 'purpose' && typeof value === 'string' && last) last.purpose = value;
+      // A voice note's length (task 4.26), sent as a whole number of milliseconds.
+      if (key === 'durationMs' && typeof value === 'string' && last) last.durationMs = value;
       append.apply(this, args);
     },
   });
@@ -145,6 +154,9 @@ export function fakeBackend() {
     }),
     // Before entries/:id, which would otherwise take "opened" for an id (task 4.8).
     http.get('*/api/v1/entries/opened', () => HttpResponse.json([])),
+    // Task 4.21: On this day too. Taken for an entry id, it answered 404, and the feed's refetch after a save showed
+    // its loading state for a moment, which took the saved entry (and its focus) off the page.
+    http.get('*/api/v1/entries/on-this-day', () => HttpResponse.json([])),
     http.post('*/api/v1/entries/:id/seal', async ({ params, request }) => {
       const body = (await request.json()) as { unlockDate: string };
       state.calls.push({ method: 'POST', path: `/entries/${String(params.id)}/seal`, body });
@@ -172,9 +184,18 @@ export function fakeBackend() {
       if (!found) return problem(404, 'not-found');
       if (body.version !== found.version) return problem(409, 'entry-stale');
       const entryDate = body.entryDate as string;
+      const tagIds = (body.tagIds as string[] | undefined) ?? [];
+      // A full replace, as the API does it (D-26, task 4.21): every field the body leaves out is cleared.
       const updated = {
         ...found,
         title: (body.title as string | undefined) ?? null,
+        contentJson: (body.contentJson as Entry['contentJson'] | undefined) ?? null,
+        templateId: (body.templateId as string | undefined) ?? null,
+        soundtrack: (body.soundtrack as string | undefined) ?? null,
+        replyToEntryId: (body.replyToEntryId as string | undefined) ?? null,
+        tags: state.tags
+          .filter((t) => tagIds.includes(t.id))
+          .map((t) => ({ id: t.id, name: t.name, source: 'USER' })),
         entryDate,
         // As the server does (D-34): a new date clears date unknown and moves the entry to that date's week.
         dateUnknown: entryDate === found.entryDate ? found.dateUnknown : false,
@@ -183,6 +204,19 @@ export function fakeBackend() {
       };
       state.entries.set(found.id, updated);
       return HttpResponse.json(updated);
+    }),
+    // DELETE /media/{id} (task 4.21's edit removes a saved photo): the photo leaves its entry and the rest move up.
+    http.delete('*/api/v1/media/:id', ({ params }) => {
+      state.calls.push({ method: 'DELETE', path: `/media/${String(params.id)}`, body: null });
+      for (const held of state.entries.values()) {
+        if (!held.media.some((m) => m.id === params.id)) continue;
+        const media = held.media
+          .filter((m) => m.id !== params.id)
+          .map((m, displayOrder) => ({ ...m, displayOrder }));
+        state.entries.set(held.id, { ...held, media });
+        return new HttpResponse(null, { status: 204 });
+      }
+      return problem(404, 'not-found');
     }),
     http.delete('*/api/v1/entries/:id', ({ params }) => {
       state.calls.push({ method: 'DELETE', path: `/entries/${String(params.id)}`, body: null });
@@ -193,7 +227,7 @@ export function fakeBackend() {
       // The multipart body isn't read here: under jsdom, reading a body that holds a file fails ("Premature close",
       // Vitest's bridge from jsdom's Blob to Node's). The form capture built is read from watchForms() instead.
       const file = sentForms.shift() ?? { name: '', type: '', size: 0, purpose: '' };
-      const { purpose, thumbnail, screen } = file;
+      const { purpose, thumbnail, screen, durationMs } = file;
       state.calls.push({
         method: 'POST',
         path: `/entries/${String(params.id)}/media`,
@@ -203,6 +237,7 @@ export function fakeBackend() {
           type: file.type,
           ...(thumbnail ? { thumbnail } : {}),
           ...(screen ? { screen } : {}),
+          ...(durationMs !== undefined ? { durationMs } : {}),
         },
       });
       uploads++;
@@ -228,6 +263,8 @@ export function fakeBackend() {
         screenUrl: screen
           ? `http://localhost:8333/memoirist/new-${mediaCount}-screen.jpg?X-Amz-Signature=test`
           : null,
+        // As the server stores it (task 4.26): the length sent, or null.
+        durationMs: durationMs === undefined ? null : Number(durationMs),
       };
       state.entries.set(found.id, { ...found, media: [...found.media, media] });
       return HttpResponse.json(media, { status: 201 });

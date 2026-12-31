@@ -4,6 +4,7 @@ import { http, HttpResponse } from 'msw';
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 import type { Me } from '../../api/users';
 import { APPEARANCE_KEY } from '../../lib/appearance';
+import { finishExits, playExits } from '../../test/exitAnimations';
 import { devUser } from '../../test/msw/handlers';
 import { server } from '../../test/msw/server';
 import { renderApp } from '../../test/render';
@@ -102,6 +103,28 @@ describe('You', () => {
     await user.click(within(dialog).getByRole('button', { name: 'Remove' }));
     await waitFor(() => expect(patches.at(-1)).toEqual({ birthday: null }));
     expect(await screen.findByRole('button', { name: 'Birthday: Not set. Change' })).toBeVisible();
+  });
+
+  // Task 4.19 review: a dialog fades out as it closes (DESIGN.md §7), so it stays in the page, saying the same thing,
+  // until its closing animation ends; the next row opens a fresh one.
+  test('a setting’s dialog stays while it fades out after a save, then the next opens afresh', async () => {
+    playExits();
+    const user = userEvent.setup();
+    renderApp('/settings');
+    await user.click(await screen.findByRole('button', { name: /^Display name/ }));
+    const dialog = await screen.findByRole('dialog', { name: 'Display name' });
+    await user.clear(within(dialog).getByLabelText('Display name'));
+    await user.type(within(dialog).getByLabelText('Display name'), 'Sam');
+    await user.click(within(dialog).getByRole('button', { name: 'Save' }));
+    await waitFor(() => expect(dialog).toHaveAttribute('data-state', 'closed'));
+    expect(dialog).toBeInTheDocument();
+    expect(dialog).toHaveTextContent('Display name');
+    finishExits();
+    expect(dialog).not.toBeInTheDocument();
+
+    await user.click(screen.getByRole('button', { name: /^Timezone/ }));
+    const next = await screen.findByRole('dialog', { name: 'Timezone' });
+    expect(within(next).getByLabelText('Timezone')).toHaveValue('Australia/Melbourne');
   });
 
   test('Appearance switches the whole app at once and is kept on the device', async () => {

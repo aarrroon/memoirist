@@ -36,7 +36,7 @@ function NavItem({
       <Link
         to={to}
         aria-current={current ? 'page' : undefined}
-        className="flex h-11 items-center gap-3 rounded-sm px-3 text-body text-ink-2 aria-[current=page]:bg-surface aria-[current=page]:font-strong aria-[current=page]:text-ink"
+        className="flex h-11 items-center gap-3 rounded-sm px-3 text-body text-ink-2 transition-colors duration-(--duration-quick) hover:bg-raised hover:text-ink aria-[current=page]:bg-surface aria-[current=page]:font-strong aria-[current=page]:text-ink"
       >
         <Icon size={20} aria-hidden />
         {label}

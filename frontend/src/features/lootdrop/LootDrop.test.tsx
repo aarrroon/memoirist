@@ -1,4 +1,4 @@
-import { screen, waitFor, within } from '@testing-library/react';
+import { fireEvent, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { delay, http, HttpResponse } from 'msw';
 import { afterEach, beforeAll, beforeEach, describe, expect, test, vi } from 'vitest';
@@ -13,6 +13,7 @@ import {
   week,
   withCopies,
 } from '../../test/msw/feed';
+import { finishExits, playExits } from '../../test/exitAnimations';
 import { server } from '../../test/msw/server';
 import { renderApp } from '../../test/render';
 
@@ -103,7 +104,7 @@ describe('the Loot Drop page', SLOW, () => {
     // The opening moment is said once on the page (design.md: no fact repeated).
     expect(screen.getAllByText(/25 January 2027/)).toHaveLength(1);
     expect(screen.getByRole('button', { name: 'Extend the seal' })).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: 'Delete' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Delete' })).toHaveClass('text-danger');
   });
 
   test('extends the seal to a later day, opening at 9:00 am in the user’s zone, after a confirmation', async () => {
@@ -123,8 +124,11 @@ describe('the Loot Drop page', SLOW, () => {
     );
 
     await user.click(within(panel).getByRole('button', { name: 'Extend the seal' }));
-    const confirm = await screen.findByRole('alertdialog', { name: 'Seal this Loot Drop?' });
-    expect(confirm).toHaveTextContent('Opens Thursday 28 January 2027 at 9:00 am, in 65 days.');
+    // Task 4.23 (UX-10): the question is about extending, and names both dates, the new one and the one it replaces.
+    const confirm = await screen.findByRole('alertdialog', { name: 'Extend the seal?' });
+    expect(confirm).toHaveTextContent(
+      'It will open on Thursday 28 January 2027 at 9:00 am instead of Monday 25 January 2027, in 65 days.',
+    );
     await user.click(within(confirm).getByRole('button', { name: 'Extend the seal' }));
 
     // 9:00 am on 28 January in Melbourne (daylight time, +11) is 22:00 UTC on the 27th.
@@ -137,6 +141,11 @@ describe('the Loot Drop page', SLOW, () => {
     );
     expect(await screen.findByText('in 65 days')).toBeInTheDocument();
     expect(screen.queryByRole('dialog', { name: 'Extend the seal' })).not.toBeInTheDocument();
+    // A polite status line says so, with only dates (D-10).
+    const statuses = screen.getAllByRole('status');
+    expect(statuses.some((s) => s.textContent === 'Seal extended. Opens Thu 28 Jan 2027.')).toBe(
+      true,
+    );
   });
 
   test('a 409 entry-sealed reads as a friendly message, never the server’s words', async () => {
@@ -211,6 +220,30 @@ describe('the Loot Drop page', SLOW, () => {
     expect(sent).toEqual([]);
   });
 
+  // Task 4.19 review: the panel slides away as it closes (DESIGN.md §7), so it stays in the page until its closing
+  // animation ends; it was drawn only while open, and gone at once. Each opening still starts with nothing chosen.
+  test('the Extend panel stays while it slides away, then opens afresh', async () => {
+    playExits();
+    entryApi();
+    const user = userEvent.setup();
+    renderApp('/entries/entry-sealed');
+    await user.click(await screen.findByRole('button', { name: 'Extend the seal' }));
+    const panel = await screen.findByRole('dialog', { name: 'Extend the seal' }, LAZY);
+    await user.click(within(panel).getByRole('radio', { name: 'Pick a date' }));
+    await user.keyboard('{Escape}');
+    expect(panel).toHaveAttribute('data-state', 'closed');
+    expect(within(panel).getByRole('radio', { name: 'Pick a date' })).toBeChecked();
+    finishExits();
+    expect(panel).not.toBeInTheDocument();
+    await waitFor(() =>
+      expect(screen.getByRole('button', { name: 'Extend the seal' })).toHaveFocus(),
+    );
+
+    await user.click(screen.getByRole('button', { name: 'Extend the seal' }));
+    const again = await screen.findByRole('dialog', { name: 'Extend the seal' });
+    expect(within(again).getByRole('radio', { name: 'Pick a date' })).not.toBeChecked();
+  });
+
   test('Escape on the delete question keeps the Loot Drop and puts focus back on Delete', async () => {
     const sent = entryApi();
     const user = userEvent.setup();
@@ -227,13 +260,22 @@ describe('the Loot Drop page', SLOW, () => {
     const sent = entryApi();
     const user = userEvent.setup();
     const { router } = renderApp('/entries/entry-sealed');
-    await user.click(await screen.findByRole('button', { name: 'Delete' }));
+    const trigger = await screen.findByRole('button', { name: 'Delete' });
+    // Decision 61: --danger words on the trigger, a filled --danger button in the question.
+    expect(trigger).toHaveClass('text-danger');
+    await user.click(trigger);
     const confirm = await screen.findByRole('alertdialog', { name: 'Delete this Loot Drop?' });
     expect(confirm).toHaveTextContent('It moves to Recently deleted, still sealed.');
-    await user.click(within(confirm).getByRole('button', { name: 'Delete' }));
+    const remove = within(confirm).getByRole('button', { name: 'Delete' });
+    expect(remove).toHaveClass('bg-danger', 'text-on-danger');
+    await user.click(remove);
 
     await waitFor(() => expect(router.state.location.pathname).toBe('/'));
     expect(sent).toEqual([{ method: 'DELETE', path: '/entries/entry-sealed', body: null }]);
+    // Task 4.23 (decision 20): the Journal opens first, then a toast offers Undo; the Journal has focus (decision 15).
+    expect(await screen.findByText('Moved to Recently deleted', {}, LAZY)).toBeVisible();
+    expect(screen.getByRole('button', { name: 'Undo' })).toBeVisible();
+    await waitFor(() => expect(screen.getByRole('main')).toHaveFocus());
   });
 
   test('an entry that isn’t there says so', async () => {
@@ -299,6 +341,7 @@ const openedRow = (
   photoCount: 0,
   voiceNoteCount: 0,
   firstMediaKind: null,
+  thumbnailUrl: null,
   tags: [],
   createdAt: '2025-10-27T09:00:00Z',
   unlockDate: '2026-11-23T22:00:00Z',
@@ -390,12 +433,49 @@ describe('the Opened row (D-10, D-41)', SLOW, () => {
     );
     renderApp('/');
     expect(await screen.findByText('today')).toBeInTheDocument();
+    const article = document.querySelector('[data-entry-id="entry-soon"]')!;
 
     open = true;
     vi.setSystemTime(new Date(NOW.getTime() + 1000));
     expect(
       await screen.findByRole('heading', { name: 'A note to tonight' }, { timeout: 4000 }),
     ).toBeInTheDocument();
-    expect(await screen.findByText('A Loot Drop opened')).toBeInTheDocument();
+    // Task 4.28 (DESIGN.md §7): its card fades out over the entry, out of the way of a tap, as the entry fades in;
+    // then it is gone. The Opened row rises in.
+    const card = article.querySelector('a[aria-label^="Sealed Loot Drop"]')!.parentElement!;
+    expect(card).toHaveClass('absolute', 'animate-fade-out');
+    expect(card).toHaveAttribute('inert');
+    const body = article.querySelector('.entry-opens')!;
+    expect(body).toHaveTextContent('A note to tonight');
+    // jsdom has no AnimationEvent, so React listens for the old WebKit name.
+    fireEvent(body, new Event('webkitAnimationEnd', { bubbles: true }));
+    expect(card).not.toBeInTheDocument();
+    expect(body).not.toHaveClass('entry-opens');
+    await screen.findByText('A Loot Drop opened');
+    expect(screen.getByRole('region', { name: 'Opened Loot Drops' })).toHaveClass(
+      'animate-rise-in',
+      'makes-room',
+    );
+  });
+
+  test('an entry and an Opened row that were there when the feed loaded just show (task 4.28)', async () => {
+    const already = entry('entry-letter', '2026-11-24', {
+      title: 'A note to tonight',
+      unlockDate: '2026-11-23T22:00:00Z',
+    });
+    server.use(
+      http.get('*/api/v1/feed', () =>
+        HttpResponse.json(
+          page([week('week-this', '2026-11-23', '2026-11-29', [], [already], null)]),
+        ),
+      ),
+      http.get('*/api/v1/entries/opened', () =>
+        HttpResponse.json([openedRow('entry-letter', 'A note to tonight')]),
+      ),
+    );
+    renderApp('/');
+    const row = await screen.findByRole('region', { name: 'Opened Loot Drops' });
+    expect(row).not.toHaveClass('animate-rise-in');
+    expect(document.querySelector('.entry-opens')).toBeNull();
   });
 });

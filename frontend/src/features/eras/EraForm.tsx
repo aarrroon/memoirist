@@ -19,6 +19,7 @@ import {
   AlertDialogDescription,
   AlertDialogTitle,
 } from '../../components/ui/dialog';
+import { useOpening } from '../../lib/dialog';
 import { EARLIEST_DAY } from '../../lib/time';
 import { SoundtrackField } from '../music/SoundtrackField';
 import { CoverPicker } from './CoverPicker';
@@ -77,13 +78,16 @@ export function EraForm({
   era,
   open,
   onOpenChange,
+  onSaved,
 }: {
   era?: Era | EraDetail;
   open: boolean;
   onOpenChange: (open: boolean) => void;
+  /** An edit was saved: the Era page says so in its status line (task 4.23, UX-08). */
+  onSaved?: () => void;
 }) {
   return era ? (
-    <EditEra era={era} open={open} onOpenChange={onOpenChange} />
+    <EditEra era={era} open={open} onOpenChange={onOpenChange} onSaved={onSaved} />
   ) : (
     <NewEra open={open} onOpenChange={onOpenChange} />
   );
@@ -92,15 +96,17 @@ export function EraForm({
 function NewEra({ open, onOpenChange }: { open: boolean; onOpenChange: (open: boolean) => void }) {
   const create = useCreateEra();
   const navigate = useNavigate();
+  const opening = useOpening(open);
   return (
     <EraFieldsDialog
-      key={String(open)}
+      key={opening}
       title="New Era"
       open={open}
       onOpenChange={onOpenChange}
       mutation={create}
       onSaved={(era) => {
         onOpenChange(false);
+        // The New Era button stays behind on the list: the new Era's screen takes focus (AppShell, task 4.23).
         void navigate(`/eras/${era.id}`);
       }}
     />
@@ -111,29 +117,35 @@ function EditEra({
   era,
   open,
   onOpenChange,
+  onSaved,
 }: {
   era: Era | EraDetail;
   open: boolean;
   onOpenChange: (open: boolean) => void;
+  onSaved?: () => void;
 }) {
   const update = useUpdateEra(era);
   const remove = useDeleteEra();
-  const navigate = useNavigate();
   const [asking, setAsking] = useState(false);
+  const opening = useOpening(open);
   return (
     <>
       <EraFieldsDialog
         // Remade on each opening, so the fields start from the Era as it is then and the dialog remembers the
-        // button that opened it. Not keyed by updatedAt: a save would remake it mid-close and lose the focus return.
-        key={String(open)}
+        // button that opened it, and never on a close, so it fades out (lib/dialog.ts, DESIGN.md §7). Not keyed by
+        // updatedAt: a save would remake it mid-close and lose the focus return.
+        key={opening}
         title="Edit Era"
         era={era}
         open={open}
         onOpenChange={onOpenChange}
         mutation={update}
-        onSaved={() => onOpenChange(false)}
+        onSaved={() => {
+          onOpenChange(false);
+          onSaved?.();
+        }}
         extra={
-          <Button variant="quiet" onClick={() => setAsking(true)}>
+          <Button variant="quiet" tone="danger" onClick={() => setAsking(true)}>
             Delete
           </Button>
         }
@@ -155,18 +167,13 @@ function EditEra({
             </AlertDialogCancel>
             <AlertDialogAction asChild>
               <Button
-                className="border-danger text-danger"
+                variant="danger"
                 disabled={remove.isPending}
                 onClick={(event) => {
                   // Stay open until the server answers, so a failure can be read here.
                   event.preventDefault();
-                  remove.mutate(era.id, {
-                    onSuccess: () => {
-                      setAsking(false);
-                      onOpenChange(false);
-                      void navigate('/eras');
-                    },
-                  });
+                  // useDeleteEra opens the Eras list itself, which says what happened (task 4.23, UX-02).
+                  remove.mutate(era);
                 }}
               >
                 Delete Era

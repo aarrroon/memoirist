@@ -87,10 +87,15 @@ class SchemaConstraintsTest {
                                 + ", 'Backwards', DATE '2026-02-01', DATE '2026-01-01')",
                         "chk_eras_dates"),
                 Arguments.of(
-                        "a template whose subheadings are an object, not an array",
-                        "INSERT INTO templates (user_id, name, subheadings) VALUES (" + DEV_USER
-                                + ", 'Bad', '{\"a\": 1}'::jsonb)",
-                        "chk_templates_subheadings_array"),
+                        "a template whose content is a list, not a document (task 4.29)",
+                        "INSERT INTO templates (user_id, name, content_json) VALUES (" + DEV_USER
+                                + ", 'Bad', '[\"Where?\"]'::jsonb)",
+                        "chk_templates_content_doc"),
+                Arguments.of(
+                        "a template whose content is an object that isn't a doc",
+                        "INSERT INTO templates (user_id, name, content_json) VALUES (" + DEV_USER
+                                + ", 'Bad', '{\"type\": \"paragraph\"}'::jsonb)",
+                        "chk_templates_content_doc"),
                 Arguments.of(
                         "the tag 'work' when 'Work' exists (case-insensitive, D-26)",
                         "INSERT INTO tags (user_id, name) VALUES (" + DEV_USER + ", 'work')",
@@ -144,6 +149,19 @@ class SchemaConstraintsTest {
                                 + " screen_key) VALUES (" + ENTRY + ", 'users/dev/note.webm', 'audio/webm', 1, 1024,"
                                 + " 'users/dev/note-screen.jpg')",
                         "chk_media_copies_images_only"),
+                // V4 (task 4.26): only a voice note has a length, and a length is at least 1 ms.
+                Arguments.of(
+                        "a photo with a length",
+                        "INSERT INTO media (entry_id, object_key, media_type, display_order, file_size_bytes,"
+                                + " duration_ms) VALUES (" + ENTRY + ", 'users/dev/timed.jpg', 'image/jpeg', 1, 1024,"
+                                + " 5000)",
+                        "chk_media_duration"),
+                Arguments.of(
+                        "a voice note zero milliseconds long",
+                        "INSERT INTO media (entry_id, object_key, media_type, display_order, file_size_bytes,"
+                                + " duration_ms) VALUES (" + ENTRY + ", 'users/dev/empty.webm', 'audio/webm', 1, 1024,"
+                                + " 0)",
+                        "chk_media_duration"),
                 // The two UNIQUE constraints that V1 declares inline get Postgres's default names, not
                 // uq_<table>_<cols> (journal 2.3, section 4). If a later migration renames them, this test says so.
                 Arguments.of(
@@ -197,10 +215,11 @@ class SchemaConstraintsTest {
                         .single())
                 .as("a new Era is not pinned and is ongoing")
                 .isEqualTo("false|ongoing");
-        assertThat(jdbc.sql("SELECT subheadings::text FROM templates WHERE name = 'Template'")
+        assertThat(jdbc.sql("SELECT content_json::text FROM templates WHERE name = 'Template'")
                         .query(String.class)
                         .single())
-                .isEqualTo("[]");
+                .as("a template with no words is the empty editor's document (task 4.29)")
+                .isEqualTo("{\"type\": \"doc\", \"content\": [{\"type\": \"paragraph\"}]}");
         assertThat(jdbc.sql("SELECT is_closed::text FROM weekly_logs WHERE start_date = DATE '2026-10-26'")
                         .query(String.class)
                         .single())

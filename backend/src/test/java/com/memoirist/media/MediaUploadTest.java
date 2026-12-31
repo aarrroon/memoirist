@@ -64,12 +64,15 @@ class MediaUploadTest extends MediaApiTest {
                         "width",
                         "height",
                         "thumbnailUrl",
-                        "screenUrl");
+                        "screenUrl",
+                        "durationMs");
         assertThat(media)
                 .containsEntry("entryId", entryId)
                 .containsEntry("mediaType", "image/jpeg")
                 .containsEntry("purpose", "PHOTO")
-                .containsEntry("displayOrder", 0);
+                .containsEntry("displayOrder", 0)
+                // Only a voice note has a length (task 4.26).
+                .containsEntry("durationMs", null);
         assertThat(((Number) media.get("fileSizeBytes")).longValue()).isEqualTo(4096);
         assertThat(media.get("uploadedAt").toString()).endsWith("Z");
 

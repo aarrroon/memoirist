@@ -4,8 +4,10 @@ import userEvent from '@testing-library/user-event';
 import { http, HttpResponse } from 'msw';
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 import type { Week } from '../../api/feed';
-import { useDeleteEntry, useSeal } from '../../api/lootDrops';
+import { useDeleteEntry } from '../../api/deleteEntry';
+import { useSeal } from '../../api/lootDrops';
 import type { ReactNode } from 'react';
+import { finishExits, playExits } from '../../test/exitAnimations';
 import { entry, photo, sealedEntry, week, withCopies } from '../../test/msw/feed';
 import { server } from '../../test/msw/server';
 import { grampiansWeek } from '../../test/msw/week';
@@ -105,14 +107,21 @@ describe('week summary', () => {
     ]);
     expect(tags[0]).toHaveAttribute('href', '/entries?tag=tag-grampians');
 
-    expect((await bars()).map((bar) => bar.getAttribute('aria-label'))).toEqual([
+    // Each bar is named from its own words (task 4.25: no aria-label, so what is drawn is a run of the name).
+    const names = [
       'Packing list, round two, Monday 19 October, 1 photo',
       'Halls Gap, finally, Friday 23 October, 3 photos',
       'Loot Drop, Saturday 24 October, Opens 25 Oct 2027',
       'Sunrise at the Pinnacle, Saturday 24 October, 4 photos, 1 voice note',
       'Diary page, Saturday 24 October, 1 photo',
       'Voice note, Sunday 25 October, 1 voice note',
-    ]);
+    ];
+    const found = await bars();
+    expect(found).toHaveLength(names.length);
+    found.forEach((bar, index) => {
+      expect(bar).not.toHaveAttribute('aria-label');
+      expect(bar).toHaveAccessibleName(names[index]);
+    });
   });
 
   test('each tile is the photo’s thumbnail, falling back to the next size up (D-43)', async () => {
@@ -146,15 +155,21 @@ describe('week summary', () => {
   test('display titles fall back from the title to the first non-heading line, then to the media', async () => {
     serveWeek(grampiansWeek);
     renderApp('/weeks/week-gramp');
-    const titles = (await bars()).map((bar) => bar.textContent);
+    // What is drawn: the bar's words without those only a screen reader says (Unseen, task 4.25).
+    const drawn = (bar: HTMLElement) => {
+      const copy = bar.cloneNode(true) as HTMLElement;
+      copy.querySelectorAll('.sr-only').forEach((node) => node.remove());
+      return (copy.textContent ?? '').replace(/\s+/g, ' ').trim();
+    };
+    const titles = (await bars()).map(drawn);
     expect(titles).toEqual([
-      'Mon 19Packing list, round two1',
+      'Mon 19Packing list, round two 1',
       // "Highlights" is the template's prompt, a heading: the line under it names the entry (D-24).
-      'Fri 23Halls Gap, finally3',
-      'Sat 24Loot DropOpens 25 Oct 2027',
-      'Sat 24Sunrise at the Pinnacle41',
-      'Sat 24Diary page1',
-      'Sun 25Voice note1',
+      'Fri 23Halls Gap, finally 3',
+      'Sat 24Loot Drop Opens 25 Oct 2027',
+      'Sat 24Sunrise at the Pinnacle 4 1',
+      'Sat 24Diary page 1',
+      'Sun 25Voice note 1',
     ]);
     expect(screen.queryByText('Highlights')).toBeNull();
   });
@@ -172,8 +187,8 @@ describe('week summary', () => {
 
     const [bar] = await bars();
     expect(bar).toHaveAttribute('href', '/entries/e-sealed');
-    expect(bar).toHaveAttribute('aria-label', 'Loot Drop, Saturday 24 October, Opens 25 Oct 2027');
-    expect(bar!.textContent).toBe('Sat 24Loot DropOpens 25 Oct 2027');
+    expect(bar).toHaveAccessibleName('Loot Drop, Saturday 24 October, Opens 25 Oct 2027');
+    expect(bar!.textContent).toBe('Sat 24Loot Drop, Saturday 24 October, Opens 25 Oct 2027');
     // The star mark is drawn (aria-hidden); there is no padlock icon, and nothing private anywhere on the page.
     expect(bar!.querySelector('svg use')).not.toBeNull();
     expect(screen.queryByText(/secret/i)).toBeNull();
@@ -249,8 +264,11 @@ describe('week summary', () => {
         body: { title: 'Halls Gap weekend', soundtrack: 'spotify:track:4uLU6hMCjMI75M1A2tKUQC' },
       },
     ]);
-    // Focus goes back to the button that opened the dialog.
+    // Focus goes back to the button that opened the dialog, and a polite line says it saved (task 4.23, UX-08).
     expect(screen.getByRole('button', { name: 'Edit week' })).toHaveFocus();
+    expect(screen.getAllByRole('status').some((line) => line.textContent === 'Week saved.')).toBe(
+      true,
+    );
   });
 
   test('a week with every entry sealed still shows its own soundtrack, and Edit week changes it (D-35)', async () => {
@@ -282,6 +300,28 @@ describe('week summary', () => {
     });
   });
 
+  // Task 4.19 review: a dialog fades out as it closes (DESIGN.md §7), so Edit week stays in the page until its closing
+  // animation ends, and the next opening starts from the week as it is.
+  test('Edit week stays while it fades out, then opens afresh', async () => {
+    playExits();
+    const user = userEvent.setup();
+    serveWeek(grampiansWeek);
+    renderApp('/weeks/week-gramp');
+    await user.click(await screen.findByRole('button', { name: 'Edit week' }));
+    const dialog = await screen.findByRole('dialog', { name: 'Edit week' });
+    await user.type(within(dialog).getByLabelText('Name'), ' draft');
+    await user.keyboard('{Escape}');
+    expect(dialog).toHaveAttribute('data-state', 'closed');
+    expect(dialog).toBeInTheDocument();
+    finishExits();
+    expect(dialog).not.toBeInTheDocument();
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Edit week' })).toHaveFocus());
+
+    await user.click(screen.getByRole('button', { name: 'Edit week' }));
+    const again = await screen.findByRole('dialog', { name: 'Edit week' });
+    expect(within(again).getByLabelText('Name')).toHaveValue('Grampians Trip Week');
+  });
+
   test('an empty name clears the title, and the week is called by its dates again', async () => {
     const user = userEvent.setup();
     const sent = serveWeek(grampiansWeek);
@@ -301,8 +341,17 @@ describe('week summary', () => {
     await user.click(await screen.findByRole('button', { name: 'Close week' }));
     expect(await screen.findByRole('button', { name: 'Reopen week' })).toBeVisible();
     expect(screen.getByText(/· Closed$/)).toBeVisible();
+    // A change made in place says so in a polite status line (task 4.23, UX-08); a closed week still takes entries.
+    expect(
+      screen
+        .getAllByRole('status')
+        .some((line) => line.textContent === 'Week closed. You can still add to it.'),
+    ).toBe(true);
     await user.click(screen.getByRole('button', { name: 'Reopen week' }));
     expect(await screen.findByRole('button', { name: 'Close week' })).toBeVisible();
+    expect(
+      screen.getAllByRole('status').some((line) => line.textContent === 'Week reopened.'),
+    ).toBe(true);
     expect(sent.map((call) => call.path)).toEqual([
       '/api/v1/weekly-logs/week-gramp/close',
       '/api/v1/weekly-logs/week-gramp/reopen',
@@ -357,7 +406,9 @@ describe('week summary', () => {
       // The first render after Back, before any refetch lands: the cached whole copy must not be drawn (review 2).
       expect(screen.queryByText('Halls Gap, finally')).toBeNull();
       await waitFor(async () =>
-        expect((await bars())[1]!.textContent).toBe('Fri 23Loot DropOpens 2 Mar 2027'),
+        expect((await bars())[1]).toHaveAccessibleName(
+          'Loot Drop, Friday 23 October, Opens 2 Mar 2027',
+        ),
       );
       expect(screen.queryByText('Halls Gap, finally')).toBeNull();
       expect(screen.getAllByRole('definition')[0]!.closest('dl')!.textContent).toBe(

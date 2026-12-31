@@ -23,7 +23,6 @@ import jakarta.persistence.EntityManagerFactory;
 import jakarta.persistence.metamodel.EntityType;
 import java.time.Instant;
 import java.time.LocalDate;
-import java.util.List;
 import java.util.Set;
 import java.util.UUID;
 import java.util.stream.Collectors;
@@ -165,10 +164,15 @@ class EntityMappingTest {
     }
 
     @Test
-    void aTemplateRoundTripsAndItsHeadingsAreAJsonArray() {
+    void aTemplateRoundTripsAndItsDocumentIsARealJsonObject() throws Exception {
         User user = users.save(Fixtures.user());
-        Template template = new Template(
-                UUID.randomUUID(), user.getId(), "Evening reflection", List.of("What went well?", "What didn't?"));
+        JsonNode document = JSON.readTree("""
+                {"type":"doc","content":[
+                  {"type":"heading","attrs":{"level":2},"content":[{"type":"text","text":"What went well?"}]},
+                  {"type":"bulletList","content":[{"type":"listItem","content":[
+                    {"type":"paragraph","content":[{"type":"text","text":"Sleep","marks":[{"type":"bold"}]}]}]}]}]}
+                """);
+        Template template = new Template(UUID.randomUUID(), user.getId(), "Evening reflection", document);
 
         Template loaded = saveClearAndLoad(
                 template,
@@ -176,15 +180,15 @@ class EntityMappingTest {
                         .findByIdAndUserId(template.getId(), user.getId())
                         .orElseThrow());
 
-        assertThat(loaded.getSubheadings()).containsExactly("What went well?", "What didn't?");
+        assertThat(loaded.getContentJson()).isEqualTo(document);
         assertThat(loaded.getName()).isEqualTo("Evening reflection");
-        assertThat(jdbc.sql("SELECT jsonb_typeof(subheadings) || ':' || jsonb_array_length(subheadings) FROM templates"
+        assertThat(jdbc.sql("SELECT jsonb_typeof(content_json) || ':' || (content_json ->> 'type') FROM templates"
                                 + " WHERE id = :id")
                         .param("id", template.getId())
                         .query(String.class)
                         .single())
-                .as("stored as a real JSON array, not as a string")
-                .isEqualTo("array:2");
+                .as("stored as a real JSON object (task 4.29), not as a string")
+                .isEqualTo("object:doc");
     }
 
     @Test
@@ -225,7 +229,7 @@ class EntityMappingTest {
     void anEntryRoundTripsWithEveryColumnFilled() throws Exception {
         User user = users.save(Fixtures.user());
         WeeklyLog week = weeks.save(Fixtures.week(user.getId()));
-        Template template = templates.save(new Template(UUID.randomUUID(), user.getId(), "Morning", List.of("Goals")));
+        Template template = templates.save(Fixtures.template(user.getId(), "Morning", "Goals"));
         Entry lootDrop = entries.save(Fixtures.entry(user.getId(), week));
         JsonNode caption = JSON.readTree("""
                 {"type":"doc","content":[

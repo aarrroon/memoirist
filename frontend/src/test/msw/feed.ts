@@ -41,6 +41,7 @@ export function photo(
     height: size?.height ?? null,
     thumbnailUrl: null,
     screenUrl: null,
+    durationMs: null,
   };
 }
 
@@ -60,12 +61,18 @@ export function withCopies(
   };
 }
 
-/** A voice note: no size (D-17). */
-export function voiceNote(id: string, entryId: string, displayOrder = 0): Media {
+/** A voice note: no size (D-17), and the length its recorder measured or null for an older note (task 4.26). */
+export function voiceNote(
+  id: string,
+  entryId: string,
+  displayOrder = 0,
+  durationMs: number | null = null,
+): Media {
   return {
     ...photo(id, entryId, displayOrder, null),
     fileUrl: `http://localhost:8333/memoirist/${id}.webm?X-Amz-Signature=test`,
     mediaType: 'audio/webm',
+    durationMs,
   };
 }
 

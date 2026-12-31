@@ -520,8 +520,12 @@ class EraEndpointTest {
                             "pinnedInFeed",
                             "createdAt",
                             "updatedAt",
-                            "weeklyLogs");
+                            "weeklyLogs",
+                            "photoCount",
+                            "voiceNoteCount");
             assertThat(body).containsEntry("id", id).containsEntry("weeklyLogs", List.of());
+            // Task 4.26: an Era with nothing in it counts zero, never null.
+            assertThat(body).containsEntry("photoCount", 0).containsEntry("voiceNoteCount", 0);
         });
     }
 

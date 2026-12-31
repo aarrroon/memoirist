@@ -17,6 +17,7 @@ import {
   todayIn,
   chipDay,
   formatClock,
+  draftLabel,
   fromPickerDate,
   toPickerDate,
   weekOf,
@@ -198,6 +199,17 @@ describe('the feed’s weeks and sealed cards (task 4.4)', () => {
     expect(formatWeekRange('2026-12-28', '2027-01-03')).toBe('28 December 2026 – 3 January 2027');
   });
 
+  test('in a toast or notice, a week of another year names its year (task 4.23, UX-13)', () => {
+    const today = '2026-12-05';
+    expect(formatWeekRange('2019-06-10', '2019-06-16', today)).toBe('10–16 June 2019');
+    expect(formatWeekRange('2025-06-30', '2025-07-06', today)).toBe('30 June – 6 July 2025');
+    // This year's week stays short, and a week across New Year already names both years.
+    expect(formatWeekRange('2026-11-16', '2026-11-22', today)).toBe('16–22 November');
+    expect(formatWeekRange('2025-12-29', '2026-01-04', today)).toBe(
+      '29 December 2025 – 4 January 2026',
+    );
+  });
+
   test('a day is inside a week from its Monday to its Sunday, both included', () => {
     expect(isWithin('2026-11-23', '2026-11-23', '2026-11-29')).toBe(true);
     expect(isWithin('2026-11-29', '2026-11-23', '2026-11-29')).toBe(true);
@@ -254,6 +266,20 @@ describe('capture (task 4.6)', () => {
     expect(formatClock('2026-10-03T15:30:00Z', MELBOURNE)).toBe('1:30 am');
     expect(formatClock('2026-10-03T16:30:00Z', MELBOURNE)).toBe('3:30 am');
     expect(formatClock('2026-11-24T08:41:00Z', KOLKATA)).toBe('2:11 pm');
+  });
+
+  test('a draft from an earlier day keeps its own time (task 4.20, DW-06)', () => {
+    // 7:30 am on Wednesday 25 November in Melbourne.
+    const now = utc('2026-11-24T20:30:00Z');
+    expect(draftLabel('2026-11-24T20:29:00Z', MELBOURNE, now)).toBe('Draft saved 7:29 am');
+    // 11:40 pm on Tuesday 24 November in Melbourne is still "today" in New York's Tuesday.
+    expect(draftLabel('2026-11-24T12:40:00Z', MELBOURNE, now)).toBe(
+      'Draft from 11:40 pm yesterday',
+    );
+    expect(draftLabel('2026-11-24T12:40:00Z', NEW_YORK, now)).toBe('Draft saved 7:40 am');
+    expect(draftLabel('2026-11-22T12:40:00Z', MELBOURNE, now)).toBe(
+      'Draft from 11:40 pm on Sun 22 Nov',
+    );
   });
 
   test('the picker’s Date round-trips to the same calendar day, back to 1900', () => {

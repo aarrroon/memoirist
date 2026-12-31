@@ -39,7 +39,7 @@ export interface paths {
         get: operations["get_1"];
         /**
          * Replace a template
-         * @description A full replace: the name and the whole list of subheadings. Entries already written from the template are unaffected.
+         * @description A full replace: the name and the whole document. Entries already written from the template are unaffected.
          */
         put: operations["update_1"];
         post?: never;
@@ -205,7 +205,7 @@ export interface paths {
         put?: never;
         /**
          * Create a template
-         * @description A name and up to 20 prompts. Also how a starter template is added to the user's own.
+         * @description A name and a TipTap document whose headings are the prompts, checked like an entry's caption (D-05). Also how a starter template is added to the user's own.
          */
         post: operations["create"];
         delete?: never;
@@ -354,7 +354,7 @@ export interface paths {
         put?: never;
         /**
          * Add a photo, a diary page or a voice note
-         * @description A multipart form with the file, and optionally where to put it and what it is. The type is the Content-Type of the file part: JPEG, PNG or WebP images, WebM, MP4 or MP3 audio. At most 25 MB per file and 20 items per entry. A photo or diary page may bring its smaller copies (D-43): thumbnail (480 px) and screen (1600 px), each a JPEG, PNG or WebP image.
+         * @description A multipart form with the file, and optionally where to put it and what it is. The type is the Content-Type of the file part: JPEG, PNG or WebP images, WebM, MP4 or MP3 audio. At most 25 MB per file and 20 items per entry. A photo or diary page may bring its smaller copies (D-43): thumbnail (480 px) and screen (inside 1000 x 1250 px), each a JPEG, PNG or WebP image. A voice note may bring its length in milliseconds (durationMs).
          */
         post: operations["upload"];
         delete?: never;
@@ -584,6 +584,8 @@ export interface components {
             height: number | null;
             thumbnailUrl: string | null;
             screenUrl: string | null;
+            /** Format: int32 */
+            durationMs: number | null;
         };
         WeekEraResponse: {
             /** Format: uuid */
@@ -610,13 +612,13 @@ export interface components {
         };
         TemplateUpdateRequest: {
             name: string;
-            subheadings: string[];
+            contentJson: components["schemas"]["TipTapDocument"];
         };
         TemplateResponse: {
             /** Format: uuid */
             id: string;
             name: string;
-            subheadings: string[];
+            contentJson: components["schemas"]["TipTapDocument"];
             /** Format: date-time */
             createdAt: string;
             /** Format: date-time */
@@ -682,7 +684,7 @@ export interface components {
             /** Format: uuid */
             id?: string;
             name: string;
-            subheadings: string[];
+            contentJson: components["schemas"]["TipTapDocument"];
         };
         MusicSearchRequest: {
             query?: string;
@@ -745,6 +747,8 @@ export interface components {
              * @enum {string}
              */
             purpose: "PHOTO" | "PAGE_SCAN";
+            /** Format: int32 */
+            durationMs?: number;
         };
         UserUpdateRequest: {
             displayName?: string;
@@ -792,6 +796,10 @@ export interface components {
             /** Format: date-time */
             updatedAt: string;
             weeklyLogs: components["schemas"]["EraWeekResponse"][];
+            /** Format: int64 */
+            photoCount: number;
+            /** Format: int64 */
+            voiceNoteCount: number;
         };
         EraWeekResponse: {
             /** Format: uuid */
@@ -820,6 +828,7 @@ export interface components {
             voiceNoteCount: number | null;
             /** @enum {string|null} */
             firstMediaKind: "PHOTO" | "PAGE_SCAN" | "VOICE_NOTE" | null;
+            thumbnailUrl: string | null;
             tags: components["schemas"]["EntryTagResponse"][];
             /** Format: date-time */
             createdAt: string;
@@ -1031,7 +1040,7 @@ export interface operations {
                     "application/json": components["schemas"]["TemplateResponse"];
                 };
             };
-            /** @description validation-failed with fieldErrors, or malformed-request (unreadable JSON, a bad id) */
+            /** @description validation-failed with fieldErrors (name, contentJson), or malformed-request (unreadable JSON, a bad id) */
             400: {
                 headers: {
                     [name: string]: unknown;
@@ -1042,6 +1051,15 @@ export interface operations {
             };
             /** @description not-found: no such template, or it is another user's */
             404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description payload-too-large: contentJson is over 200 KB */
+            413: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -1680,7 +1698,7 @@ export interface operations {
                     "application/json": components["schemas"]["TemplateResponse"];
                 };
             };
-            /** @description validation-failed with fieldErrors (name, subheadings, subheadings[n]), or malformed-request (unreadable JSON, a bad X-Dev-User-Id) */
+            /** @description validation-failed with fieldErrors (name, contentJson), or malformed-request (unreadable JSON, a bad X-Dev-User-Id) */
             400: {
                 headers: {
                     [name: string]: unknown;
@@ -1700,6 +1718,15 @@ export interface operations {
             };
             /** @description conflict: the id belongs to another user's template */
             409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description payload-too-large: contentJson is over 200 KB */
+            413: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -2202,7 +2229,7 @@ export interface operations {
                     "application/json": components["schemas"]["MediaResponse"];
                 };
             };
-            /** @description validation-failed with fieldErrors: file (missing, empty, or the entry already has 20 items), purpose (not PHOTO or PAGE_SCAN), displayOrder (negative, or past the end), thumbnail or screen (empty, or sent with a voice note); or malformed-request (a bad id, displayOrder that isn't a whole number) */
+            /** @description validation-failed with fieldErrors: file (missing, empty, or the entry already has 20 items), purpose (not PHOTO or PAGE_SCAN), displayOrder (negative, or past the end), thumbnail or screen (empty, or sent with a voice note), durationMs (not between 1 and 86400000, or sent with a picture); or malformed-request (a bad id, displayOrder or durationMs that isn't a whole number) */
             400: {
                 headers: {
                     [name: string]: unknown;

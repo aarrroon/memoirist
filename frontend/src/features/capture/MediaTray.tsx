@@ -14,7 +14,8 @@ import { useRef, useState } from 'react';
 import { Popover, PopoverContent, PopoverTrigger } from '../../components/ui/popover';
 import { VoiceNote } from '../../components/VoiceNote';
 import { ACCEPT, isImageType, MAX_FILES } from '../../lib/files';
-import type { TrayItem } from './saveEntry';
+import { MOTION } from '../../lib/motion';
+import { itemState, type TrayItem } from './saveEntry';
 
 // The photos and files in capture (DESIGN.md §4 Write, task 4.6): 72 px thumbnails with `sm` corners and a dashed Add
 // tile. Order is the order they'll show in the swipe. A mouse drags them, and a finger after a long press (dnd-kit,
@@ -25,6 +26,10 @@ import type { TrayItem } from './saveEntry';
 // Remove and, after a failed upload, Try again. They are kept after the pictures in the order sent to the server,
 // because the swipe shows pictures only and an entry's first item names it in lists (D-24): a voice note recorded
 // first would otherwise turn 'Photo' into 'Voice note'.
+// While a save sends them (task 4.24, F-03 step 4.2), each says Waiting, Uploading or Saved under it. Those words
+// all appear with the tap on Save, so the line they add is a shift the tap caused, not a jump (CLS).
+
+const NONE: ReadonlySet<string> = new Set();
 
 export function MediaTray({
   items,
@@ -34,8 +39,11 @@ export function MediaTray({
   onTogglePage,
   onRetry,
   addRef,
+  sending = NONE,
 }: {
   items: TrayItem[];
+  /** The keys of the items a save is sending now (task 4.24). */
+  sending?: ReadonlySet<string>;
   onAddFiles: (files: File[]) => void;
   onReorder: (items: TrayItem[]) => void;
   onRemove: (key: string) => void;
@@ -79,6 +87,7 @@ export function MediaTray({
                 onRemove={() => onRemove(item.key)}
                 onTogglePage={() => onTogglePage(item.key)}
                 onRetry={onRetry}
+                state={itemState(item, sending.has(item.key))}
               />
             ))}
             {items.length < MAX_FILES && (
@@ -89,7 +98,8 @@ export function MediaTray({
                   className="flex size-18 flex-col items-center justify-center gap-1 rounded-sm border border-dashed border-control text-meta text-ink-2"
                 >
                   <Plus size={20} aria-hidden className="text-ink" />
-                  Add
+                  {/* "Add photos", not "Add" (task 4.20, UX-21): it adds photos and recordings from the files. */}
+                  Add photos
                 </button>
               </li>
             )}
@@ -107,6 +117,7 @@ export function MediaTray({
               }
               onRemove={() => onRemove(item.key)}
               onRetry={onRetry}
+              state={itemState(item, sending.has(item.key))}
             />
           ))}
         </ul>
@@ -139,8 +150,10 @@ function Thumbnail({
   onRemove,
   onTogglePage,
   onRetry,
+  state,
 }: {
   item: TrayItem;
+  state: string | null;
   index: number;
   count: number;
   draggedRef: React.RefObject<boolean>;
@@ -152,17 +165,12 @@ function Thumbnail({
   const [open, setOpen] = useState(false);
   const { attributes, listeners, setNodeRef, transform, transition, isDragging } = useSortable({
     id: item.key,
+    // Tiles slide to their places on the tokens (DESIGN.md §7, task 4.19): dnd-kit writes `${duration}ms ${easing}`
+    // into the tile's style, so the curve can be the CSS variable itself. Reduced motion: index.css cuts it.
+    transition: { duration: MOTION.base, easing: 'var(--ease-in-out)' },
   });
   const page = item.purpose === 'PAGE_SCAN';
   const kind = page ? 'Diary page' : 'Photo';
-  const state =
-    item.status === 'failed'
-      ? 'Didn’t upload'
-      : item.status === 'uploading'
-        ? 'Uploading'
-        : page
-          ? 'Diary page'
-          : null;
   const row =
     'flex min-h-11 items-center rounded-sm px-3 text-left text-body hover:bg-raised focus-visible:-outline-offset-2 disabled:text-ink-2';
   const act = (fn: () => void) => () => {
@@ -278,14 +286,14 @@ function VoiceRow({
   name,
   onRemove,
   onRetry,
+  state,
 }: {
   item: TrayItem;
   name: string;
   onRemove: () => void;
   onRetry: () => void;
+  state: string | null;
 }) {
-  const state =
-    item.status === 'failed' ? 'Didn’t upload' : item.status === 'uploading' ? 'Uploading' : null;
   const icon =
     'flex size-11 shrink-0 items-center justify-center rounded-full text-ink disabled:text-ink-2';
   return (

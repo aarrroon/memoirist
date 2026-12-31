@@ -26,7 +26,8 @@ export const Chip = forwardRef<HTMLButtonElement, ChipProps>(function Chip(
           'inline-flex h-8 items-center gap-2 rounded-full border px-3 text-small',
           selected
             ? 'border-accent bg-accent text-on-accent'
-            : 'border-control text-ink group-disabled:text-ink-2',
+            : // Task 4.22 (decision 60): hovering the 44 px button fills the chip; the selected chip keeps its look.
+              'border-control text-ink transition-colors duration-(--duration-quick) group-enabled:group-hover:bg-surface group-disabled:text-ink-2',
         )}
       >
         {children}

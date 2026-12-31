@@ -17,6 +17,10 @@ vi.mock('browser-image-compression', () => ({ default: (file: File) => Promise.r
 
 const NOW = new Date('2026-11-24T12:47:00Z');
 
+// The length the recorder measured, sent in whole milliseconds (task 4.26). Real time passes in these tests, so any
+// positive count will do. Typed unknown: an asymmetric matcher is `any` to TypeScript.
+const WHOLE_MS: unknown = expect.stringMatching(/^[1-9]\d*$/);
+
 let backend: ReturnType<typeof fakeBackend>;
 let supported: string[];
 let getUserMedia: ReturnType<typeof vi.fn>;
@@ -113,10 +117,49 @@ describe('recording a voice note', { timeout: 15_000 }, () => {
       purpose: 'PHOTO',
       name: 'voice-note.webm',
       type: 'audio/webm;codecs=opus',
+      durationMs: WHOLE_MS,
     });
     // The new entry is in the feed with its voice note row, and its display title says what it is (D-24).
     const thisWeek = await screen.findByRole('region', { name: 'This week · 2 entries' });
     expect(within(thisWeek).getByRole('button', { name: 'Play voice note' })).toBeVisible();
+  });
+
+  test('Save pressed while recording stops it, keeps the voice note and saves it (task 4.20, decision 23)', async () => {
+    const { user, sheet } = await openCapture();
+    await user.type(within(sheet).getByRole('textbox', { name: 'Title (optional)' }), 'Rain');
+    await user.click(within(sheet).getByRole('button', { name: 'Voice' }));
+    await within(sheet).findByRole('button', { name: 'Stop recording' });
+    expect(within(sheet).getByText('Recording')).toBeVisible();
+
+    // Not stopped first: Save stops it, adds the voice note, then saves (FT-01: before, the recording was lost).
+    await user.click(within(sheet).getByRole('button', { name: 'Save' }));
+    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
+
+    expect(stopped).toEqual(['track']);
+    const uploads = backend.state.calls.filter((c) => c.path.endsWith('/media'));
+    expect(uploads.map((c) => c.body)).toEqual([
+      {
+        purpose: 'PHOTO',
+        name: 'voice-note.webm',
+        type: 'audio/webm;codecs=opus',
+        durationMs: WHOLE_MS,
+      },
+    ]);
+    const thisWeek = await screen.findByRole('region', { name: 'This week · 2 entries' });
+    expect(within(thisWeek).getByRole('button', { name: 'Play voice note' })).toBeVisible();
+  });
+
+  test('Save is open while only a recording is under way, and saves the voice note alone', async () => {
+    const { user, sheet } = await openCapture();
+    const save = within(sheet).getByRole('button', { name: 'Save' });
+    expect(save).toBeDisabled();
+    await user.click(within(sheet).getByRole('button', { name: 'Voice' }));
+    await within(sheet).findByRole('button', { name: 'Stop recording' });
+    expect(save).toBeEnabled();
+
+    await user.click(save);
+    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
+    expect(backend.state.calls.filter((c) => c.path.endsWith('/media'))).toHaveLength(1);
   });
 
   test('records AAC in MP4 where WebM can’t be recorded, as on Safari and iOS', async () => {

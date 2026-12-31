@@ -4,6 +4,7 @@ import { useChangeEntryDate, type Entry } from '../../api/entries';
 import { problemMessage } from '../../api/problem';
 import { Chip } from '../../components/ui/chip';
 import { Popover, PopoverTrigger } from '../../components/ui/popover';
+import { useOpening } from '../../lib/dialog';
 
 // The *date unknown, fix it* badge (D-34, F-19, task 4.13): an entry the photo dump filed under today because its
 // photos had no date. Tapping it opens the memory-date month; a day picked there is sent as a full PUT, and the server
@@ -14,6 +15,9 @@ const MemoryDayPicker = lazy(() => import('../../components/MemoryDayPicker'));
 
 export function DateUnknownBadge({ entry, zone }: { entry: Entry; zone: string }) {
   const [open, setOpen] = useState(false);
+  // The month loads on the first tap, then stays while it fades out, made afresh on each opening (lib/dialog.ts,
+  // DESIGN.md §7).
+  const opened = useOpening(open);
   const change = useChangeEntryDate();
 
   return (
@@ -25,9 +29,10 @@ export function DateUnknownBadge({ entry, zone }: { entry: Entry; zone: string }
             Date unknown, fix it
           </Chip>
         </PopoverTrigger>
-        {open && (
+        {opened > 0 && (
           <Suspense fallback={null}>
             <MemoryDayPicker
+              key={opened}
               day={null}
               zone={zone}
               label="Pick the day this was"

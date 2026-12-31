@@ -1,9 +1,8 @@
-import { useMutation, useQueryClient } from '@tanstack/react-query';
+import { notifyManager, useMutation, useQueryClient } from '@tanstack/react-query';
 import type { JSONContent } from '@tiptap/react';
 import { CornerUpLeft, Image, Mic, Music, Tag, X } from 'lucide-react';
-import { useEffect, useId, useRef, useState } from 'react';
-import { useNavigate } from 'react-router';
-import { toast } from 'sonner';
+import { useEffect, useId, useMemo, useRef, useState, type RefObject } from 'react';
+import { useLocation, useNavigate } from 'react-router';
 import { getEntry, type Entry } from '../../api/entries';
 import { afterSeal, sealEntry, useEntry } from '../../api/lootDrops';
 import { ApiProblem, problemMessage } from '../../api/problem';
@@ -12,15 +11,18 @@ import { StarMark } from '../../components/TravellingStar';
 import { Button } from '../../components/ui/button';
 import { entryDisplayTitle } from '../../lib/displayTitle';
 import { fileProblem, isImageType, MAX_FILES } from '../../lib/files';
-import { pictureUrl } from '../../lib/media';
+import { markFirstLetterWritten } from '../../lib/firstLetter';
+import { pictureUrl, storedSeconds } from '../../lib/media';
+import { markArriving } from '../../lib/motion';
+import { notify } from '../../lib/notify';
 import { readPhotoDay, usableDay } from '../../lib/photoDate';
 import { canRecord } from '../../lib/recording';
-import { captionForSave, insertTemplateHeadings, isBlankDoc } from '../../lib/templateDoc';
+import { captionForSave, insertTemplate, isBlankDoc, promptsOf } from '../../lib/templateDoc';
 import {
   addDays,
   addMonthsClamped,
   chipDay,
-  formatClock,
+  draftLabel,
   formatLongDay,
   formatWeekRange,
   isWithin,
@@ -30,17 +32,20 @@ import {
   weekOf,
   type IsoDate,
 } from '../../lib/time';
-import type { CaptureKind } from '../../stores/ui';
+import type { CaptureKind, CloseOptions } from '../../stores/ui';
 import SealPanel from '../lootdrop/SealPanel';
 import { SealConfirm, SealForm } from '../lootdrop/SealForm';
 import { sealProblem } from '../lootdrop/sealProblem';
+import { DeleteEntryDialog } from '../deleted/DeleteEntryDialog';
 import { DateChip } from './DateChip';
 import { DateSuggestion } from './DateSuggestion';
-import { clearDraft, readDraft, writeDraft, type Draft } from './draft';
+import { clearDraft, readDraft, storedDraftClientId, writeDraft, type Draft } from './draft';
+import { editValues } from './editEntry';
 import { EntryEditor } from './Editor';
 import { useEntryEditor } from './editorSetup';
 import { MediaTray } from './MediaTray';
-import { picturesFirst, saveEntry, type SaveResult, type TrayItem } from './saveEntry';
+import { preparePicture } from './prepare';
+import { picturesFirst, saveEntry, sendingLine, type SaveResult, type TrayItem } from './saveEntry';
 import { SoundtrackField } from '../music/SoundtrackField';
 import { TagPicker } from './TagPicker';
 import { TemplateChip } from './TemplateChip';
@@ -74,15 +79,49 @@ export interface CaptureFormProps {
   birthday: IsoDate | null;
   /** The opened Loot Drop that *Reply to past you* answers (task 4.16, D-33), or null. */
   replyTo?: string | null;
+  /**
+   * The saved entry Edit opened capture on (task 4.21, F-09), as just read from the server, or null for a new entry.
+   * The form starts from its values and media, Save replaces it with a full PUT and the media calls, and no draft is
+   * read or written (the one draft is a new entry's, D-23).
+   */
+  editing?: Entry | null;
   /** The Cancel button, Escape and the scrim all ask the frame; the frame asks here whether to confirm first. */
   onRequestClose: (dirty: boolean) => void;
-  /** Closes for good, after a save or a discard. */
-  onDone: () => void;
+  /** Closes for good, after a save or a discard; a save names its entry, to bring it into view (task 4.20). */
+  onDone: (options?: CloseOptions) => void;
   /** Keeps the frame told whether closing now would lose something (D-23). */
   onDirtyChange: (dirty: boolean) => void;
   /** The frame's title id, so the sheet or dialog is named by the visible heading. */
   titleId: string;
   layout: 'sheet' | 'dialog';
+  /** Filled with a function that puts the caret back in the text, for the frame's Keep editing (task 4.20). */
+  focusRef?: RefObject<(() => void) | null>;
+  /**
+   * False once capture is closing (task 4.20): the form stays in the page while the sheet slides away, and writes no
+   * draft meanwhile, so a save or a discard is never undone by a write still waiting (D-23).
+   */
+  open?: boolean;
+}
+
+/** The form's starting values for an entry Edit opened (task 4.21): its fields, and the version it was read at. */
+function editDraft(entry: Entry): Draft {
+  const values = editValues(entry);
+  return {
+    kind: 'entry',
+    clientId: entry.id,
+    entryId: entry.id,
+    entryVersion: entry.version,
+    entryDate: values.entryDate,
+    templateId: values.templateId,
+    // A template's prompts are tidied away when an entry is first saved (D-06), so an edit starts with none.
+    prompts: [],
+    title: values.title,
+    content: values.content,
+    tagIds: values.tagIds,
+    soundtrack: values.soundtrack,
+    replyToEntryId: values.replyToEntryId,
+    savedAt: entry.updatedAt,
+  };
 }
 
 function freshDraft(kind: CaptureKind, zone: string): Draft {
@@ -115,6 +154,8 @@ const uploadedItem = (m: Entry['media'][number]): TrayItem => ({
   status: 'uploaded',
   mediaId: m.id,
   error: null,
+  // A voice note's stored length (task 4.26), so Edit shows it before Play; undefined for a picture or an old note.
+  seconds: storedSeconds(m) ?? undefined,
 });
 
 export function CaptureForm({
@@ -122,18 +163,24 @@ export function CaptureForm({
   zone,
   birthday,
   replyTo = null,
+  editing = null,
   onRequestClose,
   onDone,
   onDirtyChange,
   titleId,
   layout,
+  focusRef,
+  open = true,
 }: CaptureFormProps) {
   const queryClient = useQueryClient();
   const navigate = useNavigate();
 
   // One draft at a time (D-23): a reload brings it back, whichever Write choice opened capture.
-  const [restored] = useState(() => readDraft());
-  const [start] = useState(() => restored ?? freshDraft(kind, zone));
+  // Edit (task 4.21) starts from the entry and leaves the draft alone.
+  const [restored] = useState(() => (editing ? null : readDraft()));
+  const [start] = useState(() =>
+    editing ? editDraft(editing) : (restored ?? freshDraft(kind, zone)),
+  );
   const [draftSavedAt, setDraftSavedAt] = useState<string | null>(restored?.savedAt ?? null);
 
   const [clientId, setClientId] = useState(start.clientId);
@@ -148,7 +195,9 @@ export function CaptureForm({
   const [title, setTitle] = useState(start.title);
   const [content, setContent] = useState<JSONContent | null>(start.content);
   const [tagIds, setTagIds] = useState(start.tagIds);
-  const [items, setItems] = useState<TrayItem[]>([]);
+  // Edit: the entry's photos and voice notes, in their order, already on the server (task 4.21).
+  const [items, setItems] = useState<TrayItem[]>(() => editing?.media.map(uploadedItem) ?? []);
+  const [startOrder] = useState(() => items.map((i) => i.mediaId).join());
   const [removedMediaIds, setRemovedMediaIds] = useState<string[]>([]);
   // The soundtrack (D-35, task 4.15): a Spotify URI or null, sent on every save, since a PUT without it clears it.
   const [soundtrack, setSoundtrack] = useState<string | null>(start.soundtrack ?? null);
@@ -160,7 +209,10 @@ export function CaptureForm({
   });
 
   const [fieldErrors, setFieldErrors] = useState<FieldMessages>({});
-  const [message, setMessage] = useState<string | null>(null);
+  // A Loot Drop can't be edited (D-10): Edit isn't offered on one, but it may have been sealed elsewhere since.
+  const [message, setMessage] = useState<string | null>(
+    editing?.isLocked ? 'This entry is now a sealed Loot Drop, so it can’t be changed.' : null,
+  );
   const [fileMessages, setFileMessages] = useState<string[]>([]);
   // Task 4.13 (D-34): the day the photos just picked were taken, offered as the memory date until used or dismissed.
   const [suggestedDay, setSuggestedDay] = useState<IsoDate | null>(null);
@@ -183,6 +235,23 @@ export function CaptureForm({
   const kindOfDraft = restored?.kind ?? kind;
 
   const editor = useEntryEditor(start.content, setContent);
+  // Edit: the text as the editor first holds it, so a change and its undo compare equal (task 4.21).
+  const [startText] = useState(() => (editing ? JSON.stringify(editor.getJSON()) : null));
+
+  // The caret in the text (task 4.20; DW-01, FT-10, BM-03): New entry, a reply and the letter are for writing, so
+  // they open ready to type, at the end of a restored draft. A Diary page starts from its photo, so it keeps focus on
+  // the first control, where Radix puts it. This runs before Radix's own autofocus (a child's effect runs before its
+  // parent's), which then finds focus already inside and leaves it. TipTap focuses in the next frame, except on iOS,
+  // where it focuses the page at once so the keyboard can rise (decision 33). No scrolling: the sheet is still
+  // sliding up.
+  const writes = kindOfDraft !== 'page';
+  useEffect(() => {
+    const focusText = () => {
+      editor.commands.focus('end', { scrollIntoView: false });
+    };
+    if (focusRef) focusRef.current = focusText;
+    if (writes) focusText();
+  }, [editor, focusRef, writes]);
 
   // A recording in progress is held by the recorder until Stop, so it is declared before `dirty`, which counts it.
   // The recorder calls back after Stop; the ref lets that call reach addRecording (declared further down, as it needs
@@ -192,17 +261,37 @@ export function CaptureForm({
   const recording = recorder.state.status === 'recording' || recorder.state.status === 'asking';
 
   const caption = captionForSave(content, prompts);
-  const hasContent = title.trim() !== '' || caption !== null || items.length > 0;
-  const dirty =
-    recording ||
+  // A recording under way counts: Save stops it and keeps it (task 4.20, decision 23), so a voice-only entry can be
+  // saved straight from the recorder.
+  const hasContent =
     title.trim() !== '' ||
-    !isBlankDoc(content) ||
+    caption !== null ||
+    items.length > 0 ||
+    recorder.state.status === 'recording';
+  // A new entry is dirty once it holds anything; an edit, once it differs from the entry it opened (task 4.21), so
+  // Cancel asks first only when something would be lost (D-23).
+  const changedMedia =
     items.some((i) => i.status !== 'uploaded') ||
     removedMediaIds.length > 0 ||
-    tagIds.length > 0 ||
-    soundtrack !== null ||
-    templateId !== null ||
-    entryDate !== todayIn(zone);
+    items.map((i) => i.mediaId).join() !== startOrder;
+  const dirty = editing
+    ? recording ||
+      changedMedia ||
+      title !== start.title ||
+      (content !== start.content && JSON.stringify(content) !== startText) ||
+      tagIds.join() !== start.tagIds.join() ||
+      soundtrack !== (start.soundtrack ?? null) ||
+      templateId !== start.templateId ||
+      entryDate !== start.entryDate ||
+      kept.replyToEntryId !== (start.replyToEntryId ?? null)
+    : recording ||
+      title.trim() !== '' ||
+      !isBlankDoc(content) ||
+      changedMedia ||
+      tagIds.length > 0 ||
+      soundtrack !== null ||
+      templateId !== null ||
+      entryDate !== todayIn(zone);
 
   useEffect(() => onDirtyChange(dirty), [dirty, onDirtyChange]);
 
@@ -216,7 +305,7 @@ export function CaptureForm({
   // Save waits for this read: until it answers, `kept` is empty, and a PUT would clear the soundtrack and the reply
   // (D-26). A sealed entry keeps Save off for good (D-10). Review 2 fix, task 4.6.
   const [restore, setRestore] = useState<'reading' | 'done' | 'sealed'>(
-    restoredId === null ? 'done' : 'reading',
+    editing?.isLocked ? 'sealed' : restoredId === null ? 'done' : 'reading',
   );
   useEffect(() => {
     if (restoredId === null || restoring.current) return;
@@ -261,43 +350,68 @@ export function CaptureForm({
   }, [restoredId, restoredSoundtrack, restoredReply, replyTo, queryClient]);
   const canSave = hasContent && restore === 'done';
 
-  // The draft follows the form, a moment after the typing stops (D-23).
+  // The draft follows the form, a moment after the typing stops (D-23). Only a change writes it: a restored draft
+  // that is opened and left alone keeps the time it was really written, instead of reading "saved" this morning
+  // (task 4.20, DW-06). `written` holds the last draft written, as text, starting with the one restored.
+  const draft = useMemo(
+    () => ({
+      kind: kindOfDraft,
+      clientId,
+      entryId: saved?.id ?? null,
+      entryVersion: saved?.version ?? null,
+      entryDate,
+      templateId,
+      prompts,
+      title,
+      content,
+      tagIds,
+      soundtrack,
+      replyToEntryId: kept.replyToEntryId,
+    }),
+    [
+      kindOfDraft,
+      clientId,
+      saved,
+      entryDate,
+      templateId,
+      prompts,
+      title,
+      content,
+      tagIds,
+      soundtrack,
+      kept.replyToEntryId,
+    ],
+  );
+  const draftText = useMemo(() => JSON.stringify(draft), [draft]);
+  const [written] = useState(() => ({ text: restored ? draftText : null }));
+  // Task 4.20 review (D-23, "nothing lost"): since 4.20 the form outlives a save by the sheet's exit, so a write still
+  // waiting from the last keystroke used to fire after clearDraft() and bring the saved entry back as a ghost draft,
+  // whose next save met its own id and was silently dropped (POST /entries answers 200 with the old entry). Once the
+  // draft has ended (saved, below) or capture is closing (`open`, which a discard also turns off), nothing is written:
+  // the effect stops scheduling, its cleanup clears the timer, and a timer that fires anyway checks first.
+  const draftEnded = useRef(false);
+  const endDraft = () => {
+    draftEnded.current = true;
+    // Edit never wrote one, and the one stored is a new entry's (task 4.21).
+    if (editing) return;
+    // Only this form's own draft (task 4.20 close-out): a seal waits for its refetches, so it can end after the user
+    // discarded this capture and began another, whose draft is the one stored now and must stay.
+    // Only the id is read, not the whole draft checked (task 4.24 review: the check was 70 ms of the save's long task).
+    const stored = storedDraftClientId();
+    if (stored === null || stored === clientId) clearDraft();
+  };
   useEffect(() => {
-    if (!dirty && saved === null) return;
+    if (!open || draftEnded.current || editing) return;
+    if ((!dirty && saved === null) || draftText === written.text) return;
     const id = setTimeout(() => {
+      if (draftEnded.current) return;
       const savedAt = new Date().toISOString();
-      writeDraft({
-        kind: kindOfDraft,
-        clientId,
-        entryId: saved?.id ?? null,
-        entryVersion: saved?.version ?? null,
-        entryDate,
-        templateId,
-        prompts,
-        title,
-        content,
-        tagIds,
-        soundtrack,
-        replyToEntryId: kept.replyToEntryId,
-        savedAt,
-      });
+      writeDraft({ ...draft, savedAt });
+      written.text = draftText;
       setDraftSavedAt(savedAt);
     }, 400);
     return () => clearTimeout(id);
-  }, [
-    dirty,
-    kindOfDraft,
-    clientId,
-    saved,
-    entryDate,
-    templateId,
-    prompts,
-    title,
-    content,
-    tagIds,
-    soundtrack,
-    kept.replyToEntryId,
-  ]);
+  }, [open, dirty, saved, draft, draftText, written, editing]);
 
   // Object URLs hold the picked files in memory until they are revoked.
   const urls = useRef(new Set<string>());
@@ -327,20 +441,24 @@ export function CaptureForm({
         continue;
       }
       const file = picked;
-      // Its own date, read now: shrinking drops it (D-34). An undated photo has no say in the offer (4.13 review fix).
+      // Its own date, read now, before it is prepared: shrinking drops it (D-34). An undated photo has no say in the
+      // offer (4.13 review fix).
       if (image) {
         const day = usableDay(await readPhotoDay(file, zone), todayIn(zone));
         if (day) days.add(day);
       }
       const previewUrl = URL.createObjectURL(file);
       urls.current.add(previewUrl);
+      // Diary page marks every photo it adds as a page (D-20); New entry adds photos.
+      const purpose = kindOfDraft === 'page' && image ? 'PAGE_SCAN' : 'PHOTO';
       const item: TrayItem = {
         key: nextKey(),
         file,
+        // Task 4.24 (DW-05): prepared now, in the worker, while the user types, so Save only uploads.
+        prepared: image ? preparePicture(file, purpose) : undefined,
         previewUrl,
         mediaType: file.type,
-        // Diary page marks every photo it adds as a page (D-20); New entry adds photos.
-        purpose: kindOfDraft === 'page' && isImageType(file.type) ? 'PAGE_SCAN' : 'PHOTO',
+        purpose,
         status: 'waiting',
         mediaId: null,
         error: null,
@@ -355,34 +473,40 @@ export function CaptureForm({
     setSuggestedDay(days.size === 1 && only && only !== entryDate ? only : null);
   };
 
-  /** A finished recording joins the tray like a picked file, with its bars and length for its row. */
-  const addRecording = ({ file, seconds, levels }: Recording) => {
+  /**
+   * A finished recording as a tray item, with its bars and length for its row; null, with the reason shown, when it
+   * can't join (the tray is full, or the file is too big).
+   */
+  const voiceItem = ({ file, seconds, levels }: Recording): TrayItem | null => {
     const problem =
       items.length >= MAX_FILES
         ? 'An entry holds 20 photos and voice notes at most.'
         : fileProblem(file);
     if (problem) {
       setFileMessages([`Voice note: ${problem}`]);
-      return;
+      return null;
     }
     const previewUrl = URL.createObjectURL(file);
     urls.current.add(previewUrl);
-    setItems((list) => [
-      ...list,
-      {
-        key: nextKey(),
-        file,
-        previewUrl,
-        mediaType: file.type,
-        purpose: 'PHOTO',
-        status: 'waiting',
-        mediaId: null,
-        error: null,
-        levels,
-        seconds,
-      },
-    ]);
     setFileMessages([]);
+    return {
+      key: nextKey(),
+      file,
+      previewUrl,
+      mediaType: file.type,
+      purpose: 'PHOTO',
+      status: 'waiting',
+      mediaId: null,
+      error: null,
+      levels,
+      seconds,
+    };
+  };
+
+  /** A finished recording joins the tray like a picked file. */
+  const addRecording = (recording: Recording) => {
+    const item = voiceItem(recording);
+    if (item) setItems((list) => [...list, item]);
   };
 
   useEffect(() => {
@@ -404,18 +528,30 @@ export function CaptureForm({
     setItems((list) => list.filter((i) => i.key !== key));
   };
 
+  // A diary page is shrunk more gently (D-20), so the mark prepares it again; marking it back as a photo reuses the
+  // first result (prepare.ts keeps one per purpose).
   const togglePage = (key: string) =>
     setItems((list) =>
-      list.map((i) =>
-        i.key === key ? { ...i, purpose: i.purpose === 'PAGE_SCAN' ? 'PHOTO' : 'PAGE_SCAN' } : i,
-      ),
+      list.map((i) => {
+        if (i.key !== key) return i;
+        const purpose = i.purpose === 'PAGE_SCAN' ? 'PHOTO' : 'PAGE_SCAN';
+        return { ...i, purpose, prepared: i.file ? preparePicture(i.file, purpose) : i.prepared };
+      }),
     );
 
   // Save, and Seal it (task 4.8): a seal is the last step of the same save (D-10, frontend.md: create → upload →
   // reorder → seal), and only when every file is on the server, so nothing is sealed half-finished. A seal that fails
   // leaves the entry saved and unsealed, and says so (F-06).
+  // The tray goes in with each call, rather than read from this render, because Save pressed while recording adds the
+  // voice note in the same press (saveNow, below), before React has drawn the tray again.
   const save = useMutation({
-    mutationFn: async (sealDay: IsoDate | null): Promise<SaveOutcome> => {
+    mutationFn: async ({
+      sealDay,
+      tray,
+    }: {
+      sealDay: IsoDate | null;
+      tray: TrayItem[];
+    }): Promise<SaveOutcome> => {
       const result = await saveEntry(
         {
           clientId,
@@ -429,7 +565,7 @@ export function CaptureForm({
             soundtrack,
             replyToEntryId: kept.replyToEntryId,
           },
-          items,
+          items: tray,
           removedMediaIds,
         },
         patchItem,
@@ -456,30 +592,56 @@ export function CaptureForm({
       setSealError(null);
       setStale(false);
     },
-    onSuccess: async ({ entry, savedEntry, failed, sealed, sealError }, sealDay) => {
+    onSuccess: async ({ entry, savedEntry, failed, sealed, sealError }, { sealDay }) => {
       setRemovedMediaIds([]);
-      // A seal goes through afterSeal, as useSeal's does: it overwrites any whole copy of this entry that capture
-      // read back when it restored the draft, so the Loot Drop page never shows a sealed entry's content (D-10).
-      // A save also refreshes the weeks: Go there opens the entry's week, which must show the new entry (task 4.10).
-      await (sealed && entry
-        ? afterSeal(queryClient, entry)
-        : Promise.all([
-            queryClient.invalidateQueries({ queryKey: queryKeys.feed() }),
-            queryClient.invalidateQueries({ queryKey: queryKeys.onThisDay() }),
-            queryClient.invalidateQueries({ queryKey: queryKeys.weeks() }),
-            // Task 4.11: the Timeline lists the entry, with its title and tags.
-            queryClient.invalidateQueries({ queryKey: queryKeys.timelines() }),
-          ]));
+      const done = (sealed !== null || failed === 0) && entry !== null;
+      // Marked before the cache can draw it, so the entry rises in once when the feed shows it (DESIGN.md §7).
+      // An edited entry is already in its list: it doesn't rise in again (task 4.21).
+      if (done && !editing) markArriving(entry.id);
+      if (sealed && entry) {
+        // A seal goes through afterSeal, as useSeal's does: its first step, at once, overwrites any whole copy of this
+        // entry that capture read back when it restored the draft, so the Loot Drop page never shows a sealed entry's
+        // content (D-10). Its refetches replace the copy a feed, a week or the Timeline may still hold whole: a save
+        // whose photo failed is already in the feed (F-03), and so is a restored draft's entry. Capture waits for
+        // them, as it did before task 4.20, so the sheet covers the feed until every list shows only the sealed card,
+        // and nothing jumps to, focuses or names the entry whole after it has gone (task 4.20 review). Seals are rare
+        // and end in a toast, so the wait costs little.
+        await afterSeal(queryClient, entry);
+        // The cache holds the sealed answer now, but tells the screens reading it in its next batch (TanStack's
+        // notifyManager, a setTimeout), and closing first would draw one frame without the sheet and with the old,
+        // whole copy. Scheduled after that batch, this resolves once the feed has drawn the sealed card.
+        await new Promise<void>((resolve) => notifyManager.schedule(resolve));
+      } else {
+        // Task 4.21: the entry's page shows the server's answer at once; the lists read it again on their own.
+        if (editing && entry) queryClient.setQueryData(queryKeys.entry(entry.id), entry);
+        // A new date can move it into another week, and so into or out of an Era.
+        if (editing) void queryClient.invalidateQueries({ queryKey: queryKeys.eras() });
+        // Task 4.20 (DW-12): a save no longer waits for the refetches (four took up to 2.5 s on a slow phone). Only a
+        // backdated save waits for the weeks, because its toast's Go there opens one, which must show the new entry
+        // (task 4.10); marking them stale is all that takes when no week page is open.
+        void Promise.all([
+          queryClient.invalidateQueries({ queryKey: queryKeys.feed() }),
+          queryClient.invalidateQueries({ queryKey: queryKeys.onThisDay() }),
+          // Task 4.11: the Timeline lists the entry, with its title and tags.
+          queryClient.invalidateQueries({ queryKey: queryKeys.timelines() }),
+        ]);
+        const weeks = queryClient.invalidateQueries({ queryKey: queryKeys.weeks() });
+        if (done && toasted(entry)) await weeks;
+      }
       void queryClient.invalidateQueries({ queryKey: queryKeys.tags() });
       // Task 4.16 (D-33): the Loot Drop lists its replies, so its page reads them again.
       if (kept.replyToEntryId) {
         void queryClient.invalidateQueries({ queryKey: queryKeys.entry(kept.replyToEntryId) });
       }
       if (sealed && entry) {
-        clearDraft();
+        endDraft();
         setSealOpen(false);
+        // Task 4.22 (decision 14): the first letter is written, so its card leaves the feed for good.
+        if (kindOfDraft === 'letter') markFirstLetterWritten();
         announceSaved(entry, sealed);
-        onDone();
+        // The sealed card is brought into view like any saved entry (FT-06); its toast says when it opens. `sealed`:
+        // focus goes only to the card, never to a copy still drawn whole (D-10, task 4.20 review).
+        onDone({ land: entry.id, sealed: true });
         return;
       }
       if (sealError && savedEntry) {
@@ -490,9 +652,11 @@ export function CaptureForm({
         return;
       }
       if (failed === 0 && entry) {
-        clearDraft();
+        endDraft();
         announceSaved(entry);
-        onDone();
+        // The entry itself is the confirmation: it is brought into view, rises in and takes focus, and the shell's
+        // live region says "Saved" (decision 12). A backdated save says so in its toast instead.
+        onDone({ land: entry.id, say: toasted(entry) ? undefined : 'Saved' });
         return;
       }
       if (entry === null) {
@@ -523,11 +687,19 @@ export function CaptureForm({
         setStale(true);
         return;
       }
-      if (error instanceof ApiProblem && error.kind === 'validation-failed') {
-        setFieldErrors(fieldMessages(error));
-      }
       if (error instanceof ApiProblem && error.kind === 'payload-too-large') {
+        // The editor's own error line is an alert (task 4.29), so the footer stays quiet: one failure, one alert.
         setFieldErrors({ contentJson: 'This entry is too long to save. Shorten the text.' });
+        setMessage(null);
+        return;
+      }
+      if (error instanceof ApiProblem && error.kind === 'validation-failed') {
+        const fields = fieldMessages(error);
+        setFieldErrors(fields);
+        if (fields.contentJson) {
+          setMessage(null);
+          return;
+        }
       }
       setMessage(problemMessage(error));
     },
@@ -538,10 +710,8 @@ export function CaptureForm({
    * always says when it opens (task 4.8), with the same Go there when it is backdated.
    */
   const announceSaved = (entry: Entry, sealed: IsoDate | null = null) => {
-    const thisWeek = weekOf(todayIn(zone));
-    const backdated = !isWithin(entry.entryDate, thisWeek.start, thisWeek.end);
     const week = weekOf(entry.entryDate);
-    const goThere = backdated
+    const goThere = toasted(entry)
       ? {
           action: {
             label: 'Go there',
@@ -550,12 +720,54 @@ export function CaptureForm({
         }
       : {};
     if (sealed) {
-      toast(`Sealed as a Loot Drop. Opens ${chipDay(sealed, zone)}.`, goThere);
+      notify(`Sealed as a Loot Drop. Opens ${chipDay(sealed, zone)}.`, goThere);
       return;
     }
-    if (!backdated) return;
-    toast(`Saved in the week of ${formatWeekRange(week.start, week.end)}`, goThere);
+    if (!toasted(entry)) return;
+    // A week of another year says which (task 4.23, UX-13).
+    notify(`Saved in the week of ${formatWeekRange(week.start, week.end, todayIn(zone))}`, goThere);
   };
+
+  /**
+   * Save, Seal it and Try again (task 4.20, FT-01, decision 23): a recording still running is stopped first, its voice
+   * note joins the tray, and only then does the save start, so nothing said is lost. `finishing` keeps a second press
+   * from stopping it twice while the recorder builds its file.
+   */
+  const finishing = useRef(false);
+  const saveNow = async (sealDay: IsoDate | null) => {
+    if (finishing.current || save.isPending) return;
+    // Edit with nothing changed: no PUT (it would only raise the version), just back to the entry (task 4.21).
+    if (editing && !dirty && !sealDay) {
+      onDone({ land: editing.id });
+      return;
+    }
+    let tray = items;
+    if (recording) {
+      finishing.current = true;
+      const voice = await recorder.finish();
+      finishing.current = false;
+      const item = voice && voiceItem(voice);
+      if (item) {
+        tray = [...items, item];
+        setItems((list) => [...list, item]);
+      }
+    }
+    // A recording with no sound in it, and nothing else: there is nothing to save (D-23).
+    const empty = title.trim() === '' && caption === null && tray.length === 0;
+    if (!empty) save.mutate({ sealDay, tray });
+  };
+
+  /** Filed outside this week, in the user's zone: it lands out of sight, so a toast names its week (G-04). */
+  const backdated = (entry: Entry) => {
+    const thisWeek = weekOf(todayIn(zone));
+    return !isWithin(entry.entryDate, thisWeek.start, thisWeek.end);
+  };
+  /**
+   * Whether the save's toast names the entry's week. An edit says so only when a new date moved the entry to another
+   * week outside this one; editing last month's entry in place lands on it, like any save (task 4.21).
+   */
+  const toasted = (entry: Entry) =>
+    backdated(entry) && (!editing || entry.weeklyLogId !== editing.weeklyLogId);
 
   const loadLatest = useMutation({
     mutationFn: () =>
@@ -592,12 +804,15 @@ export function CaptureForm({
     onError: (error) => setMessage(problemMessage(error)),
   });
 
-  const chooseTemplate = (template: { id: string; subheadings: string[] }) => {
-    editor.commands.setContent(insertTemplateHeadings(editor.getJSON(), template.subheadings));
+  // Task 4.29: a template is rich text. It goes in as written, above what is already there (D-23), and its headings
+  // are the prompts that are tidied away on save when left empty (D-06).
+  const chooseTemplate = (template: { id: string; contentJson: unknown }) => {
+    editor.commands.setContent(insertTemplate(editor.getJSON(), template.contentJson));
     setContent(editor.getJSON());
     setTemplateId(template.id);
     // Prompts from an earlier choice stay in the list, so they are tidied away on save too.
-    setPrompts((list) => [...list, ...template.subheadings.filter((p) => !list.includes(p))]);
+    const added = promptsOf(template.contentJson);
+    setPrompts((list) => [...list, ...added.filter((p) => !list.includes(p))]);
   };
 
   // The first letter (task 4.16, D-33): written today, sealed for a month, so its only seal is the Seal it in the
@@ -607,14 +822,28 @@ export function CaptureForm({
   const [confirmingLetter, setConfirmingLetter] = useState(false);
   const submitButton = useRef<HTMLButtonElement>(null);
 
-  const heading = letter
-    ? 'Letter to future you'
-    : kept.replyToEntryId
-      ? 'Reply to past you'
-      : kindOfDraft === 'page'
-        ? 'Diary page'
-        : 'New entry';
+  const heading = editing
+    ? 'Edit entry'
+    : letter
+      ? 'Letter to future you'
+      : kept.replyToEntryId
+        ? 'Reply to past you'
+        : kindOfDraft === 'page'
+          ? 'Diary page'
+          : 'New entry';
   const failedCount = items.filter((i) => i.status === 'failed').length;
+  // Task 4.24 (BM-08, F-03 step 4.2): while a save runs, the files it sends, so the header counts them and each tile
+  // says Waiting, Uploading or Saved.
+  const sending = useMemo(
+    () =>
+      new Set(
+        save.isPending && save.variables
+          ? save.variables.tray.filter((i) => i.file && i.status !== 'uploaded').map((i) => i.key)
+          : [],
+      ),
+    [save.isPending, save.variables],
+  );
+  const savingLine = sendingLine(items.filter((i) => sending.has(i.key)));
 
   const writing = (
     <div className="flex flex-col gap-4">
@@ -692,7 +921,7 @@ export function CaptureForm({
     busy: save.isPending,
     disabled: !canSave,
     error: sealError,
-    onSeal: (day: IsoDate) => save.mutate(day),
+    onSeal: (day: IsoDate) => void saveNow(day),
   };
 
   const extras = (
@@ -704,7 +933,8 @@ export function CaptureForm({
         onReorder={setItems}
         onRemove={removeItem}
         onTogglePage={togglePage}
-        onRetry={() => save.mutate(null)}
+        onRetry={() => void saveNow(null)}
+        sending={sending}
       />
       {fileMessages.length > 0 && (
         <ul role="alert" className="flex flex-col gap-1 text-small text-danger">
@@ -772,7 +1002,7 @@ export function CaptureForm({
         event.preventDefault();
         if (!canSave || save.isPending) return;
         if (letter) setConfirmingLetter(true);
-        else save.mutate(null);
+        else void saveNow(null);
       }}
     >
       {/* The 56 px bar: Cancel, the heading over "Draft saved 7:41 pm", and the one primary button, Save. */}
@@ -788,11 +1018,12 @@ export function CaptureForm({
           <h2 id={titleId} className="text-body font-strong">
             {heading}
           </h2>
-          <p className="text-meta text-ink-2" aria-live="polite">
+          {/* A draft from an earlier day says when it was really written (task 4.20, DW-06). */}
+          <p className="text-center text-meta text-ink-2" aria-live="polite">
             {save.isPending
-              ? 'Saving…'
-              : draftSavedAt && dirty
-                ? `Draft saved ${formatClock(draftSavedAt, zone)}`
+              ? savingLine
+              : draftSavedAt && dirty && !editing
+                ? draftLabel(draftSavedAt, zone)
                 : ''}
           </p>
         </div>
@@ -801,7 +1032,9 @@ export function CaptureForm({
           type="submit"
           variant="primary"
           className="justify-self-end"
-          disabled={!canSave || save.isPending}
+          // While saving it is only aria-disabled (the submit handler ignores a second press): a button that turns
+          // `disabled` under the finger that pressed it drops focus on <body> (task 4.20, found by F-02's watch).
+          disabled={!canSave}
           aria-disabled={!canSave || save.isPending}
         >
           {failedCount > 0 && saved ? 'Try again' : letter ? 'Seal it' : 'Save'}
@@ -828,6 +1061,9 @@ export function CaptureForm({
           <p role="alert" className="text-body">
             {message}
           </p>
+        )}
+        {editing && !editing.isLocked && !hasContent && (
+          <EmptiedEntry entryId={editing.id} onDeleted={() => onDone()} />
         )}
         {layout === 'dialog' ? (
           <div className="grid grid-cols-[1fr_20rem] gap-8">
@@ -923,7 +1159,7 @@ export function CaptureForm({
           zone={zone}
           day={letterDay}
           action="Seal it"
-          onConfirm={() => save.mutate(letterDay)}
+          onConfirm={() => void saveNow(letterDay)}
           returnFocus={submitButton}
         />
       )}
@@ -990,4 +1226,35 @@ function sentence(field: 'title' | 'entryDate', serverText: string): string {
   if (serverText.includes('after today')) return 'The memory date can’t be after today.';
   if (serverText.includes('1900')) return 'The memory date can’t be before 1900.';
   return 'Check the memory date.';
+}
+
+/**
+ * An edit that took out everything (D-23, F-09): no title, no text, no photo and no voice note. Save stays off, since
+ * an empty entry can't be saved, and the entry can be deleted instead, through the same question as everywhere
+ * (task 4.12). From the entry's own page, the Journal opens once it has gone.
+ */
+function EmptiedEntry({ entryId, onDeleted }: { entryId: string; onDeleted: () => void }) {
+  const [asking, setAsking] = useState(false);
+  const button = useRef<HTMLButtonElement>(null);
+  const navigate = useNavigate();
+  const { pathname } = useLocation();
+  return (
+    <div className="flex flex-col items-start gap-2">
+      <p className="text-body">Nothing is left in this entry. Delete it instead?</p>
+      <Button ref={button} tone="danger" onClick={() => setAsking(true)}>
+        Delete the entry
+      </Button>
+      <DeleteEntryDialog
+        entryId={entryId}
+        sealed={false}
+        open={asking}
+        onOpenChange={setAsking}
+        returnFocus={button}
+        onDeleted={() => {
+          onDeleted();
+          if (pathname === `/entries/${entryId}`) void navigate('/', { replace: true });
+        }}
+      />
+    </div>
+  );
 }

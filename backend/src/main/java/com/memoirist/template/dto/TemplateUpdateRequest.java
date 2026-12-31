@@ -3,26 +3,24 @@ package com.memoirist.template.dto;
 import com.memoirist.template.Template;
 import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Size;
-import java.util.List;
+import tools.jackson.databind.JsonNode;
 
 /**
  * The body of {@code PUT /api/v1/templates/{templateId}}: the same as {@link TemplateCreateRequest} without the
  * {@code id}, because the path names the template. A {@code PUT} replaces the whole template, which is why
- * {@code subheadings} is required here too: leaving it out must not quietly empty the list.
+ * {@code contentJson} is required here too: leaving it out must not quietly empty the template.
  *
  * @param name 1 to {@value Template#MAX_NAME_LENGTH} characters once stripped
- * @param subheadings at most {@value Template#MAX_SUBHEADINGS} items of 1 to {@value Template#MAX_SUBHEADING_LENGTH}
- *     characters each once stripped
+ * @param contentJson a TipTap document (task 4.29), checked by the service with an entry's rules (D-05)
  */
 public record TemplateUpdateRequest(
         @NotNull @Size(min = 1, max = Template.MAX_NAME_LENGTH)
         String name,
 
-        @NotNull @Size(max = Template.MAX_SUBHEADINGS)
-        List<@NotNull @Size(min = 1, max = Template.MAX_SUBHEADING_LENGTH) String> subheadings) {
+        @NotNull JsonNode contentJson) {
 
     public TemplateUpdateRequest {
         name = TemplateText.name(name);
-        subheadings = TemplateText.subheadings(subheadings);
+        contentJson = TemplateText.content(contentJson);
     }
 }

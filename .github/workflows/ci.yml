@@ -1,6 +1,7 @@
 # Continuous integration (D-14, task 2.7). The backend job builds and tests the Spring Boot app exactly as
 # `cd backend && ./gradlew build` does on a developer's machine. The frontend job (task 4.17) runs the checks a
-# frontend change must pass before a commit: Vitest, ESLint with Prettier, TypeScript and the production build.
+# frontend change must pass before a commit: Vitest, ESLint with Prettier, TypeScript, the production build and, from
+# task 4.19, the budget for the feed's first JavaScript.
 #
 # Every `uses:` is pinned to a full commit SHA, with the release it stands for in the comment after it, because a
 # tag such as v7 can be moved to different code after the fact. Update the SHA and the comment together.
@@ -110,7 +111,8 @@ jobs:
       - name: Install the dependencies
         run: npm ci
 
-      # The same four commands, in the same order, that CLAUDE.md asks for before frontend work is done.
+      # The same five commands, in the same order, that CLAUDE.md asks for before frontend work is done: these four,
+      # then `npm run budget` after the build (task 4.19).
       # Vitest runs against MSW, so no backend is needed. The API types are the committed src/api/schema.d.ts.
       - name: Unit and component tests (Vitest)
         run: npm test
@@ -123,3 +125,8 @@ jobs:
 
       - name: Production build (Vite)
         run: npm run build
+
+      # The feed's first JavaScript (task 4.19, D-44): the entry chunk and every chunk dist/index.html preloads,
+      # gzipped and summed, must stay at 200 kB or less (design.md §6). It reads the build above, so it comes after it.
+      - name: First JavaScript budget (200 kB gzip)
+        run: npm run budget

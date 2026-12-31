@@ -1,6 +1,7 @@
 import { act, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { describe, expect, test } from 'vitest';
+import { finishExits, playExits } from '../../test/exitAnimations';
 import { server } from '../../test/msw/server';
 import { timelineHandlers, timelineJournal, type SeenRequest } from '../../test/msw/timeline';
 import { renderApp } from '../../test/render';
@@ -122,13 +123,55 @@ describe('the Tags screen (F-17)', () => {
     expect(writes()).toEqual([]);
   });
 
+  // Task 4.19 review: a dialog fades out as it closes (DESIGN.md §7), so it must stay in the page until its closing
+  // animation ends. One drawn only while it is open is gone at once, and the fade never plays.
+  test('Rename and Delete stay in the page while they fade out, and go when the fade ends', async () => {
+    playExits();
+    const user = userEvent.setup();
+    serve();
+    renderApp('/tags');
+
+    await user.click(await screen.findByRole('button', { name: 'Rename Work' }));
+    const rename = await screen.findByRole('dialog', { name: 'Rename tag' });
+    await user.keyboard('{Escape}');
+    expect(rename).toBeInTheDocument();
+    expect(rename).toHaveAttribute('data-state', 'closed');
+    expect(rename).toHaveTextContent('Rename tag');
+    finishExits();
+    expect(rename).not.toBeInTheDocument();
+    // Radix hands focus back in the task after the dialog goes.
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Rename Work' })).toHaveFocus());
+
+    await user.click(screen.getByRole('button', { name: 'Delete Walks' }));
+    const question = await screen.findByRole('alertdialog', { name: 'Delete Walks?' });
+    await user.click(within(question).getByRole('button', { name: 'Keep it' }));
+    expect(question).toBeInTheDocument();
+    expect(question).toHaveAttribute('data-state', 'closed');
+    // The words stay the same while it fades: it is still about Walks.
+    expect(question).toHaveTextContent('Delete Walks?');
+    finishExits();
+    expect(question).not.toBeInTheDocument();
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Delete Walks' })).toHaveFocus());
+
+    // The next opening starts afresh, about the tag it was opened for.
+    await user.click(screen.getByRole('button', { name: 'Rename Grampians' }));
+    const again = await screen.findByRole('dialog', { name: 'Rename tag' });
+    expect(within(again).getByRole('textbox', { name: 'Name' })).toHaveValue('Grampians');
+  });
+
   test('deleting asks first; Keep it sends nothing, Delete tag takes it off every entry', async () => {
     const user = userEvent.setup();
     const { writes } = serve();
     const { router } = renderApp('/tags');
 
-    await user.click(await screen.findByRole('button', { name: 'Delete Walks' }));
+    // Decision 61: the trigger is --danger text, and the confirming button is filled --danger.
+    expect(await screen.findByRole('button', { name: 'Delete Walks' })).toHaveClass('text-danger');
+    await user.click(screen.getByRole('button', { name: 'Delete Walks' }));
     let question = await screen.findByRole('alertdialog', { name: 'Delete Walks?' });
+    expect(within(question).getByRole('button', { name: 'Delete tag' })).toHaveClass(
+      'bg-danger',
+      'text-on-danger',
+    );
     expect(question).toHaveTextContent(
       'Entries tagged Walks lose the tag and keep everything else.',
     );

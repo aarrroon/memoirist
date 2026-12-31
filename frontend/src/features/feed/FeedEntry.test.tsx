@@ -1,8 +1,9 @@
-import { render, screen, within } from '@testing-library/react';
+import { act, render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { MemoryRouter } from 'react-router';
-import { describe, expect, test } from 'vitest';
+import { MemoryRouter, Route, Routes, useLocation } from 'react-router';
+import { afterEach, describe, expect, test, vi } from 'vitest';
 import type { Entry } from '../../api/feed';
+import { useUiStore } from '../../stores/ui';
 import { doc, entry, photo, sealedEntry, voiceNote, withCopies } from '../../test/msw/feed';
 import { FeedEntry } from './FeedEntry';
 
@@ -18,6 +19,19 @@ function show(value: Entry, eagerPhotoId: string | null = null) {
     <MemoryRouter>
       <FeedEntry entry={value} showDay eagerPhotoId={eagerPhotoId} zone={ZONE} now={NOW} />
     </MemoryRouter>,
+  );
+}
+
+/**
+ * Waits for a landing (task 4.24 review): FeedEntry brings a saved entry into view and focuses it one frame after it
+ * is drawn, so its layout reads come after the paint. This waits for that frame and the task after it.
+ */
+async function afterLanding() {
+  await act(
+    () =>
+      new Promise<void>((done) => {
+        requestAnimationFrame(() => setTimeout(done, 0));
+      }),
   );
 }
 
@@ -43,7 +57,8 @@ describe('an entry with photos only', () => {
       'More actions for Photo',
     ]);
     // D-24: with nothing written, the entry is named by its first media item.
-    expect(screen.getByText('Photo', { selector: 'p' })).toBeInTheDocument();
+    // Task 4.22: that display title is the link into the entry.
+    expect(screen.getByRole('link', { name: 'Photo' })).toHaveAttribute('href', '/entries/e');
   });
 
   test('the swipe draws the screen copy, or the original when there is none, never the thumbnail (D-43)', () => {
@@ -141,9 +156,29 @@ describe('an entry with only a voice note', () => {
     show(entry('e', '2026-11-24', { media: [voiceNote('v', 'e')] }));
 
     expect(screen.getAllByText(/voice note/i)).toHaveLength(1);
-    expect(screen.getByText('Voice note', { selector: 'p' })).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: 'Voice note' })).toHaveAttribute('href', '/entries/e');
     expect(screen.getByRole('button', { name: 'Play voice note' })).toBeInTheDocument();
     expect(screen.queryByRole('group')).not.toBeInTheDocument();
+  });
+
+  // Task 4.26 (FT-12): the length the recorder measured comes back from the server, so the row says it before Play.
+  test('says its stored length, "0:05", before it is played, and the slider knows it', () => {
+    show(entry('e', '2026-11-24', { media: [voiceNote('v', 'e', 0, 5_200)] }));
+
+    expect(screen.getByText('0:05')).toHaveClass('text-meta');
+    const slider = screen.getByRole('slider', { name: 'Position in voice note' });
+    expect(slider).toHaveAttribute('aria-valuetext', '0:00 of 0:05');
+    expect(slider).not.toHaveAttribute('aria-disabled', 'true');
+  });
+
+  test('a note from before lengths were stored shows none until it plays', () => {
+    show(entry('e', '2026-11-24', { media: [voiceNote('v', 'e')] }));
+
+    expect(screen.queryByText(/^\d+:\d\d$/)).not.toBeInTheDocument();
+    expect(screen.getByRole('slider', { name: 'Position in voice note' })).toHaveAttribute(
+      'aria-valuetext',
+      'Length not known until it plays',
+    );
   });
 });
 
@@ -220,14 +255,15 @@ describe('a mixed entry: three photos, a title, a caption and a voice note', () 
     show(mixed());
 
     const play = screen.getByRole('button', { name: 'Play voice note' });
-    // The swipe, then (jsdom applies no CSS, so the laptop-only arrow shows here too) Next photo, then Play.
+    // The swipe, then (jsdom applies no CSS, so the laptop-only arrow shows here too) Next photo, then the title's
+    // link into the entry (task 4.22), then Play.
     const stops: string[] = [];
-    for (let i = 0; i < 3; i += 1) {
+    for (let i = 0; i < 4; i += 1) {
       await user.tab();
       const focused = document.activeElement as HTMLElement;
-      stops.push(focused.getAttribute('aria-label') ?? focused.tagName);
+      stops.push(focused.getAttribute('aria-label') ?? focused.textContent ?? focused.tagName);
     }
-    expect(stops).toEqual(['Photos, 3 photos', 'Next photo', 'Play voice note']);
+    expect(stops).toEqual(['Photos, 3 photos', 'Next photo', 'Grampians', 'Play voice note']);
     expect(play).toHaveFocus();
     await user.keyboard('{Enter}');
     expect(screen.getByRole('button', { name: 'Pause voice note' })).toBeInTheDocument();
@@ -237,8 +273,10 @@ describe('a mixed entry: three photos, a title, a caption and a voice note', () 
 });
 
 describe('a caption drawn from JSON (non-negotiable 6)', () => {
-  const rich = (content: unknown[]) =>
+  // Titled, so the title is the link into the entry and the caption's own links stay links (task 4.22).
+  const rich = (content: unknown[], title: string | null = 'Notes') =>
     entry('e', '2026-11-24', {
+      title,
       contentJson: { type: 'doc', content } as unknown as Entry['contentJson'],
     });
 
@@ -303,7 +341,10 @@ describe('a caption drawn from JSON (non-negotiable 6)', () => {
       ]),
     );
 
-    expect(screen.queryByRole('link')).not.toBeInTheDocument();
+    // The only link is the title's, into the entry.
+    expect(screen.getAllByRole('link').map((link) => link.getAttribute('href'))).toEqual([
+      '/entries/e',
+    ]);
     expect(screen.getByText(/click me/)).toBeInTheDocument();
     expect(container.querySelector('img')).toBeNull();
     expect(container.textContent).toContain('<img src=x onerror=alert(1)>');
@@ -358,5 +399,266 @@ describe('the soundtrack row (task 4.15, D-35)', () => {
     });
     expect(screen.queryByRole('button', { name: /on Spotify/ })).not.toBeInTheDocument();
     expect(screen.queryByText(/on Spotify/)).not.toBeInTheDocument();
+  });
+});
+
+// Task 4.20 (DESIGN.md §7, "Save from capture"): the entry capture just saved waits, unseen, while capture still
+// covers the feed, then rises in once, is brought into view with a jump and takes focus. The browser half (the rise
+// really starts after the sheet's slide, and under reduced motion nothing moves) is e2e/motion.spec.ts.
+describe('an entry that was just saved (task 4.20)', () => {
+  const REDUCE = '(prefers-reduced-motion: reduce)';
+
+  afterEach(() => {
+    vi.restoreAllMocks();
+    useUiStore.setState({ arriving: [], landing: null, captureShown: false });
+  });
+
+  test('is named by its display title and day, and can take focus from script but is no Tab stop', () => {
+    show(entry('e', '2026-11-24', { title: 'Night drive' }));
+    const article = screen.getByRole('article', { name: 'Night drive, Tuesday 24 November' });
+    expect(article).toHaveAttribute('tabindex', '-1');
+  });
+
+  test('a sealed card is named only as a sealed Loot Drop: no title, nothing of what it holds (D-10)', () => {
+    show({ ...sealedEntry('s', '2026-11-24', '2027-11-24T22:00:00Z'), title: 'Leaked?' });
+    expect(screen.getByRole('article', { name: 'Sealed Loot Drop' })).toBeInTheDocument();
+    expect(screen.queryByText(/Leaked/)).not.toBeInTheDocument();
+  });
+
+  test('waits unseen while capture covers the feed, then rises in once and takes focus', async () => {
+    useUiStore.setState({ arriving: ['e'], landing: landing('e'), captureShown: true });
+    show(entry('e', '2026-11-24', { title: 'Quick line' }));
+    const article = screen.getByRole('article', { name: /^Quick line,/ });
+    expect(article).toHaveClass('opacity-0');
+    await afterLanding();
+    expect(article).not.toHaveFocus();
+
+    // The sheet has slid away (CaptureView's Gone).
+    act(() => useUiStore.setState({ captureShown: false }));
+    expect(article).not.toHaveClass('opacity-0');
+    expect(article).toHaveClass('animate-rise-in');
+    await afterLanding();
+    expect(article).toHaveFocus();
+    expect(useUiStore.getState().landing).toBeNull();
+
+    // Capture opening again later doesn't hide it, or make it rise a second time.
+    act(() => useUiStore.setState({ captureShown: true }));
+    expect(article).not.toHaveClass('opacity-0');
+  });
+
+  test('under reduced motion it jumps into view, never a smooth scroll, and nothing is animated from script', async () => {
+    vi.spyOn(window, 'matchMedia').mockImplementation(
+      (query) =>
+        ({
+          matches: query === REDUCE,
+          media: query,
+          addEventListener: () => undefined,
+          removeEventListener: () => undefined,
+        }) as unknown as MediaQueryList,
+    );
+    const scrollTo = vi.spyOn(window, 'scrollTo').mockImplementation(() => undefined);
+    const animate = vi.fn();
+    Object.defineProperty(Element.prototype, 'animate', { configurable: true, value: animate });
+    // Far down the page, below the fold, as at the foot of a ten-entry week.
+    vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockReturnValue({
+      top: 2400,
+    } as DOMRect);
+
+    useUiStore.setState({ arriving: ['e'], landing: landing('e'), captureShown: false });
+    show(entry('e', '2026-11-24', { title: 'Quick line' }));
+    await afterLanding();
+
+    expect(scrollTo).toHaveBeenCalledWith(expect.objectContaining({ behavior: 'instant' }));
+    expect(scrollTo).not.toHaveBeenCalledWith(expect.objectContaining({ behavior: 'smooth' }));
+    expect(animate).not.toHaveBeenCalled();
+    expect(screen.getByRole('article', { name: /^Quick line,/ })).toHaveFocus();
+    Reflect.deleteProperty(Element.prototype, 'animate');
+  });
+
+  // Task 4.20 review (DESIGN.md §7: "A sealed card moves only its star"; the sealing moment fades the card in at its
+  // fixed size, task 4.28).
+  test('a sealed card that was just sealed fades in at its size, and never rises', async () => {
+    useUiStore.setState({
+      arriving: ['s'],
+      landing: landing('s', { sealed: true }),
+      captureShown: true,
+    });
+    show(sealedEntry('s', '2026-11-24', '2027-11-24T22:00:00Z'));
+    const card = screen.getByRole('article', { name: 'Sealed Loot Drop' });
+    expect(card).toHaveClass('opacity-0');
+
+    act(() => useUiStore.setState({ captureShown: false }));
+    expect(card).toHaveClass('animate-fade-in');
+    expect(card).not.toHaveClass('animate-rise-in');
+    await afterLanding();
+    expect(card).toHaveFocus();
+  });
+
+  // Task 4.20 review (D-10): a feed can still hold the entry whole from before the seal (a save whose photo failed,
+  // a restored draft) when capture closes. That copy is never jumped to or focused; the landing waits for the card.
+  test('a seal never lands on a copy of the entry still drawn whole, only on its sealed card', async () => {
+    const scrollTo = vi.spyOn(window, 'scrollTo').mockImplementation(() => undefined);
+    vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockReturnValue({
+      top: 2400,
+    } as DOMRect);
+    useUiStore.setState({
+      arriving: [],
+      landing: landing('e', { sealed: true }),
+      captureShown: false,
+    });
+    const view = show(entry('e', '2026-11-24', { title: 'Sealed since' }));
+    await afterLanding();
+    expect(screen.getByRole('article', { name: /^Sealed since,/ })).not.toHaveFocus();
+    expect(scrollTo).not.toHaveBeenCalled();
+    expect(useUiStore.getState().landing).not.toBeNull();
+
+    // The feed's refetch draws it sealed.
+    view.rerender(
+      <MemoryRouter>
+        <FeedEntry
+          entry={sealedEntry('e', '2026-11-24', '2027-11-24T22:00:00Z')}
+          showDay
+          eagerPhotoId={null}
+          zone={ZONE}
+          now={NOW}
+        />
+      </MemoryRouter>,
+    );
+    await afterLanding();
+    expect(screen.getByRole('article', { name: 'Sealed Loot Drop' })).toHaveFocus();
+    expect(screen.queryByText('Sealed since')).not.toBeInTheDocument();
+    expect(useUiStore.getState().landing).toBeNull();
+  });
+
+  // Task 4.20 review (DESIGN.md §7, "Photo dump filed"): the first entry filed is the oldest day, usually far down the
+  // feed. The page never jumps to it; it takes focus only where it already is on screen.
+  test('a photo dump’s first filed entry takes focus where it is, and the page never jumps to it', async () => {
+    const scrollTo = vi.spyOn(window, 'scrollTo').mockImplementation(() => undefined);
+    const box = vi
+      .spyOn(HTMLElement.prototype, 'getBoundingClientRect')
+      .mockReturnValue({ top: 2400 } as DOMRect);
+    useUiStore.setState({
+      arriving: ['far'],
+      landing: landing('far', { inPlace: true }),
+      captureShown: false,
+    });
+    const far = show(entry('far', '2026-11-03', { title: 'Far down' }));
+    await afterLanding();
+    expect(screen.getByRole('article', { name: /^Far down,/ })).not.toHaveFocus();
+    expect(scrollTo).not.toHaveBeenCalled();
+    expect(useUiStore.getState().landing).toBeNull();
+    far.unmount();
+
+    box.mockReturnValue({ top: 300 } as DOMRect);
+    useUiStore.setState({
+      arriving: ['near'],
+      landing: landing('near', { inPlace: true }),
+      captureShown: false,
+    });
+    show(entry('near', '2026-11-24', { title: 'On screen' }));
+    await afterLanding();
+    expect(screen.getByRole('article', { name: /^On screen,/ })).toHaveFocus();
+    expect(scrollTo).not.toHaveBeenCalled();
+  });
+});
+
+/** A landing as closeCapture leaves it (stores/ui.ts). */
+function landing(
+  id: string,
+  options: { sealed?: boolean; inPlace?: boolean } = {},
+): { id: string; sealed: boolean; inPlace: boolean } {
+  return { id, sealed: options.sealed ?? false, inPlace: options.inPlace ?? false };
+}
+
+// Task 4.22 (UX-04, FT-13, BM-06): the ways into an entry from the feed.
+describe('into the entry', () => {
+  /** The feed at /, and the entry's page as a stand-in that shows what the link carried. */
+  function showRouted(value: Entry) {
+    function EntryStandIn() {
+      const location = useLocation();
+      return <p>{`Opened ${location.pathname} ${JSON.stringify(location.state)}`}</p>;
+    }
+    return render(
+      <MemoryRouter>
+        <Routes>
+          <Route
+            path="/"
+            element={<FeedEntry entry={value} showDay eagerPhotoId={null} zone={ZONE} now={NOW} />}
+          />
+          <Route path="/entries/:entryId" element={<EntryStandIn />} />
+        </Routes>
+      </MemoryRouter>,
+    );
+  }
+
+  test('the title is a link to the entry, in the text’s colour with no underline until hovered', async () => {
+    const user = userEvent.setup();
+    showRouted(entry('e', '2026-11-24', { title: 'Grampians', contentJson: doc('Up early.') }));
+
+    const heading = screen.getByRole('heading', { name: 'Grampians' });
+    const link = within(heading).getByRole('link', { name: 'Grampians' });
+    expect(link).toHaveAttribute('href', '/entries/e');
+    expect(link).not.toHaveClass('underline');
+    expect(link).toHaveClass('hover:underline');
+    expect(link.className).not.toMatch(/text-accent/);
+    // The caption under a title is not a second link.
+    expect(screen.getAllByRole('link')).toHaveLength(1);
+
+    await user.click(link);
+    expect(screen.getByText('Opened /entries/e null')).toBeInTheDocument();
+  });
+
+  test('an untitled entry’s caption is its link, named by its display title, with its own links as text', () => {
+    showRouted(
+      entry('e', '2026-11-24', {
+        contentJson: {
+          type: 'doc',
+          content: [
+            {
+              type: 'paragraph',
+              content: [
+                { type: 'text', text: 'Read ' },
+                {
+                  type: 'text',
+                  text: 'this',
+                  marks: [{ type: 'link', attrs: { href: 'https://example.com' } }],
+                },
+              ],
+            },
+          ],
+        } as unknown as Entry['contentJson'],
+      }),
+    );
+
+    const links = screen.getAllByRole('link');
+    expect(links).toHaveLength(1);
+    expect(links[0]).toHaveAttribute('href', '/entries/e');
+    expect(links[0]).toHaveAccessibleName('Read this');
+    // No link inside a link: the caption's own link is drawn as its text.
+    expect(links[0]!.querySelector('a')).toBeNull();
+    expect(links[0]).toHaveTextContent('Read this');
+  });
+
+  test('a photo-only entry’s display title is its link', () => {
+    showRouted(entry('e', '2026-11-24', { media: [photo('p', 'e')] }));
+    const link = screen.getByRole('link', { name: 'Photo' });
+    expect(link).toHaveAttribute('href', '/entries/e');
+    expect(link.closest('p')).toHaveClass('text-small', 'text-ink-2');
+  });
+
+  test('a tap on a photo opens the entry at that photo', async () => {
+    const user = userEvent.setup();
+    showRouted(entry('e', '2026-11-24', { title: 'Beach', media: [photo('p', 'e')] }));
+
+    await user.click(screen.getByRole('img', { name: 'Photo' }));
+    expect(screen.getByText('Opened /entries/e {"photo":0}')).toBeInTheDocument();
+  });
+
+  test('a sealed card is one link to its Loot Drop page and nothing more: no title link, no photo (D-10)', () => {
+    showRouted(sealedEntry('s', '2026-11-24', '2027-11-24T22:00:00Z'));
+    const links = screen.getAllByRole('link');
+    expect(links).toHaveLength(1);
+    expect(links[0]).toHaveAttribute('href', '/entries/s');
+    expect(screen.queryByRole('img')).toBeNull();
   });
 });

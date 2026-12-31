@@ -43,17 +43,23 @@ const SETTINGS: Record<
  * A photo shrunk and re-encoded for upload: at most 2560 px on its long side and about 2 MB, in its own format, or
  * at most 4096 px and about 6 MB for a diary page. Re-encoding applies the photo's rotation, so the size the server
  * reads is the size as seen (D-17), and drops its EXIF, so its date must be read first (lib/photoDate.ts, D-34).
- * Since task 4.13 capture keeps the picked file and shrinks it when it uploads, once its purpose is known. When the
- * browser can't shrink it (an old browser, a broken file), the original is returned and the size check decides.
- * Anything that isn't a photo is returned as it is.
+ * Since task 4.24 capture prepares it as soon as it is picked, in our own worker (features/capture/prepare.ts), and
+ * again only if it is marked as a diary page. When the browser can't shrink it (an old browser, a broken file), the
+ * original is returned and the size check decides; with `strict` (the worker) the error is thrown instead, so the
+ * page can try again on its own thread. Anything that isn't a photo is returned as it is.
  */
-export async function shrinkPhoto(file: File, purpose: PicturePurpose = 'PHOTO'): Promise<File> {
+export async function shrinkPhoto(
+  file: File,
+  purpose: PicturePurpose = 'PHOTO',
+  strict = false,
+): Promise<File> {
   if (!isImageType(file.type)) return file;
   try {
     const shrunk = await imageCompression(file, {
       ...SETTINGS[purpose],
-      // Not in a worker (task 4.18): browser-image-compression's worker loads the library from cdn.jsdelivr.net,
-      // and no page calls another company's server (design.md §6).
+      // Never the library's own worker (task 4.18): it loads the library from cdn.jsdelivr.net, and no page calls
+      // another company's server (design.md §6). Task 4.24 runs this whole function in our own worker instead, where
+      // the library compresses directly, on an OffscreenCanvas.
       useWebWorker: false,
       fileType: file.type,
     });
@@ -61,7 +67,8 @@ export async function shrinkPhoto(file: File, purpose: PicturePurpose = 'PHOTO')
     return shrunk.size < file.size
       ? new File([shrunk], file.name, { type: file.type, lastModified: file.lastModified })
       : file;
-  } catch {
+  } catch (error) {
+    if (strict) throw error;
     return file;
   }
 }
@@ -70,22 +77,56 @@ export async function shrinkPhoto(file: File, purpose: PicturePurpose = 'PHOTO')
 // screen copy and sends them in the same request; the server keeps them on the photo's own row. Making them here
 // needs no image library on the server (the JDK can't read WebP) and keeps the work off Phase 2's small host.
 
-/** The longest side of each copy, in pixels (D-43). */
-export const COPY_SIZES = { thumbnail: 480, screen: 1600 } as const;
-export type CopySize = keyof typeof COPY_SIZES;
+/**
+ * The box each copy fits inside, in pixels (D-43). The thumbnail is 480 px on its longest side, whatever its shape.
+ * The screen copy fits inside 1000 × 1250 (task 4.22, decision 17): the feed draws a photo 504 px wide on a laptop at
+ * 1x, so 1000 px is the widest copy that stays within 2x of it, and 1250 px is the 4:5 frame (the tallest the swipe
+ * draws, DESIGN.md §4 Swipe) at that width. Copies stored before stay as they are.
+ */
+export const COPY_BOXES = {
+  thumbnail: { width: 480, height: 480 },
+  screen: { width: 1000, height: 1250 },
+} as const;
+export type CopySize = keyof typeof COPY_BOXES;
 
 /** The copies that travel with one upload; a size the photo already fits in is left out. */
 export type PhotoCopies = Partial<Record<CopySize, File>>;
 
+// TODO(human) PRACTICE: Write fitInside(width, height, box): the longest side, in whole pixels, of the copy that keeps
+//   the photo's shape and fits inside `box` (both sides at most the box's), or null when no copy is needed: the photo
+//   already fits, or its size can't be read (0, a negative number, NaN or Infinity from a broken file).
+//   browser-image-compression takes only `maxWidthOrHeight`, so the answer is what makeCopies passes to it.
+// Hint: one scale for both sides, the smaller of box.width / width and box.height / height, never above 1 (a copy
+//   never grows). Check: 4000 × 3000 in 1000 × 1250 is 1000 (1000 × 750); 3000 × 4000 is 1250 (937 × 1250); 800 ×
+//   600 is null. The side that holds the box lands on it exactly; scale the other one and round it down, multiplying
+//   before dividing, so floating point can't turn 1250 into 1249.9999 (or a side one pixel past the box).
+// ┌── ANSWER ▼ (delete or fold this block, write your own, then compare) ──
+export function fitInside(
+  width: number,
+  height: number,
+  box: { width: number; height: number },
+): number | null {
+  if (![width, height].every((side) => Number.isFinite(side) && side > 0)) return null;
+  const byWidth = box.width / width;
+  const byHeight = box.height / height;
+  if (byWidth >= 1 && byHeight >= 1) return null;
+  const [copyWidth, copyHeight] =
+    byWidth <= byHeight
+      ? [box.width, Math.floor((height * box.width) / width)]
+      : [Math.floor((width * box.height) / height), box.height];
+  return Math.max(copyWidth, copyHeight);
+}
+// └── END ANSWER ▲ ──
+
 /**
- * The copies a picture of this size needs: one for each size its longest side is bigger than. A photo no bigger than a
- * copy gets no copy of that size (D-43), and a size that can't be read (0, NaN, from a broken file) gets none, so the
- * screens fall back to the original.
+ * The copies a picture of this size needs: one for each box it doesn't already fit inside. A photo that fits gets no
+ * copy of that size (D-43), and a size that can't be read (0, NaN, from a broken file) gets none, so the screens fall
+ * back to the original.
  */
 export function copiesNeeded(width: number, height: number): CopySize[] {
-  const longest = Math.max(width, height);
-  if (!Number.isFinite(longest) || longest <= 0) return [];
-  return (Object.keys(COPY_SIZES) as CopySize[]).filter((size) => longest > COPY_SIZES[size]);
+  return (Object.keys(COPY_BOXES) as CopySize[]).filter(
+    (size) => fitInside(width, height, COPY_BOXES[size]) !== null,
+  );
 }
 
 /** A WebP stays WebP; anything else becomes JPEG (D-43): a PNG photo's copy would be several times bigger as PNG. */
@@ -106,32 +147,59 @@ async function pictureSize(file: Blob): Promise<{ width: number; height: number 
 
 /**
  * Makes the copies of a photo that is about to upload: call it with the file as it is sent (already shrunk, so its
- * rotation is applied and the copies match it). A copy that fails is left out, and the screens use the next size up.
+ * rotation is applied and the copies match it). A copy that fails is left out, and the screens use the next size up;
+ * with `strict` (the worker, task 4.24) a failure is thrown instead, so the page can make them on its own thread.
  */
-export async function makeCopies(file: File): Promise<PhotoCopies> {
+export async function makeCopies(file: File, strict = false): Promise<PhotoCopies> {
   if (!isImageType(file.type)) return {};
   const size = await pictureSize(file);
-  if (!size) return {};
+  if (!size) {
+    if (strict) throw new Error('The picture could not be decoded here.');
+    return {};
+  }
   const type = copyType(file.type);
   const base = file.name.replace(/\.[^.]*$/, '');
   const copies: PhotoCopies = {};
   for (const name of copiesNeeded(size.width, size.height)) {
+    const longest = fitInside(size.width, size.height, COPY_BOXES[name]);
+    if (longest === null) continue;
     try {
       const copy = await imageCompression(file, {
-        maxWidthOrHeight: COPY_SIZES[name],
+        maxWidthOrHeight: longest,
         initialQuality: 0.82,
         fileType: type,
-        // On the page's own thread: the library's worker loads its script from cdn.jsdelivr.net, and the app calls
-        // no other company's server (design.md §6). The file is already at most 2560 px, so this is quick.
+        // Never the library's own worker, which loads its script from cdn.jsdelivr.net (design.md §6). Since task
+        // 4.24 this runs in our own worker when the browser allows it (features/capture/prepare.ts).
         useWebWorker: false,
       });
       copies[name] = new File([copy], `${base}-${name}.${type === 'image/webp' ? 'webp' : 'jpg'}`, {
         type,
         lastModified: file.lastModified,
       });
-    } catch {
+    } catch (error) {
+      if (strict) throw error;
       // No copy of this size: the screens fall back to the next size up (D-43).
     }
   }
   return copies;
+}
+
+/** A picture as it will be sent: the file shrunk for its purpose, and its smaller copies (D-43). */
+export interface PreparedPicture {
+  file: File;
+  copies: PhotoCopies;
+}
+
+/**
+ * Shrinks a picture for its purpose and makes its copies from the result, on whichever thread calls it: our worker
+ * (features/capture/prepare.worker.ts, `strict`, so a failure there is retried on the page) or the page itself when
+ * the worker can't start (decision 18). Anything that isn't a picture comes back as it is, with no copies.
+ */
+export async function preparePictureHere(
+  file: File,
+  purpose: PicturePurpose,
+  strict = false,
+): Promise<PreparedPicture> {
+  const ready = await shrinkPhoto(file, purpose, strict);
+  return { file: ready, copies: await makeCopies(ready, strict) };
 }

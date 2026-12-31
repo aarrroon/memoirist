@@ -15,9 +15,18 @@ export type IsoDate = string;
 /** The part of the day the moon line names: "Wednesday morning", "Wednesday at dusk" (DESIGN.md §4 Shell). */
 export type PartOfDay = 'morning' | 'afternoon' | 'at dusk' | 'at night';
 
+let lastToday: { zone: string; at: number; day: IsoDate } | null = null;
+
 /** "Today" in the user's zone, as an ISO day. The memory-date picker's default and its upper limit (D-09). */
 export function todayIn(zone: string, now: Date = new Date()): IsoDate {
-  return format(new TZDate(now, zone), 'yyyy-MM-dd');
+  // Task 4.24 review (no long task over 200 ms after Save): one draw of the feed asks this for the same zone and
+  // instant once per week and per day line, and each answer built a TZDate, the costliest part of a draw at 4x CPU.
+  // The last answer is kept: the same zone and instant always give the same day.
+  const at = now.getTime();
+  if (lastToday && lastToday.zone === zone && lastToday.at === at) return lastToday.day;
+  const day = format(new TZDate(now, zone), 'yyyy-MM-dd');
+  lastToday = { zone, at, day };
+  return day;
 }
 
 // TODO(human) PRACTICE: Write partOfDay(now, zone): which part of the day it is for the user, in their zone.
@@ -87,18 +96,23 @@ export function isWithin(day: IsoDate, start: IsoDate, end: IsoDate): boolean {
 
 /**
  * A week's dates, as short as they can be read (task 4.4, the week line): "16–22 November", "30 November – 6 December",
- * "28 December 2026 – 3 January 2027". The year shows only when the week crosses one.
+ * "28 December 2026 – 3 January 2027". The year shows when the week crosses one.
+ *
+ * `today` (task 4.23, UX-13): a toast or notice also names the year when the week isn't in this year, "10–16 June
+ * 2019", so a week from another year never reads as a week of this one. The feed's week line leaves it out: there,
+ * the Era and the weeks around it already say when it is.
  */
-export function formatWeekRange(start: IsoDate, end: IsoDate): string {
+export function formatWeekRange(start: IsoDate, end: IsoDate, today?: IsoDate): string {
   const from = calendarDay(start);
   const to = calendarDay(end);
   if (from.getFullYear() !== to.getFullYear()) {
     return `${format(from, 'd MMMM yyyy')} – ${format(to, 'd MMMM yyyy')}`;
   }
+  const year = today !== undefined && today.slice(0, 4) !== end.slice(0, 4) ? ' yyyy' : '';
   if (from.getMonth() !== to.getMonth()) {
-    return `${format(from, 'd MMMM')} – ${format(to, 'd MMMM')}`;
+    return `${format(from, 'd MMMM')} – ${format(to, `d MMMM${year}`)}`;
   }
-  return `${format(from, 'd')}–${format(to, 'd MMMM')}`;
+  return `${format(from, 'd')}–${format(to, `d MMMM${year}`)}`;
 }
 
 /** The laptop feed's date margin (DESIGN.md §4 Feed): the weekday over "26 Oct". */
@@ -132,6 +146,19 @@ export function countdown(instant: string | Date, zone: string, now: Date = new 
 /** A moment's time of day in the user's zone, as capture's "Draft saved 7:41 pm" writes it (DESIGN.md §2, meta). */
 export function formatClock(instant: string | Date, zone: string): string {
   return format(new TZDate(new Date(instant), zone), 'h:mm aaa');
+}
+
+/**
+ * Capture's draft line (task 4.20, DW-06): "Draft saved 7:41 pm" for a draft written today in the user's zone, and
+ * for an older one the time it was really written, "Draft from 11:40 pm yesterday" or "Draft from 11:40 pm on Mon
+ * 30 Nov", so last night's draft never reads as saved this morning.
+ */
+export function draftLabel(savedAt: string | Date, zone: string, now: Date = new Date()): string {
+  const clock = formatClock(savedAt, zone);
+  const ago = daysBetween(dayIn(savedAt, zone), todayIn(zone, now));
+  if (ago <= 0) return `Draft saved ${clock}`;
+  if (ago === 1) return `Draft from ${clock} yesterday`;
+  return `Draft from ${clock} on ${chipDay(dayIn(savedAt, zone), zone, now)}`;
 }
 
 /** The Monday-to-Sunday week holding a calendar day (D-08: every week starts on Monday, for every user). */

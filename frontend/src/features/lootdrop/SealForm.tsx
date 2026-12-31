@@ -1,5 +1,5 @@
 import { CalendarDays } from 'lucide-react';
-import { useId, useRef, useState, type ReactNode, type RefObject } from 'react';
+import { useEffect, useId, useRef, useState, type ReactNode, type RefObject } from 'react';
 import { DayPicker } from 'react-day-picker';
 import { StarMark } from '../../components/TravellingStar';
 import { Button } from '../../components/ui/button';
@@ -16,6 +16,8 @@ import { Popover, PopoverContent, PopoverTrigger } from '../../components/ui/pop
 import {
   chipDay,
   countdown,
+  dayIn,
+  formatDay,
   fromPickerDate,
   openingParts,
   quickDayLabel,
@@ -54,6 +56,11 @@ export interface SealFormProps {
   action?: string;
   /** Seal it can't be pressed yet: capture has nothing to save (D-23). */
   disabled?: boolean;
+  /**
+   * Extending (F-07, task 4.23): the moment it opens now. The question then asks "Extend the seal?" and names both
+   * dates, the new one and the one it replaces (UX-10).
+   */
+  replacing?: string;
 }
 
 export function SealForm({
@@ -67,6 +74,7 @@ export function SealForm({
   primary,
   action = 'Seal it',
   disabled = false,
+  replacing,
 }: SealFormProps) {
   const [choice, setChoice] = useState<QuickDayKey | 'pick' | null>(null);
   const [picked, setPicked] = useState<IsoDate | null>(null);
@@ -155,11 +163,16 @@ export function SealForm({
         </p>
       )}
 
+      {/* While sealing, only aria-disabled (task 4.20 review, as capture's Save): the confirmation hands focus back
+          here, and a `disabled` button drops it on <body> for as long as the seal and its refetches take. */}
       <Button
         ref={sealButton}
         variant={primary ? 'primary' : 'secondary'}
-        disabled={day === null || busy || disabled}
-        onClick={() => setConfirming(true)}
+        disabled={day === null || disabled}
+        aria-disabled={busy || undefined}
+        onClick={() => {
+          if (!busy) setConfirming(true);
+        }}
       >
         <StarMark size={20} />
         {busy ? 'Sealing…' : action}
@@ -172,6 +185,7 @@ export function SealForm({
           zone={zone}
           day={day}
           action={action}
+          replacing={replacing}
           onConfirm={() => onSeal(day)}
           returnFocus={sealButton}
         />
@@ -189,6 +203,7 @@ export function SealConfirm({
   action,
   onConfirm,
   returnFocus,
+  replacing,
 }: {
   open: boolean;
   onOpenChange: (open: boolean) => void;
@@ -196,33 +211,59 @@ export function SealConfirm({
   day: IsoDate;
   action: string;
   onConfirm: () => void;
+  /** Extending: the opening moment it replaces (task 4.23, UX-10). */
+  replacing?: string;
   /** The question opens from state, not a Radix Trigger: on Go back, focus returns to this button (DESIGN.md §8). */
   returnFocus?: RefObject<HTMLElement | null>;
 }) {
   const instant = unlockInstant(day, zone);
   const { day: words, time } = openingParts(instant, zone);
+  const content = useRef<HTMLDivElement>(null);
+  // As the question starts to leave (task 4.20 close-out, as CaptureView does): focus is still on its own button,
+  // and Radix gives it back only after the fade, in a setTimeout, so the browser drew a frame with focus on <body>
+  // (the Seal it focus check: 1 or 2 frames). Hand it to the panel's button now; onCloseAutoFocus below agrees.
+  useEffect(() => {
+    if (open) return;
+    const target = returnFocus?.current;
+    if (target?.isConnected && content.current?.contains(document.activeElement)) {
+      target.focus({ preventScroll: true });
+    }
+  }, [open, returnFocus]);
   return (
     <AlertDialog open={open} onOpenChange={onOpenChange}>
       <AlertDialogContent
+        ref={content}
         onCloseAutoFocus={(event) => {
           // After a confirmed seal the panel closes too, and the panel's own returnFocus takes over.
           if (!returnFocus?.current?.isConnected) return;
           event.preventDefault();
-          returnFocus.current.focus();
+          // Only when focus was lost meanwhile: after a confirmed seal, capture may already have moved it on.
+          const active = document.activeElement;
+          if (!active || active === document.body || !active.isConnected)
+            returnFocus.current.focus();
         }}
       >
         <AlertDialogTitle className="font-display text-title">
-          Seal this Loot Drop?
+          {replacing ? 'Extend the seal?' : 'Seal this Loot Drop?'}
         </AlertDialogTitle>
+        {/* Task 4.23: the panel above already says nobody can open it and the wait only grows (FT-16), so the
+            question keeps only the date in words, how far away it is (F-06 step 3), and, for a new seal, that it
+            can still be deleted (F-06 step 1). Extending names the date it replaces (UX-10). */}
         <AlertDialogDescription className="flex flex-col gap-2 text-body">
-          <Line>
-            Opens {words} at <span className="whitespace-nowrap">{time}</span>,{' '}
-            {countdown(instant, zone)}.
-          </Line>
-          <Line muted>
-            Nobody can open or change it before then, you included. You can make the wait longer
-            later, never shorter, and you can still delete it.
-          </Line>
+          {replacing ? (
+            <Line>
+              It will open on {words} at <span className="whitespace-nowrap">{time}</span> instead
+              of {formatDay(dayIn(replacing, zone), { year: true })}, {countdown(instant, zone)}.
+            </Line>
+          ) : (
+            <>
+              <Line>
+                Opens {words} at <span className="whitespace-nowrap">{time}</span>,{' '}
+                {countdown(instant, zone)}.
+              </Line>
+              <Line muted>You can still delete it.</Line>
+            </>
+          )}
         </AlertDialogDescription>
         <div className="flex flex-wrap justify-end gap-2">
           <AlertDialogCancel asChild>

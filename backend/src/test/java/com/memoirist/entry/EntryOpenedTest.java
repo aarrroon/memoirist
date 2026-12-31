@@ -86,12 +86,14 @@ class EntryOpenedTest extends EntryOpenedApiTest {
                 .containsEntry("unlockDate", OPENS_1)
                 .containsEntry("isLocked", false)
                 .containsEntry("dateUnknown", false)
-                .containsEntry("deletedAt", null);
+                .containsEntry("deletedAt", null)
+                // Only On this day signs a picture (task 4.26); the Opened strip draws none.
+                .containsEntry("thumbnailUrl", null);
         assertThat(JsonPath.<List<String>>read(openedBody(alice), "$[0].tags[*].name"))
                 .containsExactly("Work");
         assertThat(rows.getFirst().keySet())
-                .as("the same 14 fields as every other list row")
-                .hasSize(14);
+                .as("the same 15 fields as every other list row")
+                .hasSize(15);
     }
 
     @Test

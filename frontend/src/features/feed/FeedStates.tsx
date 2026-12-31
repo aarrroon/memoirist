@@ -1,22 +1,25 @@
-import { CloudOff, Images, Plus, RefreshCw } from 'lucide-react';
-import { problemMessage, type ApiProblem } from '../../api/problem';
-import { useRef, useState } from 'react';
+import { Images, Plus } from 'lucide-react';
+import { useRef } from 'react';
 import { StarMark, TravellingStar } from '../../components/TravellingStar';
 import { Button } from '../../components/ui/button';
-import { firstLetterSkipped, skipFirstLetter } from '../../lib/firstLetter';
+import { skipFirstLetter, useFirstLetterDone } from '../../lib/firstLetter';
 import { addMonthsClamped, formatLongDay, todayIn } from '../../lib/time';
 import { useDelayed } from '../../lib/useDelayed';
 import { useUiStore } from '../../stores/ui';
+import { DumpPickerInput } from '../capture/DumpPickerInput';
+import { openDumpPicker } from '../capture/dumpPicks';
 
 // The feed's three states besides the feed itself (task 4.4, DESIGN.md §6 and §7, F-01, F-08, F-14).
 
 /**
  * Loading: nothing for 300 ms, then the shape of the first week (its Era line, a day line and a photo) in
  * `--surface`, so a fast answer never flashes and a slow one shows where things will be. The status line is for
- * screen readers from the start.
+ * screen readers from the start. Since task 4.25 the feed says when (`show`, from useOutline), so it knows to fade the
+ * weeks in over the shapes (DESIGN.md §7).
  */
-export function FeedLoading() {
-  const showShapes = useDelayed(300);
+export function FeedLoading({ show }: { show?: boolean }) {
+  const waited = useDelayed(300);
+  const showShapes = show ?? waited;
   return (
     <div className="flex flex-col gap-6">
       <p role="status" className="sr-only">
@@ -45,6 +48,7 @@ export function FeedLoading() {
 export function FeedEmpty({ zone, now }: { zone: string; now: Date }) {
   const openCapture = useUiStore((s) => s.openCapture);
   const firstEntry = useRef<HTMLButtonElement>(null);
+  const dumpInput = useRef<HTMLInputElement>(null);
   return (
     <div className="flex flex-col gap-8 pt-8">
       <div className="flex flex-col items-start gap-4">
@@ -55,14 +59,27 @@ export function FeedEmpty({ zone, now }: { zone: string; now: Date }) {
           itself.
         </p>
         <div className="flex flex-col items-start gap-4">
-          <Button ref={firstEntry} variant="primary" onClick={() => openCapture('entry')}>
+          {/* Each hands itself over as capture's opener, to get focus back when capture closes (task 4.20). */}
+          <Button
+            ref={firstEntry}
+            variant="primary"
+            onClick={(event) => openCapture('entry', { opener: event.currentTarget })}
+          >
             <Plus size={20} aria-hidden />
             Write your first entry
           </Button>
-          <Button variant="secondary" onClick={() => openCapture('dump')}>
+          <Button
+            variant="secondary"
+            // Task 4.24 (DW-08): the picker opens in the same tap as the sheet, as from the Write menu.
+            onClick={(event) => {
+              openCapture('dump', { opener: event.currentTarget });
+              openDumpPicker(dumpInput.current);
+            }}
+          >
             <Images size={20} aria-hidden />
             Photo dump
           </Button>
+          <DumpPickerInput inputRef={dumpInput} />
         </div>
       </div>
       <FirstLetter zone={zone} now={now} onSkip={() => firstEntry.current?.focus()} />
@@ -74,12 +91,24 @@ export function FeedEmpty({ zone, now }: { zone: string; now: Date }) {
  * The first letter (task 4.16, D-33, DESIGN.md §6 `#empty`): a `--surface` card at the end of the first-run screen
  * that invites a letter to future you, sealed for a month. *Write the letter* opens capture as the letter, whose
  * Seal it seals it on save. *Skip* hides it for good (F-01: it isn't offered again); the button pressed is gone, so
- * focus moves to *Write your first entry* (`onSkip`). The opening day is a month from today in the user's zone.
+ * focus moves on (`onSkip`): to *Write your first entry* on the first-run screen, to the first entry in the feed. The
+ * opening day is a month from today in the user's zone.
+ *
+ * Task 4.22 (FT-07, decision 14): it is also drawn in the feed, below the first entry, until the letter is written or
+ * skipped (lib/firstLetter.ts), so writing the first entry no longer takes it away.
  */
-function FirstLetter({ zone, now, onSkip }: { zone: string; now: Date; onSkip: () => void }) {
+export function FirstLetter({
+  zone,
+  now,
+  onSkip,
+}: {
+  zone: string;
+  now: Date;
+  onSkip: () => void;
+}) {
   const openCapture = useUiStore((s) => s.openCapture);
-  const [skipped, setSkipped] = useState(firstLetterSkipped);
-  if (skipped) return null;
+  const done = useFirstLetterDone();
+  if (done) return null;
   const opens = formatLongDay(addMonthsClamped(todayIn(zone, now), 1));
   return (
     <section
@@ -93,15 +122,18 @@ function FirstLetter({ zone, now, onSkip }: { zone: string; now: Date; onSkip: (
         Write to the person you will be on {opens}. It stays sealed until then, even from you.
       </p>
       <div className="flex flex-wrap items-center gap-4">
-        <Button variant="secondary" onClick={() => openCapture('letter')}>
+        <Button
+          variant="secondary"
+          onClick={(event) => openCapture('letter', { opener: event.currentTarget })}
+        >
           <StarMark size={20} />
           Write the letter
         </Button>
         <Button
           variant="quiet"
           onClick={() => {
+            // The card goes in the same render (useFirstLetterDone hears the mark), so focus moves straight after.
             skipFirstLetter();
-            setSkipped(true);
             onSkip();
           }}
         >
@@ -109,27 +141,5 @@ function FirstLetter({ zone, now, onSkip }: { zone: string; now: Date; onSkip: (
         </Button>
       </div>
     </section>
-  );
-}
-
-/**
- * A whole screen that couldn't load (DESIGN.md §6 `#error`, F-14): the *Can't reach memoirist* block, never
- * technical detail. When the server did answer, its kind picks the friendly sentence (problem.ts).
- */
-export function FeedError({ error, onRetry }: { error: ApiProblem | Error; onRetry: () => void }) {
-  const unreachable = 'kind' in error && error.kind === 'network';
-  return (
-    <div role="alert" className="flex flex-col items-start gap-4 pt-8">
-      <CloudOff size={20} aria-hidden className="text-ink-2" />
-      <h2 className="font-display text-title">Can’t reach memoirist</h2>
-      <p className="text-body text-ink-2">
-        {unreachable ? 'Check your connection, then try again.' : problemMessage(error)} Anything
-        you were writing is still here.
-      </p>
-      <Button variant="secondary" onClick={onRetry}>
-        <RefreshCw size={20} aria-hidden />
-        Try again
-      </Button>
-    </div>
   );
 }

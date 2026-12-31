@@ -1,4 +1,5 @@
 import { queryOptions, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import type { JSONContent } from '@tiptap/react';
 import { api } from './client';
 import { unwrap } from './problem';
 import { queryKeys } from './queryKeys';
@@ -18,17 +19,21 @@ export function useTemplates() {
   return useQuery(templatesQuery());
 }
 
-/** What the template form edits: a name and its prompts, in order (D-06). */
+/**
+ * What the template form edits: a name and a TipTap document whose headings are the prompts (D-06, task 4.29). The
+ * form tidies the document before it gets here (templateForSave in lib/templateDoc.ts).
+ */
 export interface TemplateFields {
   name: string;
-  subheadings: string[];
+  contentJson: JSONContent;
 }
 
 function templateBody(fields: TemplateFields) {
   return {
     name: fields.name.trim(),
-    // An empty prompt row is a row the user didn't fill: it is dropped, never sent as a 400 (API_CONTRACT §Templates).
-    subheadings: fields.subheadings.map((s) => s.trim()).filter((s) => s.length > 0),
+    // The generator types a document as an empty object (TipTapDocument); what it may hold is the server's check, the
+    // same as an entry's caption (D-05).
+    contentJson: fields.contentJson as Template['contentJson'],
   };
 }
 
@@ -55,7 +60,7 @@ export function useCreateTemplate() {
 export function useUpdateTemplate(templateId: string) {
   const invalidate = useInvalidateTemplates();
   return useMutation({
-    // PUT is a full replace: the name and the whole list of prompts go every time.
+    // PUT is a full replace: the name and the whole document go every time.
     mutationFn: async (fields: TemplateFields) =>
       unwrap(
         await api.PUT('/api/v1/templates/{templateId}', {

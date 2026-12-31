@@ -37,7 +37,7 @@ memoirist is a private Progressive Web App that acts as an automated biographer.
 | **Memory date** | The day an entry is *about*. Defaults to today and can be backdated, never set in the future. |
 | **Week** | Monday–Sunday in the user's timezone. Created automatically for the first entry dated in it. Users can title, close and reopen it. Stored as `weekly_logs`. |
 | **Era** | A user-named chapter of life with a start date and an optional end date (for example, "Monash Double Degree Era"). Defined by its dates: it holds every week they overlap and shows the entries inside them (D-22). A week can belong to several Eras, so chapters can overlap. An Era can have a cover photo (D-36). |
-| **Template** | A reusable list of prompts (for example, "Spiralling Check-in") inserted as headings when writing an entry. Prompts left empty are removed on save. A gallery of starter templates adds an editable copy with one tap (D-06). |
+| **Template** | A short piece of rich text (for example, "Spiralling Check-in"), written in the same editor as an entry, whose headings are its prompts. Choosing it when writing an entry inserts it as written; prompts left empty are removed on save. A gallery of starter templates adds an editable copy with one tap (D-06). |
 | **Photo dump** | Many photos picked at once and filed into entries, one per day they were taken (D-34). |
 | **Soundtrack** | An optional Spotify song, album or playlist on an entry, a week or an Era (D-35). |
 | **Loot Drop** | An entry sealed until a future unlock date. Nobody, including its author, can read or change it until then. |
@@ -106,7 +106,7 @@ Everything runs locally with Docker Compose: Postgres plus SeaweedFS for object 
 - **Soundtracks:** an optional Spotify song, album or playlist on an entry, a week or an Era, pasted as a link or found with search through our server. The player loads only when tapped (D-35).
 - **Automatic weeks:** title, close and reopen. Each week belongs to the Eras whose dates overlap it (D-22).
 - **Eras:** create, edit and delete chapters. An Era gathers the weeks inside its dates by itself and shows the entries inside them; to change what it holds, change its dates (D-22). Chapters can overlap, so a trip can sit inside a longer chapter. Each Era can have a cover photo, shown as its title page in the feed (D-36).
-- **Templates:** create, edit and delete prompt lists, or add one from a gallery of starter templates (D-06).
+- **Templates:** create, edit and delete templates written as rich text, or add one from a gallery of starter templates (D-06).
 - **Loot Drops:** strict seal with server-side redaction everywhere, including counts and filters, and an *Opened* strip when one opens (D-10). Suggested unlock dates, a reply to past you, and a first letter at the end of the first-run screen (D-33).
 - **On this day:** a strip at the top of the feed with entries from the same day in earlier years (D-32).
 - **Feed:** paged, newest weeks first, grouped by Era. A week in several Eras is listed once: a chapter that sits inside a bigger one (a trip inside "Uni Days") shows as a section nested inside it; when Eras only partly overlap, the most recently started one wins, with the others as chips. The user can pin an Era to make it win (D-22).

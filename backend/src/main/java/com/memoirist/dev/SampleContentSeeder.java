@@ -226,7 +226,8 @@ public class SampleContentSeeder implements ApplicationRunner {
                 id("template:trip-day"),
                 userId,
                 "Trip day",
-                List.of("Where did we go?", "Best moment", "Food", "Tomorrow")));
+                // A template is a TipTap document whose headings are the prompts (task 4.29).
+                doc(heading("Where did we go?"), heading("Best moment"), heading("Food"), heading("Tomorrow"))));
 
         // Three weeks ago, the trip: one entry started from the template (its headings are the template's, and the
         // empty "Tomorrow" prompt was dropped on save, D-06), and one with a soundtrack.

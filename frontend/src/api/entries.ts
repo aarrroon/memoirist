@@ -1,4 +1,4 @@
-import { useMutation, useQueryClient } from '@tanstack/react-query';
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { api } from './client';
 import { unwrap } from './problem';
 import { queryKeys } from './queryKeys';
@@ -34,6 +34,23 @@ export async function getEntry(id: string, signal?: AbortSignal): Promise<Entry>
   );
 }
 
+/**
+ * The entry Edit opens (task 4.21, F-09), read again from the server however fresh the cache looks: the form starts
+ * from it and its PUT sends this `version`, so a copy from half an hour ago would only meet 409 entry-stale (D-23).
+ * `ready` is true once that read has answered, with the entry or with an error. It shares the entry's cache key, so
+ * the entry's page shows the same answer. A window coming back into focus doesn't read it again under the form.
+ */
+export function useEntryToEdit(entryId: string | null) {
+  const query = useQuery({
+    queryKey: queryKeys.entry(entryId ?? ''),
+    queryFn: ({ signal }) => getEntry(entryId ?? '', signal),
+    enabled: entryId !== null,
+    refetchOnMount: 'always',
+    refetchOnWindowFocus: false,
+  });
+  return { ...query, ready: query.isFetchedAfterMount && !query.isFetching };
+}
+
 /** DELETE /entries/{id}. An entry with no title, caption or media is erased at once (D-23, D-30). */
 export async function deleteEntry(id: string): Promise<void> {
   unwrap(await api.DELETE('/api/v1/entries/{entryId}', { params: { path: { entryId: id } } }));
@@ -42,13 +59,16 @@ export async function deleteEntry(id: string): Promise<void> {
 /**
  * POST /entries/{id}/media as multipart. No `displayOrder`: the server appends, and capture puts the final order
  * with reorderMedia afterwards (API_CONTRACT §Media). A diary page goes up as PAGE_SCAN (D-20). A photo's smaller
- * copies (D-43, task 4.18) travel in the same request as the parts `thumbnail` and `screen`, each only when made.
+ * copies (D-43, task 4.18) travel in the same request as the parts `thumbnail` and `screen`, each only when made. A
+ * voice note recorded here brings its length in whole milliseconds as `durationMs` (task 4.26); the server refuses
+ * one on a picture, so it is sent only when given.
  */
 export async function uploadMedia(
   entryId: string,
   file: Blob,
   purpose: MediaPurpose,
   copies: PhotoCopies = {},
+  durationMs?: number,
 ): Promise<Media> {
   return unwrap(
     await api.POST('/api/v1/entries/{entryId}/media', {
@@ -63,6 +83,7 @@ export async function uploadMedia(
         if (copies.thumbnail) form.append('thumbnail', copies.thumbnail, copies.thumbnail.name);
         if (copies.screen) form.append('screen', copies.screen, copies.screen.name);
         form.append('purpose', purpose);
+        if (durationMs !== undefined) form.append('durationMs', String(durationMs));
         return form;
       },
     }),

@@ -158,6 +158,21 @@ describe('saveEntry', () => {
     expect(backend.state.entries.get('client-1')?.media).toHaveLength(3);
   });
 
+  test('a replace that adds or removes photos answers with the media as they are now (task 4.21, Edit)', async () => {
+    const first = await saveEntry(input({ items: [photo('a')] }), noop);
+    expect(first.entry?.media.map((m) => m.id)).toEqual([]);
+    const second = await saveEntry(
+      input({
+        saved: { id: 'client-1', version: first.entry?.version ?? -1 },
+        items: [photo('b')],
+        removedMediaIds: ['media-new-1'],
+      }),
+      noop,
+    );
+    // The PUT answered with media-new-1 still on the entry; the answer shown is read after the media calls.
+    expect(second.entry?.media.map((m) => m.id)).toEqual(['media-new-2']);
+  });
+
   test('an entry that still holds photos is not erased when only the new uploads fail', async () => {
     const first = await saveEntry(
       input({ fields: fields({ title: null, tagIds: [] }), items: [photo('a')] }),
@@ -244,7 +259,8 @@ describe('saveEntry with smaller copies', () => {
   });
 
   test('a photo between the sizes gets only a thumbnail; a small one gets none', async () => {
-    decodesTo(1200, 900);
+    // Fits the screen copy's 1000 × 1250 box (task 4.22), but not the 480 px thumbnail.
+    decodesTo(960, 720);
     await saveEntry(input({ clientId: 'client-mid', items: [photo('mid')] }), noop);
     const mid = backend.state.calls.find((c) => c.path === '/entries/client-mid/media')?.body;
     expect(mid).toMatchObject({ thumbnail: { name: 'mid-thumbnail.jpg' } });
@@ -267,6 +283,40 @@ describe('saveEntry with smaller copies', () => {
     await saveEntry(input({ items: [voice] }), noop);
     expect(backend.state.calls[1]?.body).not.toHaveProperty('thumbnail');
     expect(decode).not.toHaveBeenCalled();
+  });
+
+  // Task 4.26 (FT-12): the recorder's measure goes up with the note, so its row says "0:05" without fetching the file.
+  test('a voice note sends its recorded length in whole milliseconds; a photo sends none', async () => {
+    const voice: TrayItem = {
+      ...photo('v'),
+      file: new File([new Uint8Array(100)], 'v.webm', { type: 'audio/webm' }),
+      mediaType: 'audio/webm',
+      seconds: 5.2004,
+    };
+    await saveEntry(input({ items: [photo('p'), voice] }), noop);
+    // Uploads run two at a time since task 4.24, and the note has nothing to prepare, so it can arrive first: find
+    // each by its type, not its place.
+    const uploads = backend.state.calls.filter((c) => c.path.endsWith('/media'));
+    const sent = (type: string) =>
+      uploads.find((c) => (c.body as { type?: string }).type === type)?.body;
+    expect(uploads).toHaveLength(2);
+    expect(sent('image/jpeg')).not.toHaveProperty('durationMs');
+    expect(sent('audio/webm')).toMatchObject({ durationMs: '5200' });
+    expect(backend.state.entries.get('client-1')?.media.map((m) => m.durationMs)).toEqual([
+      null,
+      5200,
+    ]);
+  });
+
+  test('a voice note whose length was never measured goes up without one', async () => {
+    const voice: TrayItem = {
+      ...photo('v'),
+      file: new File([new Uint8Array(100)], 'v.webm', { type: 'audio/webm' }),
+      mediaType: 'audio/webm',
+      seconds: Number.POSITIVE_INFINITY,
+    };
+    await saveEntry(input({ items: [voice] }), noop);
+    expect(backend.state.calls[1]?.body).not.toHaveProperty('durationMs');
   });
 
   test('a retry after a failed upload makes the copies only once', async () => {

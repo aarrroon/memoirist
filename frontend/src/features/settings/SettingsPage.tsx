@@ -11,55 +11,90 @@ import { ListLoading, LoadError } from '../../components/LoadState';
 import { Page } from '../../components/Page';
 import { Button } from '../../components/ui/button';
 import { setAppearance, useAppearance, type Appearance } from '../../lib/appearance';
+import { cn } from '../../lib/cn';
+import { useDialog } from '../../lib/dialog';
 import { EARLIEST_DAY, formatBirthday, todayIn, zoneLabel } from '../../lib/time';
+import { useOutline, type Outline } from '../../lib/useDelayed';
 
 // You, at /settings (DESIGN.md §6 `#you`, task 4.9): About you (display name, timezone, birthday, D-33), Appearance
 // (kept on this device, D-41), then the rows to Tags, Templates and Recently deleted. A settings row is a button or
 // a link, not a box: a hairline between rows, the value in --ink-2 and a chevron (DESIGN.md §4 Controls).
 
-type Editing = 'displayName' | 'timezone' | 'birthday' | null;
+type Setting = 'displayName' | 'timezone' | 'birthday';
 
 export function SettingsPage() {
   const me = useMe();
-  const [editing, setEditing] = useState<Editing>(null);
+  // The dialog stays in the page while it fades out, with the setting it was about (lib/dialog.ts, DESIGN.md §7).
+  const editing = useDialog<Setting>();
+  // Task 4.25 (REVIEW.md #34): the rows fade in over their outline, only if the outline was drawn.
+  const outline = useOutline(me.isPending);
   return (
     <Page title="You">
-      <section aria-labelledby="you-about" className="flex flex-col gap-4">
-        <h2 id="you-about" className="font-display text-title">
-          About you
-        </h2>
-        {me.isPending ? (
-          <ListLoading label="Opening your settings…" />
-        ) : me.isError ? (
-          <LoadError error={me.error} onRetry={() => void me.refetch()} />
+      {/* Task 4.25 (REVIEW.md #38, UX-16): a section's space, 32 px, between the sections, twice the 16 px inside one
+          (design.md §1), so About you, Appearance and Your journal read as three groups. */}
+      <div className="flex flex-col gap-8">
+        {me.isError ? (
+          // Task 4.25 (REVIEW.md #47): the one *Can't reach memoirist* block in About you's place, without its heading
+          // while nothing about you is known. Appearance (kept on this device) and the rows below still work.
+          <LoadError error={me.error} />
         ) : (
-          <>
-            <ul className="flex flex-col divide-y divide-line border-y border-line">
-              <SettingRow
-                label="Display name"
-                value={me.data.displayName}
-                onClick={() => setEditing('displayName')}
-              />
-              <SettingRow
-                label="Timezone"
-                value={zoneLabel(me.data.timezone)}
-                onClick={() => setEditing('timezone')}
-              />
-              <SettingRow
-                label="Birthday"
-                value={me.data.birthday ? formatBirthday(me.data.birthday) : 'Not set'}
-                onClick={() => setEditing('birthday')}
-              />
-            </ul>
-            {editing && (
-              <SettingDialog me={me.data} setting={editing} onClose={() => setEditing(null)} />
-            )}
-          </>
+          <AboutYou me={me.data} outline={outline} onEdit={editing.show} />
         )}
-      </section>
-      <AppearancePicker />
-      <JournalRows />
+        {me.data && editing.subject && (
+          <SettingDialog
+            key={editing.key}
+            me={me.data}
+            setting={editing.subject}
+            open={editing.open}
+            onClose={editing.hide}
+          />
+        )}
+        <AppearancePicker />
+        <JournalRows />
+      </div>
     </Page>
+  );
+}
+
+/** About you: the display name, timezone and birthday rows (D-33), or their outline while the user loads. */
+function AboutYou({
+  me,
+  outline,
+  onEdit,
+}: {
+  me: Me | undefined;
+  outline: Outline;
+  onEdit: (setting: Setting) => void;
+}) {
+  return (
+    <section aria-labelledby="you-about" className="flex flex-col gap-4">
+      <h2 id="you-about" className="font-display text-title">
+        About you
+      </h2>
+      {me ? (
+        <ul
+          className={cn('flex flex-col divide-y divide-line border-y border-line', outline.reveal)}
+        >
+          <SettingRow
+            label="Display name"
+            value={me.displayName}
+            onClick={() => onEdit('displayName')}
+          />
+          <SettingRow
+            label="Timezone"
+            value={zoneLabel(me.timezone)}
+            onClick={() => onEdit('timezone')}
+          />
+          <SettingRow
+            label="Birthday"
+            value={me.birthday ? formatBirthday(me.birthday) : 'Not set'}
+            onClick={() => onEdit('birthday')}
+          />
+        </ul>
+      ) : (
+        <ListLoading label="Opening your settings…" show={outline.show} />
+      )}
+    </section>
   );
 }
 
@@ -78,9 +113,11 @@ function SettingRow({
         type="button"
         onClick={onClick}
         aria-label={`${label}: ${value}. Change`}
-        className="flex min-h-14 w-full items-center gap-4 text-left text-body"
+        className="hover-row flex min-h-14 w-full items-center gap-4 text-left text-body"
       >
         <span className="flex-1">{label}</span>
+        {/* A space between the two (a flex row doesn't draw it), so the words on screen read "Display name Dev User",
+            a run of the name, not "Display nameDev User" (task 4.25: axe's label-content-name-mismatch, WCAG 2.5.3). */}{' '}
         <span className="text-ink-2">{value}</span>
         <ChevronRight size={20} aria-hidden className="shrink-0 text-ink-2" />
       </button>
@@ -153,7 +190,7 @@ function JournalRows() {
       <ul className="flex flex-col divide-y divide-line border-y border-line">
         {rows.map((row) => (
           <li key={row.to}>
-            <Link to={row.to} className="flex min-h-14 items-center gap-4 text-body">
+            <Link to={row.to} className="hover-row flex min-h-14 items-center gap-4 text-body">
               <span className="flex-1">{row.label}</span>
               {row.count !== undefined && <span className="text-ink-2">{row.count}</span>}
               <ChevronRight size={20} aria-hidden className="shrink-0 text-ink-2" />
@@ -180,10 +217,12 @@ function zones(current: string): string[] {
 function SettingDialog({
   me,
   setting,
+  open,
   onClose,
 }: {
   me: Me;
-  setting: Exclude<Editing, null>;
+  setting: Setting;
+  open: boolean;
   onClose: () => void;
 }) {
   const update = useUpdateMe();
@@ -224,9 +263,9 @@ function SettingDialog({
   const titles = { displayName: 'Display name', timezone: 'Timezone', birthday: 'Birthday' };
   return (
     <FormDialog
-      open
-      onOpenChange={(open) => {
-        if (!open) onClose();
+      open={open}
+      onOpenChange={(next) => {
+        if (!next) onClose();
       }}
       title={titles[setting]}
       onSubmit={submit}

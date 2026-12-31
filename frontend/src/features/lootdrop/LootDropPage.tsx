@@ -6,11 +6,13 @@ import { useSeal } from '../../api/lootDrops';
 import { Page } from '../../components/Page';
 import { TravellingStar } from '../../components/TravellingStar';
 import { Button } from '../../components/ui/button';
+import { useOpening } from '../../lib/dialog';
 import {
   addDays,
   countdown,
   dayIn,
   formatDay,
+  formatOpens,
   formatShortDay,
   latestSealDay,
   openingParts,
@@ -30,7 +32,8 @@ const SealPanel = lazy(() => import('./SealPanel'));
  * with the part already travelled lit, "Written 25 Oct 2026" under the star and "You" under the end; the countdown in
  * `display`; the opening moment once, in `title`; a line saying nobody can open or change it before then; *Extend the
  * seal* and *Delete*. Nothing else: the entry it holds is redacted by the server (D-10), and this page is only given
- * its dates. On a laptop it is one block, at most 640 px wide, centred (design.md §10).
+ * its dates. On a laptop it is one block, at most 640 px wide, centred (design.md §10): `data-centred` tells the shell
+ * to let go of the column's width, so the block centres in the space right of the side nav (task 4.27, UX-07).
  */
 export function LootDropPage({
   entry,
@@ -46,11 +49,15 @@ export function LootDropPage({
 }) {
   const navigate = useNavigate();
   const [extending, setExtending] = useState(false);
+  const extendings = useOpening(extending);
   const [deleting, setDeleting] = useState(false);
   // Both open from state, not from a Radix Trigger, so focus is handed back to these buttons by hand (DESIGN.md §8).
   const extendButton = useRef<HTMLButtonElement>(null);
   const deleteButton = useRef<HTMLButtonElement>(null);
   const seal = useSeal(entry.id);
+  // After Extend (task 4.23, UX-10): "Seal extended. Opens Fri 3 Dec 2027." in a polite line, for someone who can't
+  // see the countdown change. Its key makes a second extension a new line, said again.
+  const [extended, setExtended] = useState<{ opens: string; key: number } | null>(null);
 
   const opens = entry.unlockDate;
   if (!opens) return null;
@@ -64,11 +71,19 @@ export function LootDropPage({
 
   // On success the page shows the new opening moment and countdown at once (useSeal puts the answer in the cache).
   const extend = (day: IsoDate) =>
-    seal.mutate(unlockInstant(day, zone), { onSuccess: () => setExtending(false) });
+    seal.mutate(unlockInstant(day, zone), {
+      onSuccess: (sealed) => {
+        setExtending(false);
+        if (sealed.unlockDate) {
+          const opensNow = sealed.unlockDate;
+          setExtended((now) => ({ opens: opensNow, key: (now?.key ?? 0) + 1 }));
+        }
+      },
+    });
 
   return (
     <Page title="Loot Drop" hideTitle>
-      <div className="flex flex-col gap-8 lg:mx-auto lg:w-full lg:max-w-160">
+      <div data-centred className="flex flex-col gap-8 lg:mx-auto lg:w-full lg:max-w-160">
         <figure className="flex flex-col gap-2">
           <TravellingStar
             fraction={fraction}
@@ -98,16 +113,31 @@ export function LootDropPage({
             <Clock size={20} aria-hidden />
             Extend the seal
           </Button>
-          <Button ref={deleteButton} variant="quiet" onClick={() => setDeleting(true)}>
+          <Button
+            ref={deleteButton}
+            variant="quiet"
+            tone="danger"
+            onClick={() => setDeleting(true)}
+          >
             Delete
           </Button>
         </div>
+        <p role="status" className="-mt-4 text-body empty:hidden">
+          {extended && (
+            <span key={extended.key} className="animate-fade-in">
+              Seal extended. Opens {formatOpens(extended.opens, zone)}.
+            </span>
+          )}
+        </p>
       </div>
 
-      {extending && (
+      {/* Loaded on the first Extend, then kept while it slides away, and made afresh on each opening (lib/dialog.ts,
+          DESIGN.md §7). */}
+      {extendings > 0 && (
         <Suspense fallback={null}>
           <SealPanel
-            open
+            key={extendings}
+            open={extending}
             onOpenChange={(open) => {
               setExtending(open);
               if (!open) seal.reset();
@@ -122,6 +152,7 @@ export function LootDropPage({
             busy={seal.isPending}
             error={seal.isError ? sealProblem(seal.error, true) : null}
             primary
+            replacing={opens}
             onSeal={extend}
           />
         </Suspense>

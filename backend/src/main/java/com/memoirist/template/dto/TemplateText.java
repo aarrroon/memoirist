@@ -1,8 +1,8 @@
 package com.memoirist.template.dto;
 
-import java.util.List;
+import tools.jackson.databind.JsonNode;
 
-/** How the text fields of a Template request are cleaned, shared by the create and update records. */
+/** How the fields of a Template request are cleaned, shared by the create and update records. */
 final class TemplateText {
 
     private TemplateText() {}
@@ -12,19 +12,12 @@ final class TemplateText {
         return name == null ? null : name.strip();
     }
 
-    // TODO(human) PRACTICE: Write subheadings(): strip every item and hand back a list that can't be changed later.
-    //   A missing list and a missing item (null) must both come out as null, not as an exception.
-    // Hint: This runs in a record's constructor, before validation, so a crash here is a 500 instead of a 400 with
-    //   fieldErrors (API_CONTRACT, Errors). Try List.copyOf on a list that holds a null, then read what
-    //   Stream.toList() allows that it doesn't. Which exception would the client have seen?
-    // ┌── ANSWER ▼ (delete or fold this block, write your own, then compare) ──
-    static List<String> subheadings(List<String> subheadings) {
-        if (subheadings == null) {
-            return null;
-        }
-        return subheadings.stream()
-                .map(item -> item == null ? null : item.strip())
-                .toList();
+    /**
+     * A document that is missing and one that is JSON {@code null} both come out as {@code null}, so {@code @NotNull}
+     * reports them the same way (Jackson hands a JSON {@code null} to a {@link JsonNode} field as a {@code NullNode},
+     * which is not a Java {@code null}). What is inside the document is the service's check (D-05).
+     */
+    static JsonNode content(JsonNode contentJson) {
+        return contentJson == null || contentJson.isNull() ? null : contentJson;
     }
-    // └── END ANSWER ▲ ──
 }

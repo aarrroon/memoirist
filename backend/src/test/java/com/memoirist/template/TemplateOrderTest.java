@@ -2,6 +2,7 @@ package com.memoirist.template;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import com.memoirist.Fixtures;
 import java.util.List;
 import java.util.UUID;
 import java.util.stream.Stream;
@@ -16,11 +17,11 @@ class TemplateOrderTest {
     private static final UUID USER = UUID.randomUUID();
 
     private static Template named(String name) {
-        return new Template(UUID.randomUUID(), USER, name, List.of());
+        return new Template(UUID.randomUUID(), USER, name, Fixtures.prompts());
     }
 
     private static Template withId(String id, String name) {
-        return new Template(UUID.fromString(id), USER, name, List.of());
+        return new Template(UUID.fromString(id), USER, name, Fixtures.prompts());
     }
 
     private static List<String> namesInOrder(Template... templates) {

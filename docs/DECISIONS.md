@@ -13,44 +13,45 @@ Settled choices for memoirist, and the questions still open.
 | D-03 | SeaweedFS locally, Cloudflare R2 in production | 2026-10-25 | 2026-10-31 |
 | D-04 | PostgreSQL 17 everywhere | 2026-10-25 | 2026-10-28 |
 | D-05 | Entry content is TipTap JSON plus derived plain text | 2026-10-25 | 2026-10-28 |
-| D-06 | Templates attach to entries, not weeks; starter templates | 2026-10-25 | 2026-10-28 |
+| D-06 | Templates attach to entries, not weeks; written as rich text; starter templates | 2026-10-25 | 2026-12-10 |
 | D-07 | Store UTC; each user has a timezone (default Melbourne) | 2026-10-25 | |
 | D-08 | Weeks are created automatically (Monday–Sunday) | 2026-10-25 | 2026-10-28 |
 | D-09 | Entries have a memory date: backdated, never future, not before 1900 | 2026-10-25 | 2026-10-27 |
 | D-10 | Loot Drops use a strict seal, and opening one is surfaced | 2026-10-25 | 2026-11-24 |
 | D-11 | Ownership checks and local-only dev user | 2026-10-25 | 2026-10-31 |
 | D-12 | Clients may generate entity UUIDs | 2026-10-25 | 2026-10-29 |
-| D-13 | Frontend library set | 2026-10-25 | 2026-10-28 |
+| D-13 | Frontend library set | 2026-10-25 | 2026-12-09 |
 | D-14 | Testing and CI approach | 2026-10-25 | 2026-10-30 |
 | D-15 | Backend code style | 2026-10-25 | |
 | D-16 | Flyway migration rules | 2026-10-25 | |
-| D-17 | Media types and limits; photos store their size; big uploads are checked by the client | 2026-10-25 | 2026-11-24 |
+| D-17 | Media types and limits; photos store their size, voice notes their length; big uploads are checked by the client | 2026-10-25 | 2026-12-08 |
 | D-18 | AI providers are chosen at Phase 4 | 2026-10-25 | 2026-10-28 |
 | D-19 | Groups are contribution-based; entries stay personal | 2026-10-26 | 2026-10-28 |
 | D-20 | Paper diaries: pages are marked media; reading them is on tap | 2026-10-26 | 2026-10-28 |
 | D-21 | One AI layer: ask, generate and surface, never chat | 2026-10-27 | 2026-10-28 |
 | D-22 | Eras can overlap and are defined by their dates | 2026-10-27 | 2026-11-24 |
-| D-23 | Capture and sealing behaviour (drafts, empty entries, partial uploads, 9 am unlocks, stale edits) | 2026-10-27 | 2026-10-29 |
+| D-23 | Capture and sealing behaviour (drafts, empty entries, partial uploads, 9 am unlocks, stale edits, saving while recording, focus on close) | 2026-10-27 | 2026-12-04 |
 | D-24 | Entries have an optional title; how lists name an entry | 2026-10-27 | |
 | D-25 | Week summary view and an all-entries timeline | 2026-10-27 | 2026-10-28 |
 | D-26 | Manual tags in Phase 1; AI tag suggestions in Phase 4; `tagIds` required on `PUT` | 2026-10-27 | 2026-11-24 |
 | D-27 | The README wins on what and when; this file wins on how | 2026-10-27 | |
 | D-28 | Closing a week or an Era writes its summary; closing an Era is a ritual | 2026-10-27 | 2026-10-28 |
 | D-29 | Search by word and by feeling | 2026-10-27 | 2026-10-28 |
-| D-30 | Deleted entries wait 30 days in Recently deleted | 2026-10-27 | |
+| D-30 | Deleted entries wait 30 days in Recently deleted | 2026-10-27 | 2026-12-08 |
 | D-31 | Build order: groups before the AI biographer; installing at launch | 2026-10-28 | |
 | D-32 | Bringing people back: On this day, a yearly letter and a weekly email | 2026-10-28 | 2026-11-24 |
-| D-33 | Loot Drop extras: suggested dates, a reply to past you and a first letter | 2026-10-28 | |
+| D-33 | Loot Drop extras: suggested dates, a reply to past you and a first letter | 2026-10-28 | 2026-12-04 |
 | D-34 | Photo dump: photos filed by the day they were taken | 2026-10-28 | 2026-11-24 |
 | D-35 | Soundtracks: Spotify links, and search through our server | 2026-10-28 | |
 | D-36 | Era covers | 2026-10-28 | 2026-11-25 |
 | D-37 | App lock | 2026-10-28 | |
 | D-38 | Product metrics: counts only, never content | 2026-10-28 | |
 | D-39 | Hard topics and the AI | 2026-10-28 | |
-| D-40 | One design system for the frontend: one spacing scale, two typefaces at most, one accent colour | 2026-11-14 | 2026-11-24 |
-| D-41 | The design: Starlight refined, phone first, in black, white and gold | 2026-11-24 | |
+| D-40 | One design system for the frontend: one spacing scale, two typefaces at most, one accent colour | 2026-11-14 | 2026-12-05 |
+| D-41 | The design: Starlight refined, phone first, in black, white and gold | 2026-11-24 | 2026-12-05 |
 | D-42 | Page limits are enforced with a `400`, never clamped | 2026-11-24 | |
-| D-43 | Smaller copies of photos, made in the browser | 2026-11-26 | |
+| D-43 | Smaller copies of photos, made in the browser | 2026-11-26 | 2026-12-09 |
+| D-44 | Motion: quiet, with two signature moments | 2026-12-02 | 2026-12-31 |
 
 ---
 
@@ -95,9 +96,12 @@ Locally the image is `pgvector/pgvector:pg17`; production is Neon on Postgres 17
 - Storing HTML would allow stored XSS on Phase 2 public share pages.
 - In Phase 5, inline images store a `mediaId`, never a URL, so expiring presigned links never get baked into content.
 
-## D-06 Templates attach to entries; starter templates
-- `entries.template_id` references the template used. Choosing a template inserts its subheadings into the editor as headings, above any text already written (D-23).
-- When the entry is saved, template headings the user left empty are removed, so skipping a prompt leaves nothing behind.
+## D-06 Templates attach to entries; written as rich text; starter templates
+- `entries.template_id` references the template used.
+- **A template is rich text** (task 4.29, the UX run's decision 63): a TipTap document in `templates.content_json`, written in the same editor as an entry (headings, lists, bold, italic, links) and checked by the same rules and 200 KB limit (D-05). Its headings are its prompts. It replaced a list of plain-text prompts (`subheadings`); migration V5 turned each old prompt into one level-2 heading.
+- Choosing a template inserts its content into the editor as written, above any text already written (D-23). A heading with nothing of its own under it gets an empty line to write on.
+- When the entry is saved, template headings the user left empty are removed, so skipping a prompt leaves nothing behind. A template's own lists or words under a heading count as an answer and stay.
+- When a template is saved, headings with no words are dropped, so an empty prompt is never stored.
 - Editing or deleting a template later never changes existing entries. `weekly_logs` has no template column.
 - **Starter templates (Phase 1):** the Templates screen offers a small gallery of ready-made templates: *Trip day*, *Spiralling check-in*, *Night out*, *Letter to future me* and *My week*. One tap adds an editable copy to the user's own templates with `POST /templates`. The gallery lives in the app, so it needs no table and can change without a migration.
 
@@ -170,7 +174,7 @@ React 19, Vite, TypeScript, Tailwind CSS v4, Motion (`motion` package), TipTap, 
 | Drag-to-reorder (capture media strip) | dnd-kit |
 | Mobile bottom sheets (capture on phones) | Vaul |
 | Date picker | react-day-picker (shadcn's Calendar) |
-| Shrink photos before upload | browser-image-compression (target ~2–3 MB, keeps uploads fast and R2 usage low) |
+| Shrink photos before upload | browser-image-compression (target ~2–3 MB, keeps uploads fast and R2 usage low), run in the app's own worker through `comlink` since task 4.24 |
 | Full-screen photo viewer | yet-another-react-lightbox |
 | Isolating render errors | react-error-boundary |
 
@@ -189,7 +193,7 @@ React 19, Vite, TypeScript, Tailwind CSS v4, Motion (`motion` package), TipTap, 
 
 **Not used:** all-in-one styled kits (MUI, Chakra, Mantine) fight Tailwind and make a distinctive look harder; Next.js adds server rendering a private, logged-in app doesn't need; Redux duplicates TanStack Query plus Zustand.
 
-**Helpers that come with these (approved 2026-11-24, installed before Sprint 4):** `radix-ui` (the one package behind every shadcn/ui primitive), `clsx`, `tailwind-merge` and `class-variance-authority` (the helpers shadcn/ui code imports), `@hookform/resolvers` (joins react-hook-form to zod), `@tiptap/pm` and `@tiptap/extension-link` (TipTap's own parts), `@dnd-kit/sortable` and `@dnd-kit/utilities`, and, for tests only, `@playwright/test` (end-to-end, task 4.17) and `@testing-library/user-event` (keyboard and pointer in component tests).
+**Helpers that come with these (approved 2026-11-24, installed before Sprint 4):** `radix-ui` (the one package behind every shadcn/ui primitive), `clsx`, `tailwind-merge` and `class-variance-authority` (the helpers shadcn/ui code imports), `@hookform/resolvers` (joins react-hook-form to zod), `@tiptap/pm` and `@tiptap/extension-link` (TipTap's own parts), `@dnd-kit/sortable` and `@dnd-kit/utilities`, and, for tests only, `@playwright/test` (end-to-end, task 4.17), `@testing-library/user-event` (keyboard and pointer in component tests) and `@axe-core/playwright` 4.14.0 (installed 2026-12-04 by task 4.20, chosen by the user on 2026-12-03, the UX run's decision 44): accessibility checks in the Playwright specs, through one helper, `e2e/axe.ts`, which runs axe-core's WCAG 2.0 and 2.1 A and AA rules and fails on a serious or critical finding. It is MPL-2.0, not MIT, which is fine for a test tool that is neither shipped nor changed; pinned to 4.14.0 because 4.14.1 was under two weeks old. And `comlink` 4.4.2 (installed 2026-12-08 by task 4.24, chosen by the user on 2026-12-03 in the same decision; Apache-2.0, released 2024-11-07): capture calls our own module worker (`features/capture/prepare.worker.ts`) through comlink's `wrap` and `expose`, with each photo's bytes moved by `transfer`, so photos are shrunk and given their copies (D-43) off the page's thread as soon as they are picked. It replaces browser-image-compression's own worker, which loads the library from cdn.jsdelivr.net (design.md §6). comlink and the worker load with capture only, never with the feed's first JavaScript.
 
 These were chosen during setup as sensible defaults. Change them freely, but record the change here. Pin exact versions when scaffolding (task 4.1) and check current docs, since several have had recent major releases.
 
@@ -218,6 +222,7 @@ These were chosen during setup as sensible defaults. Change them freely, but rec
 - No video in Phases 1–4.
 - HEIC is not accepted. iOS converts photos to JPEG when the file picker's `accept` list excludes HEIC; verify this in Sprint 4.
 - **Photos store their size.** On upload the server reads an image's width and height from its header, without decoding the whole picture, and stores them on `media` (`width`, `height`). The API returns them, so a screen reserves a photo's own shape before it loads: the feed keeps each photo's shape between 4:5 and 1.91:1 (D-41), and the entry view doesn't jump. Voice notes, and an image whose header can't be read, have no size (`null`), and the screen falls back to a 4:5 frame. The browser shrinks and re-encodes photos before upload (D-13), which applies their rotation, so the stored size is the size as seen. The user chose this on 2026-11-24 (it answers Q30).
+- **Voice notes store their length.** The browser's recorder knows how long a note is, so the upload sends it as `durationMs` (whole milliseconds, 1 to a day) and the server stores it on `media` (`duration_ms`, V4) and returns it. The note's row then says "0:05" before its file is fetched (REVIEW.md #45, FT-12). The server never reads the audio to check it: a wrong length only misleads its owner's own row, and the player corrects it once it plays. Only audio may have a length. Notes from before task 4.26, and an upload that sends none, have `null`, and the player finds the length on the first Play (task 4.7). Chosen by the overnight UX run on 2026-12-08 (task 4.26), for the user to review.
 - **A file far over 25 MB is stopped by the client.** The frontend checks every file's size, and shrinks photos, before it uploads (D-13, `.claude/rules/frontend.md`). The server keeps Tomcat's default `max-swallow-size` (2 MB), so a file far over the limit sent by another client can end in a dropped connection instead of a `413`. The user chose this on 2026-11-24: reading and throwing away up to 64 MB of every rejected request costs more than it helps, when the app never sends such a file.
 
 ## D-18 AI providers are chosen at Phase 4
@@ -323,6 +328,10 @@ Answers to the gaps G-01 to G-07 found while drafting [USER_FLOWS.md](USER_FLOWS
 - **Unlock time (G-05):** the user picks a day; the entry unlocks at **09:00 in their timezone** on that day. The client turns that into the `unlockDate` instant; the API is unchanged.
 - **Two devices (G-06):** entries use optimistic locking. `entries.version` goes up on every change; `PUT /entries/{id}` sends the `version` it read, and a stale one returns `409 entry-stale` instead of overwriting. The editor keeps the user's unsaved text and offers to load the latest version; there's no merge screen. Silent overwrites lose writing, the worst failure for a journal. The check is one column and Hibernate's `@Version`, it's in V1 so no later migration is needed, and it also guards Phase 5 offline sync. Decided 2026-10-29 (the optimistic-locking part of Q21).
 - **Choosing a template after typing (G-07):** its headings are inserted above the existing text.
+- **Saving while recording:** *Save* and *Seal it* pressed while the recorder runs first stop it, add the voice note to the tray, then save, so nothing said is lost. A recording under way counts as something to save. Chosen by the overnight UX run (its decision 23), built in task 4.20.
+- **After a save (G-04 kept):** capture closes as soon as the save succeeds, without waiting for the feed to refetch; only a backdated save waits for the weeks, which its toast's *go there* opens. The saved entry is brought into view, rises in once and takes focus, and the shell's polite live region says "Saved". A backdated save and a seal keep their toasts instead (the UX run's decision 12, task 4.20). A seal is the exception to closing at once: capture waits until the feed, the weeks and the Timeline have read the entry again, because a list can still hold it whole from before the seal (a save whose photo failed, a restored draft), and nothing of a sealed entry may show once the sheet has gone (D-10). Its sealed card then fades in at its fixed size, never rising, and takes focus (DESIGN.md §7, task 4.20 review).
+- **Focus when capture closes:** after *Cancel*, *Discard* or Escape, focus goes back to the control that opened capture (Write, *Write your first entry*, *Write the letter*, *Reply to past you*), or to `#main` when that control has left the page; after *keep editing*, to the text; after a save, to the saved entry. When the saved entry isn't drawn (saved from another screen, such as a reply on a Loot Drop's page, or not drawn within 10 s), focus stays on the opener, or `#main`, and the entry is let go: it never jumps into view or rises in later. A photo dump focuses its first filed entry (the earliest day) only where it already is on screen, with no jump; otherwise focus stays on Write, and the toast's *go there* is the way to it. New entry, a reply and the first letter open with the caret in the text (task 4.20 and its review).
+- **The draft's time:** a restored draft keeps the time it was written, and says "Draft from 11:40 pm yesterday" when it isn't today's; opening it doesn't save it again (task 4.20).
 
 ## D-24 Entries have an optional title; how lists name an entry
 - `entries.title` is an optional short title (up to 150 characters).
@@ -385,6 +394,7 @@ Answers to the gaps G-01 to G-07 found while drafting [USER_FLOWS.md](USER_FLOWS
 - **A sealed entry stays sealed** in Recently deleted: the list shows only its memory date and unlock date (D-10). Deleting a sealed entry is still always allowed.
 - **Empty entries are erased at once:** an entry with no title, caption or media, such as one whose uploads all failed (D-23), skips Recently deleted.
 - **Only whole entries:** removing a photo or voice note from an entry is an edit and takes effect at once.
+- **Undo:** right after a delete, a toast says "Moved to Recently deleted" with *Undo*, which calls the same `POST /entries/{id}/restore` (the overnight UX run's decision 20, built in task 4.23). A toast with an action stays 10 seconds, pauses while hovered or focused, and has a close button (decision 19). An empty entry was erased at once (above), so its toast says only "Deleted.", with no *Undo*.
 - Every other request about a deleted entry returns `404`, as if it were gone. A create that reuses its `id` returns `409 conflict` (D-12).
 - Deleting the account erases everything at once, Recently deleted included (Q3).
 
@@ -426,7 +436,7 @@ The phases run in this order. The README Timeline is the source of truth for it 
 All three are Phase 1.
 - **Suggested unlock dates:** the seal dialog offers *in a month*, *in a year* and *on my next birthday* as one-tap choices beside the date picker. Each still opens at 09:00 in the user's timezone (D-23) and still asks for confirmation (D-10). The birthday choice appears once `users.birthday` is set in Settings.
 - **Reply to past you:** an opened Loot Drop offers *reply*. A reply is an ordinary new entry whose `reply_to_entry_id` points at the Loot Drop. Only the user's own Loot Drops that have opened can be replied to. The Loot Drop links to its replies, and each reply shows what it answers. Deleting either one leaves the other alone.
-- **A first letter:** the first-run screen (F-01) ends with an optional, skippable letter to future you, sealed for a month, so every new user has a reason to come back.
+- **A first letter:** the first-run screen (F-01) ends with an optional, skippable letter to future you, sealed for a month, so every new user has a reason to come back. Saving the first entry doesn't take it away: the card stays in the feed, below the first entry, until the letter is written or skipped (task 4.22, the UX run's decision 14; kept in the browser's storage, `lib/firstLetter.ts`).
 
 **Why:** they make sealing quicker and opening a moment (R-15, R-21). The user chose all three on 2026-10-28.
 
@@ -490,7 +500,7 @@ This applies to every AI feature from Phase 4 on: summaries, profiles, Help me t
 The frontend has one design system. Three limits hold whatever the look turns out to be:
 - **One spacing scale:** 4, 8, 12, 16, 24, 32, 48 and 64 px, for every padding, margin and gap.
 - **Two typefaces at most:** one for text and the interface, and at most one more for titles.
-- **One accent colour** in each theme. Everything else is neutral, and photos carry the colour. A Loot Drop uses the accent, not a second colour.
+- **One accent colour** in each theme. Everything else is neutral, and photos carry the colour. A Loot Drop uses the accent, not a second colour. The `danger` red is not a second accent: it marks only an error message, a destructive action and its confirmation (task 4.23, below).
 
 How it works:
 - **Tokens:** every colour, font, text size, weight, radius and shadow is a token in `@theme` in `frontend/src/index.css`. Components use tokens only: no hex values, font names or one-off sizes.
@@ -506,11 +516,12 @@ How it works:
 - Spotify's brand rules allow its mark in green, black or white. memoirist uses black or white, so the accent stays the only colour.
 - shadcn/ui components (D-13) are rewritten to these tokens when they are copied in.
 - Two things the audit found were left as open questions: smaller copies of photos (settled in D-43) and stored photo sizes (settled in D-17).
+- **Destructive actions are red** (the user's answer on 2026-12-04, the overnight UX run's decision 61, built in task 4.23). The user pressed Delete by accident because nothing marked it as destructive. Every trigger that starts a destructive action (Delete, *Erase now*, *Delete Era*, *Delete template*, *Delete tag*, capture's *Delete the entry*) is `--danger` text, in a menu too, and every destructive confirmation's button (Delete, Erase, Discard) is filled `--danger` with `--on-danger` text. Until then `danger` coloured only errors and the confirmation's words. `--on-danger` is a new token pair (white on `#B42318` in light, 6.57:1; `#161616` on `#F97066` in dark, 6.50:1), checked by `tokens.test.ts`, and the design check (`audit.mjs`) leaves a page's own `--danger` out of its count of accent hues.
 
 ## D-41 The design: Starlight refined
 memoirist's look is design 12, *Starlight refined* ([`docs/design/explorations/round-3/`](design/explorations/round-3/)), chosen by the user on 2026-11-24 after three rounds of mockups. [`docs/design/DESIGN.md`](design/DESIGN.md) holds every value; this entry says what was chosen.
 - **Phone first.** Most use will be on phones, so every screen is designed at 375 px first and the laptop follows it.
-- **Colour:** Black, white and gold, with gold as the one accent (D-40): actions, focus, the selected item and Loot Drops. Dark mode is charcoal, not black, with off-white text and a softer gold. Light or dark follows the phone's setting, and *You* (settings) has a switch: match phone, light or dark. The choice is kept on the device.
+- **Colour:** Black, white and gold, with gold as the one accent (D-40): actions, focus, the selected item and Loot Drops. Dark mode is charcoal, not black, with off-white text and a softer gold. Light or dark follows the phone's setting, and *You* (settings) has a switch: match phone, light or dark. The choice is kept on the device. Red (`--danger`) marks errors and destructive actions only: a destructive trigger's words, and the filled button that confirms it (task 4.23, D-40).
 - **Type:** Newsreader for titles only (entry, screen and Era titles, and the countdown), Instrument Sans for everything else, entry text included.
 - **The feed:**
   - Photos run edge to edge and swipe left and right, with dots below. The first photo keeps its own shape between 4:5 and 1.91:1, and the rest of the swipe are cropped to it (D-17 stores the sizes). The entry view shows every photo whole.
@@ -542,14 +553,51 @@ memoirist's look is design 12, *Starlight refined* ([`docs/design/explorations/r
 ---
 
 ## D-43 Smaller copies of photos, made in the browser
-- **Two copies of every photo and diary page**, besides the original: a **thumbnail** whose longest side is 480 px, and a **screen copy** whose longest side is 1600 px. The browser makes them with browser-image-compression (D-13) when it uploads the photo, after it has shrunk the original and read its date (D-34). A WebP stays WebP; any other image becomes JPEG. A photo already no bigger than a copy gets no copy of that size. Voice notes get none.
+- **Two copies of every photo and diary page**, besides the original: a **thumbnail** whose longest side is 480 px, and a **screen copy** that fits inside 1000 × 1250 px (1000 × 750 for a 4:3 landscape photo, about 937 × 1250 for a 3:4 portrait one). The browser makes them with browser-image-compression (D-13) as soon as the photo is picked, after it has read the photo's date (D-34) and shrunk the original, and sends them with the photo at Save. Since task 4.24 this runs in the app's own worker, off the page's thread, and again only when the photo is marked as a diary page (the UX run's decision 18). A WebP stays WebP; any other image becomes JPEG. A photo that already fits a copy's size gets no copy of that size. Voice notes get none.
+- **Why 1000 × 1250** (task 4.22, the UX run's decision 17, REVIEW.md #10): the feed draws a photo 504 px wide on a laptop at 1x (a 696 px column less its gutters, date margin and gap) and 750 device pixels wide on a 2x phone, so 1000 px is the widest copy that stays within 2x of the laptop, and 1250 px is the 4:5 frame, the tallest the swipe draws, at that width. Until task 4.22 the screen copy was 1600 px on its longest side, which failed the design check at both widths for any real landscape photo (2.1x and 3.2x). Copies stored before then stay as they are; the server never checks a copy's pixel size. On a 3x phone a photo is a little soft.
 - **One upload, one media row.** The copies travel in the same upload request as the original and are stored next to it (their own object keys on the same `media` row, nullable, D-03). Removing the photo, or erasing its entry, removes all its files (D-30). The type and size checks of D-17 apply to each file.
 - **The API returns a presigned URL for each copy**, `null` when there is none. A copy of a photo in a sealed entry is never signed, like the original (D-10).
-- **Where each is used:** the thumbnail for every small picture (Era covers in the feed and lists, week thumbnails, the cover picker, the capture tray); the screen copy for the feed's swipe and the Era page's cover; the original only in the entry view, where photos are shown whole (D-41). When a copy is missing (a photo from before this, or one from another client), the screen falls back to the next size up, ending at the original.
+- **Where each is used:** the thumbnail for every small picture (Era covers in the feed and lists, week thumbnails, the cover picker, the capture tray, and since task 4.26 the 40 px tile of each *On this day* row, whose list row carries that one URL as `thumbnailUrl`; no other list row signs a picture); the screen copy for the feed's swipe and the Era page's cover; the original only in the entry view, where photos are shown whole (D-41). When a copy is missing (a photo from before this, or one from another client), the screen falls back to the next size up, ending at the original.
 - **The design check weighs bytes as well as width.** An image fails only when it is over 2x the width it is drawn at **and** over 50 KB (design.md §6, `audit.mjs`). No single thumbnail fits every tile within 2x (a 32 px cover on a laptop could be at most 64 px wide), and a 20 to 40 KB thumbnail costs almost nothing. The user chose this on 2026-11-26, after task 4.18.
 - Built in task 4.18 (Sprint 4); details in API_CONTRACT and DATABASE_SCHEMA. It answers Q29.
 
 **Why:** the API served the 2 to 3 MB original even for a 32 px cover: a 3.3 MB photo took 19.2 s to appear on the slow-phone profile (task 4.5), and the design check failed in tasks 4.10 and 4.14. Making the copies in the browser needs no new dependency (the JDK can't read WebP, so the server would need an image library), keeps image work off Phase 2's small host, and reuses the library that already shrinks photos. The cost: only clients that make copies get them, so the fallback is permanent. The user chose this on 2026-11-26.
+
+---
+
+## D-44 Motion: quiet, with two signature moments
+**Status:** Chosen by the overnight UX run on 2026-12-02, for the user to review.
+
+Every moment, with its length, easing and reduced-motion version, is in [DESIGN.md §7](design/DESIGN.md#7-states-and-motion). This entry says what was chosen.
+- **Feel:** quiet everywhere: fades and small slides of 150 to 250 ms, never a bounce, and nothing grows past its full size. Motion confirms an action, shows a list changing and joins one screen to the next; it never decorates.
+- **Two signature moments:** a Loot Drop opening (its light reaches *You*, *You* fills, then the words fade up; 700 ms), played once, the first time its page is seen, and sealing one, the first letter to future you included (the new sealed card's trail draws; 600 ms). Both animate the approved travelling star without changing it (D-39, D-41), and nothing hints at a sealed entry (D-10). The first entry rises in like any other save.
+- **Budget:** nothing over 300 ms except the signature moments; nothing delays input (a tap acts at once, and every motion can be interrupted or skipped); no layout shift (only `opacity` and `transform` animate, except a gap closing or a row opening straight after the user's tap, the star's light inside its own drawing in the signature moments, and the clip that uncovers a Loot Drop opening in the feed while what follows slides down); leaving is quicker than arriving.
+- **Tokens** in `@theme` in `frontend/src/index.css`, so components never hold a duration or a curve:
+  - durations `--duration-quick` 150 ms, `--duration-base` 200 ms, `--duration-panel` 250 ms, and `--duration-moment` 700 ms for the signature moments only;
+  - easings `--ease-out` `cubic-bezier(0.22, 1, 0.36, 1)`, `--ease-in` `cubic-bezier(0.4, 0, 1, 1)` and `--ease-in-out` `cubic-bezier(0.65, 0, 0.35, 1)`, replacing Tailwind's;
+  - a plain `transition` takes `base` and `ease-out`;
+  - keyframes `fade-in`, `fade-out`, `rise-in`, `menu-in`, `panel-in` and `panel-out`, besides the twinkle.
+- **Two modules:** `frontend/src/lib/motion.ts` holds the durations in milliseconds (tested against `index.css`), the reduced-motion check and hook, and `markArriving()` for an entry that should rise in once. `frontend/src/lib/play.ts` (split off in task 4.28, because only code that loads after the feed starts motion from JavaScript) holds `play()` over the Web Animations API, and `leave()` for a row that fades and closes its gap before the cache drops it.
+- **Reduced motion:** nothing moves. Most things switch at once; the signature moments keep a 150 ms opacity fade for their words. The rule in `index.css` (extended to the `::view-transition-*` pseudo-elements) handles CSS. The two places that start motion from JavaScript, `play.ts` and the Loot Drop opening, ask `prefersReducedMotion()`.
+- **CSS first, Motion for the opening alone, no View Transitions.** Quiet moments are CSS on Radix's `data-state`, Vaul and Sonner retimed, and keyframe tokens. Screen changes are a CSS entrance on the new screen. Sealing, and the slide that makes room for a Loot Drop opening in the feed, use `element.animate`, because they are in the feed. The Loot Drop opening is built with Motion (`motion/react`, D-13), under `<MotionConfig reducedMotion="user">`, in a chunk of its own that loads when there is an opening to play, or ahead of one, for a sealed page on its opening day. Motion is used nowhere else, and never in a module the feed or the shell loads at start.
+- **Library motion follows the tokens:** Vaul's sheet (was 500 ms), Sonner's toasts (was 400 ms), Embla's arrow glide (was about 810 ms) and dnd-kit's reorder. Vaul and Sonner are retimed from `index.css`, with selectors more specific than the styles they inject. Embla's glide is a spring that no `duration` settles within 300 ms without overshooting, so an arrow or a key makes Embla jump and a CSS transition on the track (`panel`, ease-out) carries the photo (task 4.19).
+
+**Why:**
+- The user chose the feel, the four places motion should help (feedback after actions, lists changing, moving between screens, signature moments) and the benchmarks before the run.
+- The motion review measured the rest (REVIEW.md):
+  - Library motion ran over budget.
+  - The menus and panels DESIGN.md asked for in Sprint 4 never moved.
+  - The feed's first JavaScript was 196.81 KB gzip of its 200 KB, once the five chunks `index.html` preloads were counted. Motion's smallest set is 15.5 KB gzip.
+  - A document view transition makes the page ignore input while it runs, so it can't meet "nothing delays input". CSS and the Web Animations API cost 0 KB and do every moment the feed shows.
+- Motion for the opening (decision 44 of the UX run, built in task 4.28): it is a sequence of overlapping steps, one of them a path worked out frame by frame, that a tap finishes with one call. Its 36 KB gzip loads only with that page, the first time a Loot Drop is seen open.
+- Two signature moments, not three: a Loot Drop is memoirist's own moment, and neither benchmark (Memorist: Pocket Journal, Day One) has one. The first entry happens once, and sealing the first letter comes right after it.
+
+**Consequences:**
+- DESIGN.md §7 holds the spec. `.claude/rules/design.md` holds the tokens. TECH_STACK §3 and `.claude/rules/frontend.md` say where Motion may be imported.
+- Task 4.19 builds the tokens, the module and the reduced-motion handling, with a test that proves reduced motion removes movement. Tasks 4.20 to 4.27 use them, and 4.28 builds the signature moments.
+- A CI check keeps the feed's first JavaScript, preloaded chunks included, at 200 KB gzip or less: `npm run budget` (task 4.19) gzips the entry chunk and every chunk `index.html` preloads with Node's zlib and counts a kB as 1000 bytes, as Vite's report does. It reads about 1% below Vite's printed sizes, whose compressor differs.
+- Every new or changed motion gets a short recording and a check with Playwright's `reducedMotion: 'reduce'`.
+- To change the feel, change a token, never a component.
 
 ---
 

@@ -3,6 +3,7 @@ import userEvent from '@testing-library/user-event';
 import { http, HttpResponse } from 'msw';
 import { describe, expect, test } from 'vitest';
 import { erasureDay, formatDayMonth } from '../../lib/time';
+import { finishExits, playExits } from '../../test/exitAnimations';
 import { deletedHandlers } from '../../test/msw/deleted';
 import { server } from '../../test/msw/server';
 import { timelineHandlers, timelineJournal, type SeenRequest } from '../../test/msw/timeline';
@@ -175,9 +176,15 @@ describe('erase now', () => {
     await openList();
 
     const erase = screen.getByRole('button', { name: 'Erase now The deleted entry' });
+    // Decision 61: Erase now is --danger text; Erase, in the question, is filled --danger.
+    expect(erase).toHaveClass('text-danger');
     await user.click(erase);
     let question = await screen.findByRole('alertdialog', { name: 'Erase this entry now?' });
     expect(question).toHaveTextContent('This can’t be undone.');
+    expect(within(question).getByRole('button', { name: 'Erase' })).toHaveClass(
+      'bg-danger',
+      'text-on-danger',
+    );
     await user.click(within(question).getByRole('button', { name: 'Keep it' }));
     await waitFor(() => expect(screen.queryByRole('alertdialog')).not.toBeInTheDocument());
     expect(posts('/erase')).toHaveLength(0);
@@ -187,9 +194,13 @@ describe('erase now', () => {
     question = await screen.findByRole('alertdialog', { name: 'Erase this entry now?' });
     await user.click(within(question).getByRole('button', { name: 'Erase' }));
 
-    expect(await screen.findByText('Erased.')).toBeVisible();
+    const erased = await screen.findByText('Erased.');
+    expect(erased).toBeVisible();
+    // The line fades in (task 4.23) and holds focus, since Erase now left with its row (decision 15).
+    expect(erased).toHaveClass('animate-fade-in');
+    await waitFor(() => expect(erased).toHaveFocus());
     expect(posts('/erase')).toHaveLength(1);
-    expect(rows()).toEqual(['Loot Drop, 11 Oct 2026']);
+    await waitFor(() => expect(rows()).toEqual(['Loot Drop, 11 Oct 2026']));
   });
 
   test('a sealed Loot Drop can be erased too, unopened (D-30)', async () => {
@@ -203,6 +214,26 @@ describe('erase now', () => {
     await user.keyboard('{Escape}');
     await waitFor(() => expect(screen.queryByRole('alertdialog')).not.toBeInTheDocument());
     expect(posts('/erase')).toHaveLength(0);
+  });
+
+  // Task 4.19 review: the question fades out as it closes (DESIGN.md §7), so it stays in the page until its closing
+  // animation ends, and keeps its words while it fades: a Loot Drop's question never turns into an entry's.
+  test('the question stays while it fades out, still about the Loot Drop, then goes', async () => {
+    playExits();
+    serve();
+    const user = userEvent.setup();
+    await openList();
+
+    const button = screen.getByRole('button', { name: /^Erase now Loot Drop/ });
+    await user.click(button);
+    const question = await screen.findByRole('alertdialog', { name: 'Erase this Loot Drop now?' });
+    await user.click(within(question).getByRole('button', { name: 'Keep it' }));
+    expect(question).toBeInTheDocument();
+    expect(question).toHaveAttribute('data-state', 'closed');
+    expect(question).toHaveTextContent('Erase this Loot Drop now?');
+    finishExits();
+    expect(question).not.toBeInTheDocument();
+    await waitFor(() => expect(button).toHaveFocus());
   });
 });
 

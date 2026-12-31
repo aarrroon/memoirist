@@ -71,7 +71,7 @@ class PersistableInsertTest {
         // Build all seven first. Their ids are chosen here, in the constructors, like a client-supplied id (D-12).
         User user = Fixtures.user();
         WeeklyLog week = Fixtures.week(user.getId());
-        Template template = new Template(UUID.randomUUID(), user.getId(), "Morning", List.of("Goals"));
+        Template template = Fixtures.template(user.getId(), "Morning", "Goals");
         Era era = new Era(UUID.randomUUID(), user.getId(), "Uni", LocalDate.of(2026, 3, 1));
         Tag tag = Fixtures.tag(user.getId(), "Work");
         Entry entry = Fixtures.entry(user.getId(), week);

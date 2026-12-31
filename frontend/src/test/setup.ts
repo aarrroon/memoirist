@@ -48,6 +48,15 @@ function inertMediaQuery(query: string): MediaQueryList {
   };
 }
 
+// Vaul puts its own stylesheet in the page, with a slide for the closing sheet, and jsdom resolves it: Radix then
+// holds the closed sheet until an `animationend` that jsdom never fires. Since task 4.20 the sheet stays in the page
+// to play that slide, so tests would find capture still open. Here every Vaul part closes at once, as other dialogs
+// do in jsdom (no Tailwind, so no animation); a test that wants the exit uses playExits() (test/exitAnimations.ts).
+const noVaulSlides = document.createElement('style');
+noVaulSlides.textContent =
+  '[data-vaul-drawer], [data-vaul-overlay] { animation-name: none !important; }';
+document.head.append(noVaulSlides);
+
 // jsdom has no object URLs. Capture (task 4.6) shows each picked photo from one; a test only needs a string.
 // (Vitest's URL passes them to Node's, which has them; this is for when it doesn't.)
 let objectUrls = 0;

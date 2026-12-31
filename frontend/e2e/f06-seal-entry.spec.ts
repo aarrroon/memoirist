@@ -27,9 +27,10 @@ test('F-06: seal an entry and see only its sealed card', async ({
   await expect(seal.getByText(/at 9:00/)).toBeVisible();
   await seal.getByRole('button', { name: 'Seal it' }).click();
 
-  // The question repeats the date and how far away it is (F-06 step 3), then seals.
+  // The question repeats the date and how far away it is (F-06 step 3), then seals. "In a month" is the same day next
+  // month, so the count is 28 to 31 days depending on today's month: from 2 December it is 31 (fixed 2026-12-02).
   const question = page.getByRole('alertdialog', { name: 'Seal this Loot Drop?' });
-  await expect(question).toContainText(/in (1 month|4 weeks|30 days)|in a month/i);
+  await expect(question).toContainText(/in (1 month|4 weeks|(28|29|30|31) days)|in a month/i);
   const sealed = page.waitForResponse(
     (response) =>
       response.request().method() === 'POST' &&

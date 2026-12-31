@@ -206,9 +206,14 @@ async function probe() {
     const cs = getComputedStyle(el);
     for (const k of ['fill', 'stroke']) { const c = parseColor(cs[k]); if (c && c.a > 0) bump(drawnColours, hex(c)); }
   }
+  // The danger token isn't a second accent: design.md §7 (task 4.23, decision 61) keeps it for errors, destructive
+  // actions and their confirmations, so a page's own --danger is left out of the count. A page without the token (the
+  // explorations) counts every hue as before.
+  const danger = getComputedStyle(document.documentElement).getPropertyValue('--danger').trim().toLowerCase();
   const hueFamilies = (maps) => {
     const buckets = {};
     for (const m of maps) for (const h of Object.keys(m)) {
+      if (danger && h.toLowerCase() === danger) continue;
       const c = { r: parseInt(h.slice(1, 3), 16), g: parseInt(h.slice(3, 5), 16), b: parseInt(h.slice(5, 7), 16) };
       const l = lum(c);
       if (sat(c) >= 0.3 && l > 0.03 && l < 0.92) { const b = (Math.round(hue(c) / 30) * 30) % 360; (buckets[b] = buckets[b] || []).push(h); }

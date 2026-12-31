@@ -3,6 +3,7 @@ import { api } from './client';
 import { unwrap } from './problem';
 import { queryKeys } from './queryKeys';
 import type { components } from './schema';
+import { keepSignedUrls } from './signedUrls';
 
 export type FeedPage = components['schemas']['PageResponseWeeklyLogResponse'];
 export type Week = components['schemas']['WeeklyLogResponse'];
@@ -31,6 +32,9 @@ export const feedQuery = () =>
         }),
       ),
     initialPageParam: 0,
+    // Task 4.24 review: a refetch keeps each unchanged photo's young signed URLs, so an entry nothing changed in keeps
+    // its identity and the memoised FeedEntry isn't drawn again (signedUrls.ts).
+    structuralSharing: keepSignedUrls,
     // TODO(human) PRACTICE: Write getNextPageParam. Given the last page the server sent (FeedPage: items, page,
     // size, totalItems, totalPages), return the number of the next page to fetch, or undefined when the last
     // page has been loaded.

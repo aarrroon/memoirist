@@ -1,10 +1,20 @@
 import { screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { http, HttpResponse } from 'msw';
-import { afterEach, beforeAll, beforeEach, describe, expect, test, vi } from 'vitest';
+import {
+  afterEach,
+  beforeAll,
+  beforeEach,
+  describe,
+  expect,
+  onTestFinished,
+  test,
+  vi,
+} from 'vitest';
 import { useUiStore } from '../../stores/ui';
+import type { EntrySummary } from '../../api/lootDrops';
 import { fakeBackend } from '../../test/msw/capture';
-import { doc, entry, page, sealedEntry } from '../../test/msw/feed';
+import { doc, entry, page, sampleWeeks, sealedEntry, week } from '../../test/msw/feed';
 import { devUser } from '../../test/msw/handlers';
 import { server } from '../../test/msw/server';
 import { renderApp } from '../../test/render';
@@ -345,6 +355,25 @@ describe('the first letter (D-33, F-01)', SLOW, () => {
   });
 
   test('Write the letter saves it and seals it for a month, after the usual question', async () => {
+    const played: string[] = [];
+    Object.defineProperty(Element.prototype, 'animate', {
+      configurable: true,
+      value(this: Element) {
+        const part = this.getAttribute('href')?.split('#')[1] ?? this.tagName;
+        // Nothing plays under the sheet: the moment starts when capture has gone.
+        played.push(screen.queryByRole('dialog') ? `${part} under the sheet` : part);
+        return { finished: Promise.resolve() } as unknown as Animation;
+      },
+    });
+    onTestFinished(() => void Reflect.deleteProperty(Element.prototype, 'animate'));
+    // The journal is empty until the letter is sealed; then the feed holds its sealed card.
+    server.use(
+      http.get('*/api/v1/feed', () => {
+        const sealedNow = [...backend.state.entries.values()].filter((e) => e.isLocked);
+        const weeks = [week('week-this', '2026-11-23', '2026-11-29', [], sealedNow)];
+        return HttpResponse.json(page(sealedNow.length > 0 ? weeks : []));
+      }),
+    );
     const user = userEvent.setup();
     renderApp('/');
     const card = await screen.findByRole('region', { name: 'A letter to open in a month' });
@@ -372,6 +401,14 @@ describe('the first letter (D-33, F-01)', SLOW, () => {
       `/entries/${(writes[0]?.body as { id: string }).id}/seal`,
     ]);
     expect(writes[1]?.body).toEqual({ unlockDate: '2026-12-23T22:00:00.000Z' });
+    // Task 4.28 (MO-14): its sealed card fades in in the feed and its trail draws, as after any seal. The light waits at
+    // the star: it has only just set out.
+    expect(played).toEqual(['ARTICLE', 'trail', 'front']);
+    // Task 4.22: written, so the card is never offered again, in the feed either.
+    expect(localStorage.getItem('memoirist.first-letter')).toBe('written');
+    expect(
+      screen.queryByRole('region', { name: 'A letter to open in a month' }),
+    ).not.toBeInTheDocument();
   });
 
   test('Go back on the question leaves the letter unsaved, with focus on Seal it', async () => {
@@ -390,5 +427,157 @@ describe('the first letter (D-33, F-01)', SLOW, () => {
       expect(within(sheet).getByRole('button', { name: 'Seal it' })).toHaveFocus(),
     );
     expect(backend.state.calls.filter((c) => c.method !== 'GET')).toEqual([]);
+  });
+});
+
+/**
+ * The shared sample journal without its Loot Drop: since task 4.25 a journal that holds one never offers the letter.
+ * Entries in Recently deleted and other users' entries never reach the client (FeedEndpointTest on the backend).
+ */
+const noLootDrops = sampleWeeks.map((w) => ({
+  ...w,
+  entries: w.entries.filter((e) => e.unlockDate === null),
+}));
+
+// Task 4.22 (FT-07, decision 14): the first entry no longer takes the letter away. The card stays below the first
+// entry until the letter is written or skipped. The feed is the shared sample without its sealed Loot Drop (4.25).
+describe('the first letter after the first entry', SLOW, () => {
+  beforeEach(() => {
+    server.use(http.get('*/api/v1/feed', () => HttpResponse.json(page(noLootDrops))));
+  });
+
+  test('sits below the first entry, not above it, so the first screen keeps its budget', async () => {
+    renderApp('/');
+    const card = await screen.findByRole('region', { name: 'A letter to open in a month' });
+    const first = await screen.findByRole('article', { name: /Quiet day/ });
+    const follows = (a: Node, b: Node) =>
+      Boolean(a.compareDocumentPosition(b) & Node.DOCUMENT_POSITION_FOLLOWING);
+    expect(follows(first, card)).toBe(true);
+    // Right after it: the first entry, a hairline, the card; the next entry comes after the card.
+    expect(card.previousElementSibling?.tagName).toBe('HR');
+    expect(follows(card, screen.getByRole('article', { name: /Sunday reset/ }))).toBe(true);
+    expect(screen.getAllByRole('region', { name: 'A letter to open in a month' })).toHaveLength(1);
+  });
+
+  test('Skip takes it away for good and gives focus to the first entry', async () => {
+    const user = userEvent.setup();
+    const first = renderApp('/');
+    const card = await screen.findByRole('region', { name: 'A letter to open in a month' });
+    await user.click(within(card).getByRole('button', { name: 'Skip' }));
+
+    expect(
+      screen.queryByRole('region', { name: 'A letter to open in a month' }),
+    ).not.toBeInTheDocument();
+    expect(screen.getByRole('article', { name: /Quiet day/ })).toHaveFocus();
+    // No stray hairline is left where it was.
+    expect(screen.getByRole('article', { name: /Quiet day/ }).nextElementSibling?.tagName).not.toBe(
+      'HR',
+    );
+    expect(backend.state.calls.filter((c) => c.method !== 'GET')).toEqual([]);
+
+    first.unmount();
+    renderApp('/');
+    await screen.findByRole('article', { name: /Quiet day/ });
+    expect(
+      screen.queryByRole('region', { name: 'A letter to open in a month' }),
+    ).not.toBeInTheDocument();
+  });
+
+  test('a letter written in another tab takes it away here too', async () => {
+    renderApp('/');
+    await screen.findByRole('region', { name: 'A letter to open in a month' });
+    localStorage.setItem('memoirist.first-letter', 'written');
+    window.dispatchEvent(new StorageEvent('storage', { key: 'memoirist.first-letter' }));
+    await waitFor(() =>
+      expect(
+        screen.queryByRole('region', { name: 'A letter to open in a month' }),
+      ).not.toBeInTheDocument(),
+    );
+  });
+});
+
+// Task 4.25 (the user's answer of 2026-12-08): a journal that already holds a Loot Drop, sealed or opened, never offers
+// the first letter, so a letter written before 4.22 began recording it doesn't bring the card back. Checked from what
+// the feed already has (lib/firstLetter.ts), never from a sealed entry's content (D-10).
+describe('the first letter once the journal holds a Loot Drop', SLOW, () => {
+  const card = () => screen.queryByRole('region', { name: 'A letter to open in a month' });
+  /** An Opened row's entry as the server sends it: whole, because it has opened. */
+  const opened: EntrySummary = {
+    id: 'entry-opened',
+    weeklyLogId: 'week-old',
+    entryDate: '2025-10-27',
+    title: 'Dear future me',
+    previewLine: null,
+    photoCount: 0,
+    voiceNoteCount: 0,
+    firstMediaKind: null,
+    thumbnailUrl: null,
+    tags: [],
+    createdAt: '2025-10-27T09:00:00Z',
+    unlockDate: '2026-11-23T22:00:00Z',
+    isLocked: false,
+    dateUnknown: false,
+    deletedAt: null,
+  };
+
+  test('is hidden when the feed holds a sealed Loot Drop, and nothing of the sealed entry shows', async () => {
+    // The shared sample: a sealed Loot Drop, redacted as the server sends it, in last week.
+    const sealed = sealedEntry('entry-sealed', '2026-11-19', '2027-01-24T22:00:00Z');
+    server.use(
+      http.get('*/api/v1/feed', () =>
+        HttpResponse.json(
+          page(
+            noLootDrops.map((w) =>
+              w.id === 'week-last' ? { ...w, entries: [...w.entries, sealed] } : w,
+            ),
+          ),
+        ),
+      ),
+    );
+    renderApp('/');
+    await screen.findByRole('article', { name: /Quiet day/ });
+    expect(screen.getByRole('link', { name: /^Sealed Loot Drop\. Opens/ })).toBeInTheDocument();
+    expect(card()).not.toBeInTheDocument();
+    // Hidden by the Loot Drop, not by a mark: nothing was skipped or written.
+    expect(localStorage.getItem('memoirist.first-letter')).toBeNull();
+  });
+
+  test('is hidden when the Opened row holds one', async () => {
+    server.use(
+      http.get('*/api/v1/feed', () => HttpResponse.json(page(noLootDrops))),
+      http.get('*/api/v1/entries/opened', () => HttpResponse.json([opened])),
+    );
+    renderApp('/');
+    expect(await screen.findByRole('region', { name: 'Opened Loot Drops' })).toBeInTheDocument();
+    expect(card()).not.toBeInTheDocument();
+  });
+
+  test('is hidden when the feed holds an opened Loot Drop that has left the Opened row', async () => {
+    const seen = entry('entry-seen', '2026-10-14', {
+      title: 'Dear future me',
+      unlockDate: '2026-11-14T22:00:00Z',
+    });
+    server.use(
+      http.get('*/api/v1/feed', () =>
+        HttpResponse.json(
+          page(
+            noLootDrops.map((w) =>
+              w.id === 'week-old' ? { ...w, entries: [...w.entries, seen] } : w,
+            ),
+          ),
+        ),
+      ),
+    );
+    renderApp('/');
+    await screen.findByRole('article', { name: /Dear future me/ });
+    expect(card()).not.toBeInTheDocument();
+  });
+
+  test('is shown in a journal with neither, until written or skipped', async () => {
+    server.use(http.get('*/api/v1/feed', () => HttpResponse.json(page(noLootDrops))));
+    renderApp('/');
+    expect(
+      await screen.findByRole('region', { name: 'A letter to open in a month' }),
+    ).toBeInTheDocument();
   });
 });
